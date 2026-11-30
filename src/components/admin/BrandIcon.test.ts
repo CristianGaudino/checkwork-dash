@@ -8,7 +8,7 @@ describe("brandsIn", () => {
     expect(ids("Instagram story")).toEqual(["instagram"]);
     expect(ids("Facebook and Instagram ad")).toEqual(["facebook", "instagram"]);
     expect(ids("Ads (Meta and Google)")).toEqual(["facebook", "instagram", "google"]);
-    expect(ids("Website, from Google")).toEqual(["google"]);
+    expect(ids("Your website, from Google")).toEqual(["google"]);
     expect(ids("WhatsApp")).toEqual(["whatsapp"]);
     expect(ids("Website")).toEqual([]);
     expect(ids("Metadata")).toEqual([]);

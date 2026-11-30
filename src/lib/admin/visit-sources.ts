@@ -5,6 +5,8 @@ import { countChange } from "@/lib/reports/monthly";
 // "Where visits come from" (#35): each channel's visits, the change on the period before, the leads it brought and leads per 100 visits,
 // grouped as a dealer thinks of them. Pure, so the maths is tested. The same shape from the real counts (./visitor-figures.ts) and the
 // demo's sample (./analytics.ts). Counts only.
+// A visit with no site before it (typed in or bookmarked), said the same way wherever sources are named (#240).
+export const DIRECT = "Went straight to your site";
 export type ChannelCount = { channel: Channel; visits: number; leads: number };
 
 export const SOURCE_GROUPS = [
@@ -12,7 +14,7 @@ export const SOURCE_GROUPS = [
   { id: "social", label: "Social", channels: ["facebook", "instagram", "tiktok"] },
   { id: "listings", label: "Listing sites", channels: ["donedeal", "carzone"] },
   { id: "email", label: "Email", channels: ["email"] },
-  { id: "direct", label: "Typed in", channels: ["direct"] },
+  { id: "direct", label: DIRECT, channels: ["direct"] },
   { id: "other", label: "Other", channels: ["other"] },
 ] as const satisfies readonly { id: string; label: string; channels: readonly Channel[] }[];
 
@@ -39,8 +41,7 @@ function markBest<T extends { leads: number; rate: number | null; best: boolean 
   if (top?.leads) top.best = true;
   return list;
 }
-// A tile is narrow: "Typed in or bookmarked" (the lead's wording) is "Typed in" here.
-const label = (c: Channel) => (c === "direct" ? "Typed in" : CHANNEL_LABELS[c]);
+const label = (c: Channel) => (c === "direct" ? DIRECT : CHANNEL_LABELS[c]);
 
 // The channels with a visit or a lead this period, most visits first, the best marked.
 export function sourceTiles(now: ChannelCount[], before: Pick<ChannelCount, "channel" | "visits">[]): SourceTile[] {
