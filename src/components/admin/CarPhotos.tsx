@@ -22,7 +22,7 @@ const EDIT_NOTE = "4:3, as the website shows it";
 function PhotoGrid({ srcs, makeMain, remove, onEdit }: { srcs: string[]; makeMain: (src: string, i: number) => React.ReactNode; remove: (src: string, i: number) => React.ReactNode; onEdit: (i: number) => void }) {
   return (
     <>
-      <p className="text-meta text-text-2">The main photo is the one on the car&apos;s card and at the top of its page. Press a photo to change it.</p>
+      <p className="text-meta text-text-2">The first photo is on the car&apos;s card and at the top of its page. Press a photo to change it.</p>
       {srcs.length > 0 && (
         <div className="@container"><ul className="grid grid-cols-3 items-start gap-2 @lg:grid-cols-4 @2xl:grid-cols-6">
           {srcs.map((src, i) => (
