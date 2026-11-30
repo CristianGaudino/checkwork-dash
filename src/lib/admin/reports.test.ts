@@ -33,6 +33,10 @@ describe("fullReport", () => {
     expect(r.months.map((m) => [m.month, m.sold, m.value])).toEqual([["2026-09", 0, 0], ["2026-10", 2, 14000], ["2026-11", 1, 12000]]);
     expect(r.totals).toEqual({ sold: 3, value: 26000, profit: 2000 + 500, costed: 2, avgDaysToSell: Math.round((30 + 10) / 2) });
   });
+  it("takes other months when given them (Results' one month)", () => {
+    expect(fullReport({ ...input, months: ["2026-10"] }).totals.sold).toBe(2);
+    expect(personalReport({ name: "Conor", sales: input.sales, leads: [], period: 3, months: ["2026-09"], now }).totals.sold).toBe(0);
+  });
   it("leaves a returned sale out of the sales and counts it, with its refund, as a return", () => {
     expect(r.returns).toEqual({ count: 1, refundEur: 15000 });
     expect(personalReport({ name: "Conor", sales: input.sales, leads: [], period: 3, now }).totals.sold).toBe(1);
@@ -55,7 +59,7 @@ describe("fullReport", () => {
   });
   it("shows which lead sources win, the stock by age, and the period's prep by kind", () => {
     expect(fullReport({ ...input, leads: [lead("l1", "2026-11-01", { status: "lost", lostReason: "Price" }), lead("l2", "2026-11-02", { status: "lost", lostReason: "Price" }), lead("l3", "2026-11-03", { status: "lost" })], oldDays: 120 }).lost).toEqual([{ reason: "Price", leads: 2 }, { reason: "Not said", leads: 1 }]);
-    expect(r.sources).toEqual([{ source: "Phone", leads: 2, won: 1, winRate: 50 }, { source: "Website", leads: 1, won: 0, winRate: 0 }]);
+    expect(r.sources).toEqual([{ source: "Phone", leads: 2, won: 1, winRate: 50 }, { source: "Your website", leads: 1, won: 0, winRate: 0 }]);
     expect(r.stockAge.map((b) => [b.band, b.cars, b.value])).toEqual([["Under 30 days", 1, 10000], ["30 to 59 days", 0, 0], ["60 to 119 days", 1, 8000], ["120 days or more", 0, 0]]);
     expect(r.prep).toEqual([{ kind: "Tyres", eur: 300, lines: 1 }]);
   });

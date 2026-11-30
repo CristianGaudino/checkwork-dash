@@ -18,11 +18,8 @@ export const DEALER_NAV: NavItem[] = [
   { href: "/customers", label: "Customers", icon: "users", group: "Customers" },
   { href: "/aftersales", label: "Warranty claims", icon: "wrench", group: "Customers" },
   { href: "/reviews", label: "Reviews", icon: "star", group: "Customers" },
-  // Reports and its Monthly view are one place. With the reports permission the menu opens Reports; without it the same entry opens the
-  // monthly report, so it stays in the menu (menuItems keeps the first of a name).
-  { href: "/reports", label: "Reports", icon: "report", group: "Results", permission: "reports", also: ["/monthly-report"] },
-  { href: "/monthly-report", label: "Reports", icon: "report", group: "Results" },
-  { href: "/analytics", label: "Analytics", icon: "chart", group: "Results" },
+  // Results is one place (#223, option A): Reports, the monthly report and Analytics were folded into it, and their old addresses open it.
+  { href: "/results", label: "Results", icon: "report", group: "Results", permission: "reports", also: ["/reports", "/monthly-report", "/analytics"] },
   { href: "/margins", label: "Margins", icon: "percent", group: "Results", permission: "margins" },
   { href: "/settings", label: "Settings", icon: "cog", group: "Settings and help" },
   { href: "/help", label: "Help", icon: "help", group: "Settings and help" },
@@ -31,7 +28,7 @@ export const DEALER_NAV: NavItem[] = [
   { href: "/data-requests", label: "Data requests", icon: "shield", group: "Settings and help", permission: "data" },
 ];
 
-// The menu for one person, from the entries they may have: one entry per name, the first (Reports over its Monthly view), and Switch
+// The menu for one person, from the entries they may have: one entry per name, the first, and Switch
 // dealer only for someone at two or more dealers.
 export const menuItems = (allowed: NavItem[], dealers: number): NavItem[] => [
   ...allowed.filter((i, k) => allowed.findIndex((j) => j.label === i.label) === k),

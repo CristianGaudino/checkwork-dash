@@ -6,10 +6,10 @@ import { expect, test, type Page } from "@playwright/test";
 // [page, the headline's label]
 const HEADLINES = [
   ["/", "New leads"],
-  ["/analytics", "Leads"],
+  ["/results", "Visits"],
   ["/margins", "Expected margin on stock"],
-  ["/reports", "Profit"],
-  ["/monthly-report", "Leads"],
+  ["/results?period=12", "Profit"],
+  ["/results", "Leads"],
 ] as const;
 
 const overflow = (page: Page) =>

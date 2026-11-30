@@ -18,9 +18,8 @@ test("an unknown record answers 404, and sign-in answers as before", async ({ re
 // as soon as it is there: no waiting for the load event or the network to go quiet.
 const TAPS: [path: string, link: (page: Page) => ReturnType<Page["getByRole"]>, to: RegExp][] = [
   ["/", (page) => page.getByRole("region", { name: "This week" }).getByRole("link", { name: /^To answer/ }), /\/leads/],
-  ["/analytics", (page) => page.getByRole("navigation", { name: "Period" }).getByRole("link", { name: "7 days" }), /range=7$/],
-  ["/reports", (page) => page.getByRole("navigation", { name: "Period" }).getByRole("link", { name: "6 months" }), /period=6$/],
-  ["/monthly-report", (page) => page.getByRole("link", { name: "Previous month" }), /month=\d{4}-\d{2}$/],
+  ["/results?period=12", (page) => page.getByRole("navigation", { name: "Period" }).getByRole("link", { name: "6 months" }), /period=6$/],
+  ["/results", (page) => page.getByRole("link", { name: "Previous month" }), /month=\d{4}-\d{2}$/],
   ["/stock", (page) => page.getByRole("navigation", { name: "Stock views" }).getByRole("link", { name: /^Sold/ }), /view=sold/],
   ["/leads", (page) => page.getByRole("navigation", { name: "Lead status" }).getByRole("link", { name: /^Won/ }), /status=won/],
   // These stream their tabs too (#200): their counts are the records.
@@ -38,9 +37,9 @@ for (const [path, link, to] of TAPS) {
   });
 }
 
-// The bones are the shape of what replaces them (#200): at 1280px a new period on /reports moves nothing when its figures land, and the
+// The bones are the shape of what replaces them (#200): at 1280px a new period on /results moves nothing when its figures land, and the
 // Sales by month bone is the panel's own box (it was full width over a two-column row). Every shift is summed, those just after the tap too.
-test("a new period on /reports lands without moving the page", async ({ page, context }) => {
+test("a new period on /results lands without moving the page", async ({ page, context }) => {
   await as(context, "Owner");
   await page.setViewportSize({ width: 1280, height: 900 });
   type Seen = { shift: number; bone?: { width: number; height: number } };
@@ -53,7 +52,7 @@ test("a new period on /reports lands without moving the page", async ({ page, co
       if (bone) w.bone = bone.getBoundingClientRect().toJSON();
     }).observe(document, { childList: true, subtree: true });
   });
-  await page.goto("/reports");
+  await page.goto("/results?period=3");
   await page.waitForLoadState("load");
   await page.evaluate(() => ((window as unknown as Seen).shift = 0));
   await page.getByRole("navigation", { name: "Period" }).getByRole("link", { name: "6 months" }).click();

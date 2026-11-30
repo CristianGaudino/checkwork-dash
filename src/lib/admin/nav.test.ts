@@ -11,14 +11,13 @@ describe("the sidebar's groups", () => {
     expect(top.length + groups.reduce((n, g) => n + g.items.length, 0)).toBe(DEALER_NAV.length);
   });
   it("keeps a heading when a role filters out its first item", () => {
-    // Reports starts Results; without it (no reports permission) the group still holds the monthly report, so it must still show.
-    const { groups } = navGroups(DEALER_NAV.filter((i) => i.href !== "/reports"));
+    const { groups } = navGroups(DEALER_NAV.filter((i) => i.href !== "/results"));
     expect(groups.map((g) => g.name)).toContain("Results");
   });
-  it("shows Reports once: Reports itself when allowed, else its Monthly view", () => {
+  it("has one Results entry, marked on the old addresses it replaced (#223)", () => {
     const results = (items: typeof DEALER_NAV) => navGroups(menuItems(items, 1)).groups.find((g) => g.name === "Results")!.items.map((i) => `${i.label} ${i.href}`);
-    expect(results(DEALER_NAV)).toEqual(["Reports /reports", "Analytics /analytics", "Margins /margins"]);
-    expect(results(DEALER_NAV.filter((i) => i.href !== "/reports" && i.href !== "/margins"))).toEqual(["Reports /monthly-report", "Analytics /analytics"]);
+    expect(results(DEALER_NAV)).toEqual(["Results /results", "Margins /margins"]);
+    expect(DEALER_NAV.find((i) => i.href === "/results")!.also).toEqual(["/reports", "/monthly-report", "/analytics"]);
   });
   it("shows Switch dealer only to someone at two or more dealers, with its own icon", () => {
     expect(menuItems(DEALER_NAV, 1).some((i) => i.href === "/dealers")).toBe(false);

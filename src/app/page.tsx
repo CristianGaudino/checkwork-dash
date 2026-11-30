@@ -59,7 +59,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
           <>
               <StatGrid title="This week">
                 {/* This week's leads: Leads has no date filter, Analytics over 7 days does. */}
-                <StatCard lead href="/analytics?range=7" label="New leads" value={fmtCompact(thisWeek)} hint={`${fmtNum(o.usualWeek)} in a usual week`} tone={thisWeek > o.usualWeek ? "good" : undefined} />
+                <StatCard lead href="/results#website" label="New leads" value={fmtCompact(thisWeek)} hint={`${fmtNum(o.usualWeek)} in a usual week`} tone={thisWeek > o.usualWeek ? "good" : undefined} />
                 <StatCard href={mine ? "/leads?mine=1" : "/leads"} label="To answer" value={fmtCompact(o.answer.length)} hint={o.answer.length ? "Waiting on a first reply" : "All answered"} tone={o.answer.length ? "warn" : undefined} />
                 <StatCard href="/stock" label="Cars for sale" value={fmtCompact(cars.filter(forSale).length)} hint={o.oldStock ? `${o.oldStock} for sale ${rules.oldStockDays} days or more` : undefined} tone={o.oldStock ? "warn" : undefined} />
                 {/* Only the website's tiles wait: the two above are links in the first chunk (#109). Their bones are the grid's own tiles, so the
@@ -127,7 +127,7 @@ async function WebsiteTiles({ leads }: { leads: Lead[] }) {
   return (
     <>
       {visits && <VisitsTile now={visits.now} before={visits.before} />}
-      {active !== null && <StatCard href="/analytics" label="On your site" value={fmtCompact(active)} hint="Last 30 minutes" />}
+      {active !== null && <StatCard href="/results#website" label="On your site" value={fmtCompact(active)} hint="Last 30 minutes" />}
     </>
   );
 }
