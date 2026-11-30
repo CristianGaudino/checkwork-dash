@@ -1,4 +1,5 @@
 // 24px grid, 1.5px stroke, currentColor. Plans 01-06 to 01-08 import these.
+import type { NavIcon } from "@/lib/admin/nav";
 type Props = { className?: string };
 
 function Icon({ className, children }: Props & { children: React.ReactNode }) {
@@ -377,3 +378,6 @@ export const MailIcon = (p: Props) => (
     <path d="m4 7 8 6 8-6" />
   </Icon>
 );
+
+// The dashboard menu's icons by name (NavItem.icon): the sidebar, the tab bar, the + sheet and the Overview's quick adds all draw from here.
+export const NAV_ICONS: Record<NavIcon, (p: Props) => React.ReactNode> = { home: HomeIcon, inbox: InboxIcon, car: CarIcon, calendar: CalendarIcon, users: UsersIcon, megaphone: MegaphoneIcon, chart: ChartIcon, percent: PercentIcon, star: StarIcon, cog: CogIcon, history: HistoryIcon, report: ReportIcon, shield: ShieldCheckIcon, wrench: WrenchIcon, receipt: ReceiptIcon, help: HelpIcon, swap: SwapIcon };

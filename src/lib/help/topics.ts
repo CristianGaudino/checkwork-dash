@@ -23,7 +23,7 @@ export function helpGroups({ role, synced, listingSite, oldStockDays }: Ctx): He
     {
       id: "test-drives",
       title: "Test drives",
-      topics: [{ id: "book-test-drive", title: "Book a test drive", summary: "Pick the car, the day and a free time", steps: ["Press Book a test drive on the Overview.", "Pick the car, the day and a free time.", "Requests from your website show under To do: press Confirm."], href: "/test-drives/new", go: "Book a test drive", roles: FLOOR }],
+      topics: [{ id: "book-test-drive", title: "Book a test drive", summary: "Pick the car, the day and a free time", steps: ["Press Book a test drive on the Overview. On a phone, press + at the foot of the screen.", "Pick the car, the day and a free time.", "Requests from your website show under To do: press Confirm."], href: "/test-drives/new", go: "Book a test drive", roles: FLOOR }],
     },
     {
       id: "stock",
@@ -31,7 +31,7 @@ export function helpGroups({ role, synced, listingSite, oldStockDays }: Ctx): He
       topics: [
         synced
           ? { id: "add-car", title: "Add or change a car", summary: `Cars come from ${listingSite}`, steps: [`Your cars come from ${listingSite}: add or change them there.`, "The website and this dashboard update by themselves.", ...(margins ? ["Its cost and prep are added here, on its page in Stock."] : [])], href: "/stock", go: "Go to stock", roles: FLOOR }
-          : { id: "add-car", title: "Add a car", summary: "Photos, price and details, or a draft to finish later", steps: ["Press Add a car on the Overview or in Stock.", "Add the photos, the price and the details.", "Press Add car, or Save draft to finish it later."], href: "/stock/new", go: "Add a car", roles: FLOOR },
+          : { id: "add-car", title: "Add a car", summary: "Photos, price and details, or a draft to finish later", steps: ["Press Add a car on the Overview or in Stock. On a phone, press + at the foot of the screen.", "Add the photos, the price and the details.", "Press Add car, or Save draft to finish it later."], href: "/stock/new", go: "Add a car", roles: FLOOR },
         synced
           ? { id: "record-sale", title: "Record a sale", summary: `When a car's ad comes down on ${listingSite}`, steps: [`When a car's ad comes down on ${listingSite}, it shows under To do.`, "Press Check, then It sold.", "Add the buyer and the price."], href: "/stock?view=sold", go: "Go to sold cars" }
           : { id: "record-sale", title: "Mark a car as sold", summary: "Add the buyer and the price", steps: ["Open Stock and find the car.", "Press Mark sold.", "Add the buyer and the price. It shows as Sold on your website."], href: "/stock", go: "Go to stock" },
@@ -40,7 +40,7 @@ export function helpGroups({ role, synced, listingSite, oldStockDays }: Ctx): He
     {
       id: "marketing",
       title: "Marketing",
-      topics: [{ id: "post-car", title: "Post a car to Facebook, Instagram or TikTok", summary: "Now, or on a day and time you choose", steps: ["Press New post on the Overview.", "Pick the car and the photos, and write a line or two.", "Post now, or choose a day and time."], href: "/marketing/new", go: "New post", roles: FLOOR }],
+      topics: [{ id: "post-car", title: "Post a car to Facebook, Instagram or TikTok", summary: "Now, or on a day and time you choose", steps: ["Press New post on the Overview. On a phone, press + at the foot of the screen.", "Pick the car and the photos, and write a line or two.", "Post now, or choose a day and time."], href: "/marketing/new", go: "New post", roles: FLOOR }],
     },
     {
       id: "reports",

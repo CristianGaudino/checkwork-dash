@@ -1,4 +1,5 @@
-import type { Permission } from "@/lib/permission-rules";
+import { roleCan, type Permission, type Role } from "@/lib/permission-rules";
+import type { StockSource } from "@/lib/stock-source-rules";
 
 // The dealer area's navigation, as data. `permission` hides an entry (and the page refuses) unless the dealer has it (src/lib/permissions.ts).
 // `icon` names a line icon (AdminNav maps it), so this file stays plain data the tests can import. `group` is the menu block an item sits in:
@@ -30,6 +31,16 @@ export const DEALER_NAV: NavItem[] = [
   { href: "/activity", label: "Activity", icon: "history", group: "Settings and help", permission: "activity" },
   { href: "/data-requests", label: "Data requests", icon: "shield", group: "Settings and help", permission: "data" },
 ];
+
+// The quick adds: the Overview's header jobs, which on a phone sit behind the tab bar's + instead.
+export const QUICK_ADDS: NavItem[] = [
+  { href: "/stock/new", label: "Add a car", icon: "car", ours: true }, // synced stock is added on the listing site
+  { href: "/test-drives/new", label: "Book a test drive", icon: "calendar" },
+  { href: "/marketing/new", label: "New post", icon: "megaphone" },
+];
+
+// Whether one person sees an entry, in the menu or among the quick adds: the permission it needs, and stock kept here for one that is `ours`.
+export const shownTo = (role: Role | null, source: StockSource) => (i: NavItem) => (!i.permission || roleCan(role, i.permission)) && !(i.ours && source === "donedeal");
 
 // The menu for one person, from the entries they may have: one entry per name, the first (Reports over its Monthly view), and Switch
 // dealer only for someone at two or more dealers.

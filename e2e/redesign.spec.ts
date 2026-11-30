@@ -68,6 +68,7 @@ test.describe("DoneDeal stock", () => {
 });
 
 test("our own stock has Add car, no sync and no DoneDeal service", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 }); // the Overview's own buttons; on a phone it is the tab bar's + (mobile-add.spec.ts)
   await page.goto("/");
   await expect(page.getByRole("link", { name: "Add a car" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Cars from DoneDeal" })).toHaveCount(0);
