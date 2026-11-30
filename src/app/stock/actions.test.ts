@@ -475,6 +475,15 @@ describe("the car form, saved after the car changed elsewhere", () => {
     expect(await adminCar(car.id)).toMatchObject({ listing: "hidden", priceEur: 1234 }); // the price saved, and the hide kept
   });
 
+  it("asked to stay (a part edited on the car's page, #223), saves and says so instead of going to the list", async () => {
+    const { adminCarAt } = await import("@/lib/admin/stock-admin");
+    const car = (await adminCars()).find((c) => !c.soldAt && !c.listing)!;
+    const f = form(car, (await adminCarAt(car.id))!.at, 4321);
+    f.set("stay", "1");
+    expect((await saveCarAction(car.id, undefined, f))?.saved).toBeTruthy();
+    expect(await adminCar(car.id)).toMatchObject({ priceEur: 4321 });
+  });
+
   it("drops the car's history check when its reg is corrected, never another car's NCT for a reminder (#171)", async () => {
     const { adminCarAt } = await import("@/lib/admin/stock-admin");
     const { carHistoryStore } = await import("@/lib/history");

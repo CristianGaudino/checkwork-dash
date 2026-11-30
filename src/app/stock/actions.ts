@@ -44,8 +44,10 @@ const carRef = (c: Car) => ({ kind: "car" as const, id: c.id, label: carTitleOf(
 const readOnly = async () => (await stockSource()) === "donedeal";
 
 
-// `id` is null for a new car. A bad form comes back with a message per box; a good one saves and goes to the list.
-export async function saveCarAction(id: string | null, _prev: FormState, data: FormData): Promise<FormState> {
+// `id` is null for a new car. A bad form comes back with a message per box; a good one saves and goes to the list, or, for a part edited on
+// the car's page (`stay`, #223), stays there and says it saved.
+export type CarFormState = { errors?: Record<string, string>; saved?: number } | undefined;
+export async function saveCarAction(id: string | null, _prev: CarFormState, data: FormData): Promise<CarFormState> {
   await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
   if (await readOnly()) return { errors: { make: `This stock comes from ${(await listing()).site}. Change it there.` } };
   const opened = id ? await adminCarAt(id) : undefined;
@@ -91,6 +93,10 @@ export async function saveCarAction(id: string | null, _prev: FormState, data: F
   if (!car.listing && (!existing || (existing.listing && !existing.listedAt))) await alertNewIn(car); // on the website for the first time
   const costChange = cost === undefined ? null : costText(wasCost, cost);
   if (costChange) await logActivity("stock", costChange, carRef(car));
+  if (id && data.get("stay")) {
+    revalidatePath(`/stock/${car.id}`);
+    return { saved: Date.now() };
+  }
   redirect(photosFailed ? `/stock/${car.id}?photos=failed` : `/stock?saved=${car.id}`);
 }
 

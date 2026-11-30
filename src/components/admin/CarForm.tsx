@@ -6,7 +6,10 @@ import { useEffect, useRef, useState } from "react";
 import { RegLookup } from "@/components/leads/RegLookup";
 import { useLeaveGuard } from "@/components/admin/useLeaveGuard";
 import { Select } from "@/components/Select";
-import { Field, Panel, adminButton, adminButtonQuiet, adminInput, rowButton } from "@/components/admin/kit";
+import { Field, FormActions, Panel, adminButton, adminButtonQuiet, adminInput, rowButton } from "@/components/admin/kit";
+import { DialogCancel } from "@/components/admin/Dialog";
+import { useDoneOnSave } from "@/components/admin/EditDialog";
+import { BUSY } from "@/components/admin/ActButton";
 import { AITextarea } from "@/components/admin/AIWriter";
 import { NewCarPhotos, type PickedPhoto } from "@/components/admin/CarPhotos";
 import { saveCarAction } from "@/app/stock/actions";
@@ -17,7 +20,9 @@ import { card } from "@/components/ui";
 import { addMonths, dublinDay, fmtDay, fmtEur, isIsoMonth, monthChoices } from "@/lib/admin/format";
 import { PLUG_FUELS, TEXT_LIMITS, type Car, type Fuel } from "@/lib/stock/types";
 import type { WriteRequest } from "@/lib/ai/tasks";
-import type { FormState } from "@/lib/admin/validation";
+import type { CarFormState } from "@/app/stock/actions";
+
+type Group = (typeof FIELD_GROUPS)[number];
 
 // The parts of the form: a plainer name on screen, and the anchor the car page's links go to.
 const GROUP_TITLES: Partial<Record<(typeof FIELD_GROUPS)[number], string>> = { Basics: "About the car" };
@@ -49,16 +54,19 @@ const monthOptions = (current: string): (readonly [string, string])[] => {
 // `reg`: a registration to start a new car from (a trade-in taken on a sale).
 // `photosMax`: a new car's photos are picked here and go with the form (a saved car's are on its page, apart from the form).
 // `suggested`: the suggested price for old stock (owners and managers, #172), offered under the price box to fill it in.
-export function CarForm({ car, at, cost, reg: startReg = "", photosMax, suggested }: { car?: Car; at?: number; cost?: { eur?: number }; reg?: string; photosMax?: number; suggested?: number }) {
+// `only` (#223, a saved car's page): one part of the form in the house dialog, its boxes shown and the others sent unchanged (hidden), with
+// Cancel and Save; the save stays on the page and calls `done`. `startPrice`: the price box opens with it (the suggested price's Use it).
+export function CarForm({ car, at, cost, reg: startReg = "", photosMax, suggested, only, startPrice, done }: { car?: Car; at?: number; cost?: { eur?: number }; reg?: string; photosMax?: number; suggested?: number; only?: Group; startPrice?: number; done?: () => void }) {
   const form = useRef<HTMLFormElement>(null);
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
-  const [state, action, pending] = useKeptForm<FormState>(async (prev, data) => {
+  const [state, action, pending] = useKeptForm<CarFormState>(async (prev, data) => {
     for (const p of photos) {
       data.append("photo", p.blob);
       data.append("photoWidth", String(p.width));
       data.append("photoHeight", String(p.height));
     }
     if (at !== undefined) data.set("at", String(at)); // from the latest render: a photo added or Hide on this page moves it on too
+    if (only) data.set("stay", "1");
     return saveCarAction(car?.id ?? null, prev, data);
   }, undefined, form);
   const errors = state?.errors ?? {};
@@ -67,7 +75,8 @@ export function CarForm({ car, at, cost, reg: startReg = "", photosMax, suggeste
   const [found, setFound] = useState<Record<string, string>>({});
   const [drawn, setDrawn] = useState(0);
   const [reg, setReg] = useState(startReg);
-  const [price, setPrice] = useState(car ? String(car.priceEur) : ""); // a price of 0 says so as it is typed; a lower one offers the drop
+  const [price, setPrice] = useState(car ? String(startPrice ?? car.priceEur) : "");
+  useDoneOnSave(state, pending, done); // a price of 0 says so as it is typed; a lower one offers the drop
   const onRequest = price.trim() === "0";
   const [fuel, setFuel] = useState<string>(car?.fuel ?? ""); // the battery and charging boxes are for a car with a plug
   const [changed, setChanged] = useState(false); // once anything changes, Save stays in view at the foot of the screen
@@ -87,6 +96,7 @@ export function CarForm({ car, at, cost, reg: startReg = "", photosMax, suggeste
   useLeaveGuard(form); // a menu tap would throw the edits away
   const value = (name: string): string => {
     if (found[name] !== undefined) return found[name];
+    if (name === "priceEur" && startPrice !== undefined) return String(startPrice);
     const v = name === "features" ? car?.features?.join("\n") : (car as Record<string, unknown> | undefined)?.[name];
     return v === undefined || v === null ? "" : String(v);
   };
@@ -100,34 +110,9 @@ export function CarForm({ car, at, cost, reg: startReg = "", photosMax, suggeste
     touched();
   };
 
-  return (
-    <form {...action} onInput={touched} className="flex flex-col gap-6" noValidate>
-      {/* Adding a car starts from its registration: the lookup fills the basics and details, and every box can still be changed. */}
-      {/* The three steps of adding a car, each a heading above its panels. */}
-      {!car && <h2 className="-mb-2 text-section font-semibold">1. Look up the registration</h2>}
-      {!car && (
-        <Panel>
-          <p className="max-w-measure text-body text-text-2">It fills in the make, model, year and more. No registration? Fill in the boxes below.</p>
-          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start">
-            <Field label="Registration" error={errors.reg} className="flex-1 sm:max-w-xs">
-              <input name="reg" value={reg} aria-invalid={errors.reg ? true : undefined} onChange={(e) => setReg(e.target.value.toUpperCase())} autoCapitalize="characters" spellCheck={false} maxLength={MAX_LENGTH.reg} placeholder="191-KY-1234" className={adminInput} />
-            </Field>
-            <RegLookup
-              reg={reg}
-              lookup={lookupRegStaffAction}
-              className="h-11 text-meta sm:mt-6 sm:w-44"
-              onFound={({ year, car: c }) => fill({ year, make: c?.make, model: c?.model, fuel: c?.fuel, engineLitres: c?.engineLitres, colour: c?.colour, bodyType: c?.bodyType })}
-            />
-          </div>
-        </Panel>
-      )}
-      {photosMax !== undefined && <h2 className="-mb-2 text-section font-semibold">2. Add photos</h2>}
-      {photosMax !== undefined && <NewCarPhotos photos={photos} onChange={(p) => (setPhotos(p), touched())} max={photosMax} error={errors.photos} />}
-      {!car && <h2 className="-mb-2 text-section font-semibold">3. Check the details and set the price</h2>}
-      <div key={drawn} className="flex flex-col gap-6">
-      {(car ? EDIT_GROUPS : FIELD_GROUPS).map((group) => {
-        const fields = (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+  // A part's boxes. In a dialog (`only`) one column, so the wide boxes' spans are ignored.
+  const fieldsOf = (group: Group) => (
+          <div className={only ? "flex flex-col gap-4" : "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"}>
             {CAR_FIELDS.filter((f) => f.group === group && f.name !== "wasPriceEur" && (car || f.name !== "reg")).map((f) => f.name === "description" ? (
               // The description has the AI writer under it, so it is not inside the label the other boxes use.
               <div key={f.name} className="flex min-w-0 flex-col gap-1 sm:col-span-2 lg:col-span-3">
@@ -162,7 +147,55 @@ export function CarForm({ car, at, cost, reg: startReg = "", photosMax, suggeste
               touched();
             }} />}
           </div>
-        );
+  );
+
+  // One part in the house dialog (`only`): the other boxes go with it as they are, so the server checks and saves the whole car as before.
+  // A message for a box not shown here (a value saved before a rule changed) is said above the buttons, so a refused save is never silent.
+  if (only) {
+    const here = (k: string) => CAR_FIELDS.some((f) => f.group === only && f.name === k) || (only === "Price" && k === "costEur");
+    const elsewhere = Object.entries(errors).filter(([k]) => k !== "stale" && !here(k)).map(([, m]) => m);
+    return (
+      <form {...action} onInput={touched} className="flex flex-col gap-4" noValidate>
+        {CAR_FIELDS.filter((f) => f.group !== only && f.name !== "wasPriceEur").map((f) => <input key={f.name} type="hidden" name={f.name} value={value(f.name)} />)}
+        {only !== "Price" && <input type="hidden" name="wasPriceEur" value={value("wasPriceEur")} />}
+        {only !== "Price" && cost && <input type="hidden" name="costEur" value={cost.eur ?? ""} />}
+        {fieldsOf(only)}
+        {[errors.stale, ...elsewhere].filter(Boolean).map((m) => <p key={m} role="alert" className="text-body text-destructive">{m}</p>)}
+        <FormActions>
+          <DialogCancel />
+          <button type="submit" disabled={pending} aria-busy={pending || undefined} className={`${adminButton} ${BUSY}`}>{pending ? "Saving" : "Save"}</button>
+        </FormActions>
+      </form>
+    );
+  }
+
+  return (
+    <form {...action} onInput={touched} className="flex flex-col gap-6" noValidate>
+      {/* Adding a car starts from its registration: the lookup fills the basics and details, and every box can still be changed. */}
+      {/* The three steps of adding a car, each a heading above its panels. */}
+      {!car && <h2 className="-mb-2 text-section font-semibold">1. Look up the registration</h2>}
+      {!car && (
+        <Panel>
+          <p className="max-w-measure text-body text-text-2">It fills in the make, model, year and more. No registration? Fill in the boxes below.</p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start">
+            <Field label="Registration" error={errors.reg} className="flex-1 sm:max-w-xs">
+              <input name="reg" value={reg} aria-invalid={errors.reg ? true : undefined} onChange={(e) => setReg(e.target.value.toUpperCase())} autoCapitalize="characters" spellCheck={false} maxLength={MAX_LENGTH.reg} placeholder="191-KY-1234" className={adminInput} />
+            </Field>
+            <RegLookup
+              reg={reg}
+              lookup={lookupRegStaffAction}
+              className="h-11 text-meta sm:mt-6 sm:w-44"
+              onFound={({ year, car: c }) => fill({ year, make: c?.make, model: c?.model, fuel: c?.fuel, engineLitres: c?.engineLitres, colour: c?.colour, bodyType: c?.bodyType })}
+            />
+          </div>
+        </Panel>
+      )}
+      {photosMax !== undefined && <h2 className="-mb-2 text-section font-semibold">2. Add photos</h2>}
+      {photosMax !== undefined && <NewCarPhotos photos={photos} onChange={(p) => (setPhotos(p), touched())} max={photosMax} error={errors.photos} />}
+      {!car && <h2 className="-mb-2 text-section font-semibold">3. Check the details and set the price</h2>}
+      <div key={drawn} className="flex flex-col gap-6">
+      {(car ? EDIT_GROUPS : FIELD_GROUPS).map((group) => {
+        const fields = fieldsOf(group);
         const title = !car && group === "Details" ? "More details (optional)" : (GROUP_TITLES[group] ?? group);
         return (
           // Hidden, not left out, for any other fuel: what was typed comes back if the fuel is changed back. The server drops it on save.

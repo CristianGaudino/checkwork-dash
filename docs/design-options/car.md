@@ -24,8 +24,9 @@ page-wide form, so there is no Save to hunt for and nothing half saved.
    - **More** (one menu): Reserve or See the deposit, Post to social, View on the website, Hide or Show (Publish for a draft), Change and
      Undo the sale (owners and managers), Delete car last and in red (owners and managers; "End the deposit to delete" while one is held).
 3. **Photos**, under the summary on a phone: tiles three across; a photo's menu has Make main, Edit and Remove. They save as they are done.
-4. **The parts, read first:** Price (price, VAT, and the cost price for margins roles), About the car, Details (only what is filled in),
-   Battery and charging (plug-in cars), Description and equipment (the text, clamped, and how many items). Each a panel of rows, label left
+4. **The parts, read first:** Price (price, VAT, and the cost price for margins roles), About the car, Details (the car's make-up as one
+   line, "Diesel · Manual · SUV · 1.5 litres · Silver · 5 doors · 5 seats", then what changes as rows: mileage, owners, NCT, tax; only what
+   is filled in), Battery and charging (plug-in cars), Description (the text, clamped, and how many equipment items). Each a panel of rows, label left
    and value right, with Edit in its corner.
 5. **Prep costs** (margins roles, their own Add as now), the **history check**, and **Deposits and undone sales**.
 
