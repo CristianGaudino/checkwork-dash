@@ -91,7 +91,7 @@ test.describe("while the Overview's website figures load", () => {
 
 // The segmented bar: on a phone it scrolls, and every tab can be scrolled to; on a laptop (a mouse does not scroll a row sideways) every tab
 // is in view at once.
-const BARS = [["/leads", "Lead status"], ["/stock", "Stock views"]] as const;
+const BARS = [["/leads", "Leads view"], ["/stock", "Stock views"]] as const;
 test("every tab of a segmented bar can be reached on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   for (const [path, name] of BARS) {
@@ -123,16 +123,16 @@ for (const width of [1024, 1263]) {
 
 test("a segmented bar filters, and the tab acted on first is marked by its count, not its size", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/leads");
-  const tabs = page.getByRole("navigation", { name: "Lead status" });
-  await expect(tabs.getByRole("link", { name: /^All/ })).toHaveAttribute("aria-current", "true");
-  await tabs.getByRole("link", { name: /^Contacted/ }).click();
-  await expect(page).toHaveURL(/status=contacted/);
-  await expect(tabs.getByRole("link", { name: /^Contacted/ })).toHaveAttribute("aria-current", "true");
-  await tabs.getByRole("link", { name: /^New/ }).click();
-  await expect(page).toHaveURL(/status=new/);
-  await expect(tabs.getByRole("link", { name: /^New/ })).toHaveAttribute("aria-current", "true");
-  await expect(tabs.getByRole("link", { name: /^Contacted/ })).not.toHaveAttribute("aria-current");
+  await page.goto("/stock");
+  const tabs = page.getByRole("navigation", { name: "Stock views" });
+  await expect(tabs.getByRole("link", { name: /^For sale/ })).toHaveAttribute("aria-current", "true");
+  await tabs.getByRole("link", { name: /^Sold/ }).click();
+  await expect(page).toHaveURL(/view=sold/);
+  await expect(tabs.getByRole("link", { name: /^Sold/ })).toHaveAttribute("aria-current", "true");
+  await tabs.getByRole("link", { name: /^Reduced/ }).click();
+  await expect(page).toHaveURL(/view=reduced/);
+  await expect(tabs.getByRole("link", { name: /^Reduced/ })).toHaveAttribute("aria-current", "true");
+  await expect(tabs.getByRole("link", { name: /^Sold/ })).not.toHaveAttribute("aria-current");
   // The lead is no wider than the widest of the others.
   const widths = await tabs.getByRole("link").evaluateAll((as) => as.map((a) => [a.hasAttribute("data-lead"), a.getBoundingClientRect().width] as const));
   const lead = widths.find(([l]) => l)![1];
