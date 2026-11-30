@@ -18,11 +18,15 @@ test("on a phone the + opens the quick adds, each reaching its page, and the Ove
   await page.goto("/");
   const add = tabBar(page).getByRole("button", { name: "Add" });
   await expect(add).toHaveAttribute("aria-haspopup", "dialog");
-  // Between Leads and Test drives, and a full-size target.
-  const [leads, plus, drives] = [await tabBar(page).getByRole("link", { name: "Leads" }).boundingBox(), await add.boundingBox(), await tabBar(page).getByRole("link", { name: "Test drives" }).boundingBox()];
-  expect(leads!.x).toBeLessThan(plus!.x);
-  expect(plus!.x).toBeLessThan(drives!.x);
-  expect(plus!.height).toBeGreaterThanOrEqual(44);
+  // The third of five slots, dead centre on the screen, and a full-size target.
+  const slots = tabBar(page).locator(":scope > ul > li");
+  await expect(slots).toHaveCount(5);
+  await expect(slots.nth(2).getByRole("button", { name: "Add" })).toBeVisible();
+  await expect(slots.locator(":scope > a, :scope > button")).toHaveText(["Overview", "Leads", "", "Stock", "More"]);
+  const plus = (await add.boundingBox())!;
+  const width = page.viewportSize()!.width;
+  expect(Math.abs(plus.x + plus.width / 2 - width / 2)).toBeLessThanOrEqual(2);
+  expect(plus.height).toBeGreaterThanOrEqual(44);
   await expect(page.getByRole("main").getByRole("link", { name: /^Add a car/ })).toBeHidden();
   for (const [label, path, h1] of [
     ["Add a car", "/stock/new", "Add a car"],
@@ -41,6 +45,21 @@ test("on a phone the + opens the quick adds, each reaching its page, and the Ove
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
   await expect(add).toBeFocused();
+});
+
+test("Test drives is in More, which is marked on its pages", async ({ page }) => {
+  await page.goto("/");
+  const more = tabBar(page).getByRole("button", { name: "More" });
+  const sheet = page.getByRole("dialog", { name: "More" });
+  await expect(async () => {
+    await more.click();
+    await expect(sheet).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await sheet.getByRole("link", { name: "Test drives", exact: true }).click();
+  await expect(page).toHaveURL(/\/test-drives$/);
+  await expect(more).toHaveAttribute("aria-current", "page");
+  await page.goto("/test-drives/new");
+  await expect(more).toHaveAttribute("aria-current", "page");
 });
 
 test("with stock synced from DoneDeal the + has no Add a car", async ({ page, context }) => {

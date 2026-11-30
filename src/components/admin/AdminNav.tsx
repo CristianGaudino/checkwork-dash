@@ -3,17 +3,16 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { navGroups, openGroupsCookie, type NavGroup, type NavIcon, type NavItem } from "@/lib/admin/nav";
+import { navGroups, openGroupsCookie, type NavGroup, type NavItem } from "@/lib/admin/nav";
 import { Sheet, leaveSheet } from "@/components/Sheet";
-import { CalendarIcon, CarIcon, ChartIcon, ChevronDownIcon, CogIcon, HistoryIcon, ReportIcon, ReceiptIcon, HelpIcon, ShieldCheckIcon, SwapIcon, WrenchIcon, HomeIcon, InboxIcon, MegaphoneIcon, MenuIcon, PercentIcon, PlusIcon, StarIcon, UsersIcon } from "@/components/stock/icons";
+import { ChevronDownIcon, MenuIcon, NAV_ICONS as ICONS, PlusIcon } from "@/components/stock/icons";
 import { NEW_TAB, press } from "@/components/ui";
 import { useDealerFacts } from "@/components/DealerFacts";
 import { LinkPending } from "./LinkPending";
 
-const ICONS: Record<NavIcon, typeof HomeIcon> = { home: HomeIcon, inbox: InboxIcon, car: CarIcon, calendar: CalendarIcon, users: UsersIcon, megaphone: MegaphoneIcon, chart: ChartIcon, percent: PercentIcon, star: StarIcon, cog: CogIcon, history: HistoryIcon, report: ReportIcon, shield: ShieldCheckIcon, wrench: WrenchIcon, receipt: ReceiptIcon, help: HelpIcon, swap: SwapIcon };
-
-// The four places staff go all day: the tab bar on a phone shows these, and More opens the rest.
-const TABS = ["/", "/leads", "/test-drives", "/stock"];
+// The places staff go all day: the tab bar on a phone shows these either side of the +, and More opens the rest (Test drives too: booking
+// one is behind the +, and the next ones are on the Overview). Two either side, so the + is dead centre.
+const TABS = ["/", "/leads", "/stock"];
 
 const OPEN_MS = 200; // the groups' ease, duration-200 below
 
@@ -115,7 +114,7 @@ function NavSection({ group, open, holdsCurrent, onToggle, current }: { group: N
   );
 }
 
-// Under 1024px: the four main places as tabs, the quick adds behind a raised + in the middle (none the person may do, no +), and More. More is
+// Under 1024px: the main places as tabs, the quick adds behind a raised + in the middle (none the person may do, no +), and More. More is
 // marked when the page you are on is one of its own. As iOS's own tab bar: the bar's background runs to every edge, and the tabs sit inside
 // the safe area (above the home indicator, clear of the notch on a phone on its side).
 function TabBar({ items, adds, label, current }: { items: NavItem[]; adds: NavItem[]; label: string; current: (it: NavItem) => boolean }) {
@@ -144,9 +143,7 @@ function TabBar({ items, adds, label, current }: { items: NavItem[]; adds: NavIt
       closeLabel="Close"
       trigger={(open) => (
         <nav aria-label={label} className="group/nav fixed inset-x-0 bottom-0 z-30 border-t border-hairline bg-surface/90 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] backdrop-blur-xl reduce-transparency:bg-surface reduce-transparency:backdrop-blur-none lg:hidden">
-          {/* Equal columns. From 20rem (320px with the usual text) a column is never narrower than its label, so Test drives and Overview
-              are whole beside the +; with large text on a narrow screen there is no room for that, and labels are cut as before. */}
-          <ul className="mx-auto grid max-w-xl auto-cols-fr grid-flow-col min-[20rem]:auto-cols-[minmax(min-content,1fr)]">
+          <ul className="mx-auto grid max-w-xl auto-cols-fr grid-flow-col">
             {tabs.slice(0, 2).map(tabLink)}
             {adds.length > 0 && <AddButton adds={adds} />}
             {tabs.slice(2).map(tabLink)}

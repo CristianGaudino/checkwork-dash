@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { TileBone } from "@/components/admin/Skeleton";
 import { Columns, adminButton, adminButtonQuiet, EmptyState, PageHeader, Panel, PanelLink, StatCard, StatGrid, TaskList } from "@/components/admin/kit";
-import { CalendarIcon, CarIcon, CheckIcon, ShareIcon } from "@/components/stock/icons";
+import { CheckIcon, NAV_ICONS } from "@/components/stock/icons";
 import { can, currentMember } from "@/lib/permissions";
 import { QUICK_ADDS, shownTo } from "@/lib/admin/nav";
 import { stockSource } from "@/lib/stock-source";
@@ -20,7 +20,6 @@ export const metadata = { title: { absolute: "Overview | Dealer dashboard" } };
 // How many rows To do shows before See all: about one screen from 640px. On a phone four (the class on the list says so).
 const TOP = 8;
 const PHONE = 4;
-const JOB_ICONS: Record<string, React.ReactNode> = { "/stock/new": <CarIcon />, "/test-drives/new": <CalendarIcon />, "/marketing/new": <ShareIcon /> };
 const row = "relative flex min-h-16 items-center gap-3 px-1 py-3 transition-colors has-[>a:hover]:bg-surface";
 
 // Where the day starts: the main jobs in the page header, then what needs doing (each with the button that does it; new leads are in it
@@ -48,12 +47,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
         text={late ? `${plural(late, "to-do")} late or due today` : "Nothing late"}
         actions={jobs.length > 0 && (
           <div className="contents max-lg:hidden">
-            {jobs.map((j, i) => (
-              <Link key={j.href} href={j.href} className={i === 0 ? adminButton : adminButtonQuiet}>
-                <span aria-hidden="true" className="[&>svg]:size-5">{JOB_ICONS[j.href]}</span>
-                {j.label}
-              </Link>
-            ))}
+            {jobs.map((j, i) => {
+              const Icon = NAV_ICONS[j.icon];
+              return (
+                <Link key={j.href} href={j.href} className={i === 0 ? adminButton : adminButtonQuiet}>
+                  <Icon className="size-5 shrink-0" />
+                  {j.label}
+                </Link>
+              );
+            })}
           </div>
         )}
       />
