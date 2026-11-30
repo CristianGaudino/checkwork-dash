@@ -69,19 +69,19 @@ describe("range and change", () => {
     expect(change(80, 100)).toBe(-20);
     expect(change(5, 0)).toBe(0);
   });
-  it("says a count's change in % and a rate's in points", () => {
+  it("says a count's change in %, and a rate by what it was", () => {
     expect(changeText(145, 100)).toBe("Up 45% on the period before");
-    expect(changeText(90, 100)).toBe("Down 10% on the period before");
-    expect(changeText(12, 0)).toBe("None the period before"); // not "Up 0%"
+    expect(changeText(90, 100, false, "the 30 days before")).toBe("Down 10% on the 30 days before");
+    expect(changeText(12, 0)).toBe("None in the period before"); // not "Up 0%"
     expect(changeText(7, 2)).toBe("Too few to compare"); // not "Up 250%"
-    expect(changeText(58, 6)).toBe("Up from 6 the period before"); // not "Up 866.7%"
+    expect(changeText(58, 6)).toBe("6 in the period before"); // not "Up 866.7%"
     expect(changeText(120, 120)).toBe("No change on the period before"); // not "Up 0%"
     expect(changeText(2.04, 2.01, true)).toBe("No change on the period before"); // a rate that rounds to the same figure
     // The colour follows the words: none for "No change" or too few, up or down otherwise.
     expect([changeTone(2.04, 2.01, true), changeTone(9001, 9000), changeTone(7, 2), changeTone(0, 0, true)]).toEqual([undefined, undefined, undefined, undefined]);
     expect([changeTone(58, 6), changeTone(90, 100), changeTone(1.9, 1.3, true)]).toEqual(["good", "bad", "good"]);
-    expect(changeText(5, 9)).toBe("Down from 9 the period before");
-    expect(changeText(1.9, 1.3, true)).toBe("Up 0.6 points on the period before");
-    expect(changeText(2, 3, true)).toBe("Down 1 point on the period before");
+    expect(changeText(5, 9)).toBe("9 in the period before");
+    expect(changeText(1.9, 1.3, true)).toBe("Up from 1.3%");
+    expect(changeText(2, 3, true)).toBe("Down from 3%");
   });
 });

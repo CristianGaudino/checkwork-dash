@@ -43,7 +43,7 @@ test("a lead sent with the website's key reaches the inbox once, and a wrong key
   expect((await request.post("/api/site/v1/leads", { data: { lead: l, emailed: true, photoCount: 0 } })).status()).toBe(401);
   await page.goto(`/leads?q=${encodeURIComponent(name)}`);
   await expect(page.getByRole("row").filter({ hasText: name })).toHaveCount(1);
-  await expect(page.getByRole("row").filter({ hasText: name })).toContainText("Website, from Facebook");
+  await expect(page.getByRole("row").filter({ hasText: name })).toContainText("Your website, from Facebook");
 });
 
 // #59: the message is only what they wrote. The form's taps are tags, the channel is the source, and the other answers a list: never
@@ -67,7 +67,7 @@ test("a guided form's lead shows their words as the message and the answers as a
   await expect(answers).toBeVisible();
   await expect(page.getByLabel("Their answers")).toContainText("Best time");
   await expect(page.getByLabel("Their answers")).toContainText("Call me");
-  await expect(page.getByText("Website, from Google").first()).toBeVisible();
+  await expect(page.getByText("Your website, from Google").first()).toBeVisible();
   await expect(page.locator("main")).not.toContainText(runOn);
 });
 
