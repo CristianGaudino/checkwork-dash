@@ -53,7 +53,7 @@ function moved(now: number, before: number, rate: boolean) {
   if (c && c.kind !== "pct") return c;
   const r = (x: number) => Math.round(x * 10) / 10; // to the 0.1 the figures show, so the change matches them
   const d = rate ? r(now) - r(before) : change(now, before);
-  const n = r(Math.abs(d));
+  const n = rate ? r(Math.abs(d)) : Math.round(Math.abs(d)); // a count in whole percent: "Up 49%", not "Up 48.9%"
   return n === 0 ? ({ kind: "flat" } as const) : ({ kind: "by", up: d > 0, n, was: r(before) } as const);
 }
 export function changeText(now: number, before: number, rate = false, than = "the period before"): string {
@@ -72,7 +72,7 @@ export function changeTone(now: number, before: number, rate = false): "good" | 
 
 // `leadTimes` are the real times leads arrived (the Leads inbox). When given, each day's leads are counted from them, so this page and the
 // inbox agree; visitors and the rest stay generated.
-export function buildAnalytics(input: { range: Range; cars: Car[]; now?: number; seed?: number; leadTimes?: number[] }) {
+export function buildAnalytics(input: { range: number; cars: Car[]; now?: number; seed?: number; leadTimes?: number[] }) {
   const { range } = input;
   const end = Math.floor((input.now ?? Date.now()) / DAY) * DAY;
   const seed = input.seed ?? 7;
