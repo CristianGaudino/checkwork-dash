@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DEALER_NAV, DEFAULT_OPEN, menuItems, navGroups, openGroupsCookie, parseOpenGroups } from "./nav";
+import { DEALER_NAV, DEFAULT_OPEN, QUICK_ADDS, menuItems, navGroups, openGroupsCookie, parseOpenGroups, shownTo } from "./nav";
+import { ROLES } from "@/lib/permission-rules";
 
 describe("the sidebar's groups", () => {
   it("puts Overview and the everyday places on their own, then each heading with the items under it, every item once", () => {
@@ -36,5 +37,21 @@ describe("which groups are open", () => {
     expect(parseOpenGroups(saved)).toEqual(["Customers", "Results"]);
     expect(parseOpenGroups("")).toEqual([]);
     expect(parseOpenGroups("%E0%A4%A")).toEqual(DEFAULT_OPEN); // does not decode
+  });
+});
+
+describe("who sees what", () => {
+  const adds = (role: (typeof ROLES)[number], source: "checkwork" | "donedeal") => QUICK_ADDS.filter(shownTo(role, source)).map((i) => i.label);
+  it("gives every role the three quick adds, and no Add a car when the stock is synced", () => {
+    for (const role of ROLES) {
+      expect(adds(role, "checkwork")).toEqual(["Add a car", "Book a test drive", "New post"]);
+      expect(adds(role, "donedeal")).toEqual(["Book a test drive", "New post"]);
+    }
+  });
+  it("leaves out what needs a permission the role lacks, as the menu does", () => {
+    const margins = DEALER_NAV.find((i) => i.href === "/margins")!;
+    expect(shownTo("Sales", "checkwork")(margins)).toBe(false);
+    expect(shownTo("Finance", "checkwork")(margins)).toBe(true);
+    expect(shownTo(null, "checkwork")(margins)).toBe(false);
   });
 });

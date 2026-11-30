@@ -34,7 +34,12 @@ section 7). The rules in `docs/dashboard-polish.md` still hold: quiet chrome, on
 - In the dashboard the pill stays until 1024px, above the tab bar that shows until then, so the two never stack at the foot of a tablet.
 
 ## 4. Dashboard on a phone
-- **A tab bar at the foot** (under 1024px): Overview, Leads, Test drives, Stock, More. Icons with labels, the current one in the accent.
+- **A tab bar at the foot** (under 1024px): Overview, Leads, +, Test drives, Stock, More. Icons with labels, the current one in the accent.
+- **The +** (#222) sits in the middle, a round accent button raised over the bar's top edge, as in vintage and how-much. It opens a sheet of
+  the quick adds: Add a car (not when the stock is synced from a listing site), Book a test drive and New post. Each shows by the same rule
+  as the menu (`shownTo` in `src/lib/admin/nav.ts`, worked out on the server), so a role sees only what it may add, and a role that may add
+  nothing gets no +. Under 1024px the Overview's header has no buttons of its own, since the + holds the same jobs; from 1024px it keeps
+  them. The page buttons on Stock, Test drives and Marketing stay: they are where a person looking at that list expects to add to it.
 - **More** opens a sheet with the rest, in the sidebar's groups, filtered by the role's permissions, and View the public site. When the page
   you are on is in More, More is marked current.
 - The top line stays: the dealership name, and the page title below it. The swipe row of links goes.

@@ -12,8 +12,8 @@ import type { NavItem } from "@/lib/admin/nav";
 // The frame of the dealer area (docs/mobile-navigation.md). From 1024px: the whole width of the screen, a sidebar held in place down the
 // left on its own surface, and the page beside it. Under 1024px: the dealership's name and the bell on top, the page, and a tab bar at the
 // foot of the screen.
-// `title` is the dealer's name; `profile` their logo and website.
-export function AdminShell({ title, profile, subtitle, nav, navLabel, openGroups, children }: { title: string; profile: Pick<DealerProfile, "logo" | "siteUrl">; subtitle: string; nav: NavItem[]; navLabel: string; openGroups: string[]; children: React.ReactNode }) {
+// `title` is the dealer's name; `profile` their logo and website; `adds` the quick adds behind the tab bar's +.
+export function AdminShell({ title, profile, subtitle, nav, adds, navLabel, openGroups, children }: { title: string; profile: Pick<DealerProfile, "logo" | "siteUrl">; subtitle: string; nav: NavItem[]; adds: NavItem[]; navLabel: string; openGroups: string[]; children: React.ReactNode }) {
   return (
     <div className="flex-1 lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
       <aside className="flex min-w-0 flex-col px-4 pt-4 sm:px-6 lg:sticky lg:top-0 lg:z-30 lg:h-[calc(100dvh-var(--demo-bar-h,0px))] lg:self-start lg:overflow-x-hidden lg:overflow-y-auto lg:border-r lg:border-hairline lg:bg-rail lg:px-0 lg:pt-0">
@@ -28,7 +28,7 @@ export function AdminShell({ title, profile, subtitle, nav, navLabel, openGroups
           </div>
           <NotificationBell />
         </div>
-        <AdminNav items={nav} label={navLabel} openGroups={openGroups} />
+        <AdminNav items={nav} adds={adds} label={navLabel} openGroups={openGroups} />
         {profile.siteUrl && (
           <div className="hidden items-center border-t border-hairline lg:mx-3 lg:flex lg:min-h-14 lg:pl-3">
             <a href={profile.siteUrl} {...NEW_TAB} className="flex min-w-0 items-center gap-1.5 py-3 text-meta font-medium text-text-2 transition-colors hover:text-text">

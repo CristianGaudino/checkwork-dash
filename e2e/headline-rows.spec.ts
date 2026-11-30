@@ -152,6 +152,7 @@ for (const width of [360, 1280]) {
   test(`each page's jobs are in its header at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     for (const [path, names] of HEADER_ACTIONS) {
+      if (path === "/" && width < 1024) continue; // under 1024px the Overview's jobs are the tab bar's + (mobile-add.spec.ts)
       await page.goto(path);
       const header = page.getByRole("main").locator("header").first();
       for (const name of names) await expect(header.getByRole("link", { name: new RegExp(`^${name}`) }).first(), `${path}: ${name}`).toBeVisible();

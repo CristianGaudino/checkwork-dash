@@ -72,7 +72,7 @@ test("a booking is made in steps, and the same car's time is then taken", async 
   const day = openDay(Date.now());
   const book = async () => {
     await page.goto("/test-drives/new");
-    await page.getByRole("list").getByRole("button").nth(1).click(); // the second car
+    await page.getByRole("main").locator("li > button[aria-pressed]").first().click(); // the first car
     await expect(page.getByRole("heading", { name: /Step 2 of 3/ })).toBeFocused();
     await pickDay(page, day);
   };

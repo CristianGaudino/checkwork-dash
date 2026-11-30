@@ -3,7 +3,9 @@ import { Suspense } from "react";
 import { TileBone } from "@/components/admin/Skeleton";
 import { Columns, adminButton, adminButtonQuiet, EmptyState, PageHeader, Panel, PanelLink, StatCard, StatGrid, TaskList } from "@/components/admin/kit";
 import { CalendarIcon, CarIcon, CheckIcon, ShareIcon } from "@/components/stock/icons";
-import { can } from "@/lib/permissions";
+import { can, currentMember } from "@/lib/permissions";
+import { QUICK_ADDS, shownTo } from "@/lib/admin/nav";
+import { stockSource } from "@/lib/stock-source";
 import { addDays, dublinDay, fmtCompact, fmtDay, fmtNum, fmtTime, plural } from "@/lib/admin/format";
 import { forSale, isSold } from "@/lib/stock/types";
 import { WhoseToggle, loadToDo } from "@/components/admin/ToDo";
@@ -18,6 +20,7 @@ export const metadata = { title: { absolute: "Overview | Dealer dashboard" } };
 // How many rows To do shows before See all: about one screen from 640px. On a phone four (the class on the list says so).
 const TOP = 8;
 const PHONE = 4;
+const JOB_ICONS: Record<string, React.ReactNode> = { "/stock/new": <CarIcon />, "/test-drives/new": <CalendarIcon />, "/marketing/new": <ShareIcon /> };
 const row = "relative flex min-h-16 items-center gap-3 px-1 py-3 transition-colors has-[>a:hover]:bg-surface";
 
 // Where the day starts: the main jobs in the page header, then what needs doing (each with the button that does it; new leads are in it
@@ -25,7 +28,7 @@ const row = "relative flex min-h-16 items-center gap-3 px-1 py-3 transition-colo
 // `mine`: To do's Everyone | For me. See all opens the To do page, so this page never grows under the reader.
 export default async function Page({ searchParams }: { searchParams: Promise<{ mine?: string }> }) {
   const sp = await searchParams;
-  const { o, tasks, count, late, mine, me, synced, all, leads, rules } = await loadToDo(sp.mine);
+  const { o, tasks, count, late, mine, me, all, leads, rules } = await loadToDo(sp.mine);
   const cars = all.filter((c) => !isSold(c));
   const today = dublinDay();
   const thisWeek = o.weeks[o.weeks.length - 1];
@@ -33,12 +36,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
   const boss = await can("team");
 
   const shown = tasks.slice(0, TOP);
-  // The main jobs, in the page header (#213): the first filled. Synced stock is added on the listing site, so then there is no Add a car.
-  const jobs = [
-    !synced && { href: "/stock/new", icon: <CarIcon />, label: "Add a car" },
-    { href: "/test-drives/new", icon: <CalendarIcon />, label: "Book a test drive" },
-    { href: "/marketing/new", icon: <ShareIcon />, label: "New post" },
-  ].filter((j) => j !== false);
+  // The main jobs, in the page header (#213): the first filled. The quick adds this person may do, as behind the tab bar's + (so under
+  // 1024px, where that + shows, not here as well).
+  const jobs = QUICK_ADDS.filter(shownTo((await currentMember()).role, await stockSource()));
   // A drive's day beside its time, when it is not today.
   const day = (t: number) => (dublinDay(t) === today ? null : dublinDay(t) === addDays(today, 1) ? "Tomorrow" : fmtDay(dublinDay(t), "weekday"));
   return (
@@ -46,12 +46,16 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
       <PageHeader
         title="Overview"
         text={late ? `${plural(late, "to-do")} late or due today` : "Nothing late"}
-        actions={jobs.length > 0 && jobs.map((j, i) => (
-          <Link key={j.href} href={j.href} className={i === 0 ? adminButton : adminButtonQuiet}>
-            <span aria-hidden="true" className="[&>svg]:size-5">{j.icon}</span>
-            {j.label}
-          </Link>
-        ))}
+        actions={jobs.length > 0 && (
+          <div className="contents max-lg:hidden">
+            {jobs.map((j, i) => (
+              <Link key={j.href} href={j.href} className={i === 0 ? adminButton : adminButtonQuiet}>
+                <span aria-hidden="true" className="[&>svg]:size-5">{JOB_ICONS[j.href]}</span>
+                {j.label}
+              </Link>
+            ))}
+          </div>
+        )}
       />
 
       <Columns

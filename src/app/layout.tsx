@@ -10,12 +10,11 @@ import { AdminShell } from "@/components/admin/AdminShell";
 import { DealerGate } from "@/components/admin/DealerChooser";
 import { DashboardBeacon } from "@/components/admin/DashboardBeacon";
 import { ServiceWorker } from "@/components/admin/ServiceWorker";
-import { DEALER_NAV, NAV_COOKIE, menuItems, parseOpenGroups } from "@/lib/admin/nav";
+import { DEALER_NAV, NAV_COOKIE, QUICK_ADDS, menuItems, parseOpenGroups, shownTo } from "@/lib/admin/nav";
 import { THEME_SCRIPT } from "@/lib/demo";
 import { DealerFactsProvider } from "@/components/DealerFacts";
 import { factsOf } from "@/lib/tenancy/profile";
 import { currentMember } from "@/lib/permissions";
-import { roleCan } from "@/lib/permission-rules";
 import { stockSource } from "@/lib/stock-source";
 import { dealerAccess } from "@/lib/tenancy/membership";
 import { pageGate, staffIdentity } from "@/lib/staff";
@@ -84,7 +83,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // A screen that needs a permission is left out of the menu, and the page itself refuses (notFound) without it. So is one for stock kept
   // here, for a dealer whose stock is on DoneDeal. Every dealer has every part of the dashboard (#212).
   // Someone at several dealers switches between them from the menu.
-  const nav = menuItems(DEALER_NAV.filter((i) => (!i.permission || roleCan(role, i.permission)) && !(i.ours && source === "donedeal")), access.choices.length);
+  const shown = shownTo(role, source);
+  const nav = menuItems(DEALER_NAV.filter(shown), access.choices.length);
   const { dealer } = access;
   return (
     <html lang="en-IE" className={`${sora.variable} ${inter.variable}`} suppressHydrationWarning>
@@ -100,7 +100,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         </Suspense>
         <DealerFactsProvider value={factsOf(dealer.name, dealer.profile)}>
           <DemoBar demo={dealer.demo} donedeal={source === "donedeal"} />
-          <AdminShell title={dealer.name} profile={dealer.profile} subtitle="Dealer dashboard" nav={nav} navLabel="Dealer dashboard" openGroups={parseOpenGroups(jar.get(NAV_COOKIE)?.value)}>
+          <AdminShell title={dealer.name} profile={dealer.profile} subtitle="Dealer dashboard" nav={nav} adds={QUICK_ADDS.filter(shown)} navLabel="Dealer dashboard" openGroups={parseOpenGroups(jar.get(NAV_COOKIE)?.value)}>
             <DashboardBeacon />
             <ServiceWorker />
             {children}
