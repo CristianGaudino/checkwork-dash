@@ -31,7 +31,7 @@ export async function sendMonthlyReport(now = Date.now()): Promise<{ month: stri
     "",
     advice(s, oldDays),
     "",
-    `The full report: ${appUrl()}/monthly-report?month=${month}`,
+    `The full report: ${appUrl()}/results?month=${month}`,
   ].join("\n");
   try {
     await sendTo(to, { subject: `${name}: your report for ${monthLabel(month)}`, text });

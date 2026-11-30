@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AdminReview, Lead, Sale } from "@/lib/admin/collections";
 import type { Car } from "@/lib/stock/types";
-import { advice, bounds, compare, median, monthBefore, monthRange, moreThan, openingAt, summarise, waitWords, type ReportData } from "./monthly";
+import { advice, bounds, compare, median, monthBefore, monthRange, moreThan, openingAt, periodWindow, summarise, waitWords, type ReportData } from "./monthly";
 import { DEMO_PROFILE } from "@/lib/tenancy/profile";
 
 const lead = (at: string, o: Partial<Lead> = {}) => ({ id: at, type: "enquiry", status: "new", source: "Website", notes: [], createdAt: Date.parse(at), ...o }) as Lead;
@@ -14,6 +14,18 @@ describe("in words", () => {
   });
   it("compares two counts", () => {
     expect([moreThan(18, 15, "October"), moreThan(1, 2, "October"), moreThan(4, 4, "October")]).toEqual(["3 more than October", "1 fewer than October", "the same as October"]);
+  });
+});
+
+describe("periodWindow", () => {
+  it("takes a past month whole, against the whole month before", () => {
+    expect(periodWindow({ month: "2026-10" }, "2026-11-30")).toEqual({ from: "2026-10-01", to: "2026-10-31", beforeFrom: "2026-09-01", beforeTo: "2026-09-30" });
+  });
+  it("takes this month so far, against the same days of the month before", () => {
+    expect(periodWindow({ month: "2026-03" }, "2026-03-31")).toEqual({ from: "2026-03-01", to: "2026-03-31", beforeFrom: "2026-02-01", beforeTo: "2026-02-28" });
+  });
+  it("takes months to today, this one included, against as many before", () => {
+    expect(periodWindow({ months: 3 }, "2026-11-30")).toEqual({ from: "2026-09-01", to: "2026-11-30", beforeFrom: "2026-06-01", beforeTo: "2026-08-30" });
   });
 });
 

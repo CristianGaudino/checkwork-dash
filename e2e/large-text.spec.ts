@@ -4,8 +4,8 @@ import { expect, test, type Page } from "@playwright/test";
 // own width (clientWidth): the Pixel 7 profile widens innerWidth when a page overflows, which would hide the fault.
 // Every dashboard page, and a record of each kind (a lead, a car, a customer, a test drive, a claim and its request, a post).
 const PAGES = [
-  "/", "/to-do", "/leads", "/test-drives", "/test-drives?view=list", "/analytics", "/reports", "/stock", "/customers", "/activity", "/margins",
-  "/marketing", "/reviews", "/settings", "/settings?section=team", "/data-requests", "/billing", "/help", "/aftersales", "/settings?section=services", "/monthly-report",
+  "/", "/to-do", "/leads", "/test-drives", "/test-drives?view=list", "/results", "/results?period=12", "/stock", "/customers", "/activity", "/margins",
+  "/marketing", "/reviews", "/settings", "/settings?section=team", "/data-requests", "/billing", "/help", "/aftersales", "/settings?section=services",
   "/leads/lead-1000", "/stock/4710007", "/stock/new", "/customers/cust-300", "/test-drives/drive-232", "/test-drives/new",
   "/aftersales/requests/lead-2003", "/aftersales/claim-s1", "/aftersales/new", "/marketing/new", "/marketing/posts/post-700", "/marketing?tab=calendar",
 ];

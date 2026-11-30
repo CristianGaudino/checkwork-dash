@@ -69,7 +69,7 @@ export const isConnected = async (id: IntegrationId) => {
 
 export type Mode = "live" | "simulated" | "off";
 // Only the outward services (and the registration lookup, DoneDeal stock, review replies and AI writing) are simulated. Lead email and reviews
-// always show their true state, and analytics shows its sample figures only while simulating (src/app/analytics/page.tsx).
+// always show their true state, and analytics shows its sample figures only while simulating (src/app/results/page.tsx).
 const SIMULATABLE: readonly IntegrationId[] = ["social", "ads", "newsletter", "reglookup", "donedeal", "gbp", "whatsapp", "ai"];
 // The exception is AI writing on a demo dealer: with its key set it is real Claude (owner, 2026-11-22; the demo's spend is bounded by the usage caps),
 // and without one (next dev, tests, E2E) it is the mock.

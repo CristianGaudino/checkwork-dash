@@ -5,7 +5,6 @@ import { as } from "./open";
 
 // The dealer area: its own frame, every nav link alive, no public header or footer, nothing wider than a phone. A dealer without a
 // permission does not get the entries that need one (see admin-margins.spec.ts for those).
-// As the menu shows them: Reports once (its Monthly view is reached from Reports, admin-reports.spec.ts).
 const nav = menuItems(DEALER_NAV, 1).filter((i) => !i.permission);
 
 test("dealer admin: every nav link opens a page with one h1, and the public header and footer are not there", async ({ page }) => {
@@ -30,11 +29,11 @@ test("the sidebar stays in place while the page scrolls, and its groups fold, re
   await expect(side.getByRole("button", { name: "Settings and help", exact: true })).toHaveAttribute("aria-expanded", "true");
   await expect(side.getByRole("button", { name: "Customers", exact: true })).toHaveAttribute("aria-expanded", "true");
   await expect(side.getByRole("button", { name: "Results", exact: true })).toHaveAttribute("aria-expanded", "false");
-  await expect(side.getByRole("link", { name: "Analytics", exact: true })).toBeHidden(); // shut: out of reach, not only out of sight
+  await expect(side.getByRole("link", { name: "Results", exact: true })).toBeHidden(); // shut: out of reach, not only out of sight
   // Fold Customers, and it stays folded on the next page, drawn that way by the server.
   await side.getByRole("button", { name: "Customers", exact: true }).click();
   await expect(side.getByRole("link", { name: "Reviews", exact: true })).toBeHidden();
-  await page.goto("/analytics");
+  await page.goto("/results");
   await expect(side.getByRole("button", { name: "Customers", exact: true })).toHaveAttribute("aria-expanded", "false");
   // Scrolled to the foot of a long page, the menu has not moved.
   const top = (await side.boundingBox())!.y;

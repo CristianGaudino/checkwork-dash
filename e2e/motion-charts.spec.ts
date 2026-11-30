@@ -11,7 +11,7 @@ const sourceFigure = (page: Page) => page.getByRole("region", { name: "Where vis
 test.beforeEach(({ page }) => page.setViewportSize({ width: 1280, height: 900 })); // the sidebar
 
 test("a client navigation fades the content in once, with its figures already in place; a hard load stays still", async ({ page }) => {
-  await page.goto("/analytics");
+  await page.goto("/results");
   await page.waitForLoadState("load");
   await expect(page.locator("[data-fresh]")).toHaveCount(0);
   expect(await cssAnimations(page.getByRole("main"))).toEqual([]);
@@ -20,10 +20,10 @@ test("a client navigation fades the content in once, with its figures already in
   const visits = (await visitsFigure(page).textContent())!;
   expect(visits).toMatch(/^\d+(\.\d)?[km]?$/); // rounded from 1,000 (#206)
 
-  await (await sideLink(page, "Analytics")).click();
-  await expect(page).toHaveURL(/\/analytics$/);
+  await (await sideLink(page, "Results")).click();
+  await expect(page).toHaveURL(/\/results$/);
   const fresh = page.locator("[data-fresh]");
-  await expect(fresh.getByRole("img").first()).toBeVisible();
+  await expect(fresh.getByRole("region", { name: "Where visits come from" })).toBeVisible();
   expect(await sourceFigure(page).textContent()).toBe(source); // at once: no count on the way
   expect(await cssAnimations(fresh)).toEqual(["arrive"]); // the content's one fade, nothing inside it
 
@@ -36,9 +36,9 @@ test("a client navigation fades the content in once, with its figures already in
 test("with reduced motion the content still fades in, the short fade stays", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  await (await sideLink(page, "Analytics")).click();
-  await expect(page).toHaveURL(/\/analytics$/);
+  await (await sideLink(page, "Results")).click();
+  await expect(page).toHaveURL(/\/results$/);
   const fresh = page.locator("[data-fresh]");
-  await expect(fresh.getByRole("img").first()).toBeVisible();
+  await expect(fresh.getByRole("region", { name: "Where visits come from" })).toBeVisible();
   expect(await cssAnimations(fresh)).toEqual(["arrive"]);
 });

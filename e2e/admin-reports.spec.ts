@@ -2,13 +2,13 @@ import { expect, test } from "@playwright/test";
 import { as } from "./open";
 import { sideLink } from "./admin-menu";
 
-// Reports: the whole dealership's for the margins roles, a salesperson's own (counts only) for sales. Prep costs on a car, margins only.
+// Results (#223): the whole dealership's for the margins roles, a salesperson's own (counts only) for sales. Prep costs on a car, margins only.
 
-test("owners, managers and finance see the full report with profit; the period filter narrows it", async ({ page, context }) => {
+test("owners, managers and finance see the full results with profit; the period filter narrows it", async ({ page, context }) => {
   for (const role of ["Owner", "Manager", "Finance"]) {
     await as(context, role);
-    await page.goto("/reports");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Reports");
+    await page.goto("/results");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Results");
     await expect(page.getByText("Profit", { exact: true }).first()).toBeVisible();
     await expect(page.getByRole("region", { name: "By salesperson" })).toBeVisible();
   }
@@ -16,11 +16,13 @@ test("owners, managers and finance see the full report with profit; the period f
   await expect(page).toHaveURL(/period=3$/);
   await page.getByText("Sales each month", { exact: true }).click();
   await expect(page.getByRole("region", { name: "Sales by month" }).getByRole("table").last().getByRole("row")).toHaveCount(4); // a header and three months (the first table is the chart's, for screen readers)
-  expect((await page.request.get("/reports?period=7")).status()).toBe(200); // a bad period falls back
+  expect((await page.request.get("/results?period=7")).status()).toBe(200); // a bad period falls back
+  await page.goto("/results?period=7");
+  await expect(page.getByRole("navigation", { name: "Period" }).getByRole("link", { name: "Month", exact: true })).toHaveAttribute("aria-current", "page");
 });
 
 test("a tile shows a rounded figure with the exact one in its title, and the table under the chart the full figure (#206)", async ({ page }) => {
-  await page.goto("/reports");
+  await page.goto("/results?period=12");
   const sales = page.getByRole("main").locator("[data-figure] [title]").first(); // the Sales row's figure
   await expect(sales).toHaveText(/^€\d+(\.\d)?[km]$/);
   await expect(sales).toHaveAttribute("title", /^€\d{1,3}(,\d{3})+$/);
@@ -29,23 +31,29 @@ test("a tile shows a rounded figure with the exact one in its title, and the tab
   await expect(month.getByRole("cell", { name: /^€/ }).first()).toHaveText(/^€[\d,]+$/); // never "k" or "m"
 });
 
-test("the monthly report is Reports' Monthly view: one menu entry, marked on both", async ({ page }) => {
+test("Reports, the monthly report and Analytics open the same view on Results: one menu entry, and the title stays", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/reports");
-  await page.getByRole("navigation", { name: "Period" }).getByRole("link", { name: "Monthly" }).click();
-  await expect(page).toHaveURL(/\/monthly-report$/);
-  await expect(page.getByRole("navigation", { name: "Period" }).getByRole("link", { name: "Monthly" })).toHaveAttribute("aria-current", "page");
-  await expect(await sideLink(page, "Reports")).toHaveAttribute("aria-current", "page");
-  await expect((await sideLink(page, "Reports")).locator("xpath=..").getByRole("link")).toHaveText(["Reports", "Analytics", "Margins"]);
+  await page.goto("/reports?period=6");
+  await expect(page).toHaveURL(/\/results\?period=6$/);
+  await page.goto("/monthly-report?month=2026-10");
+  await expect(page).toHaveURL(/\/results\?month=2026-10$/);
+  await expect(page.getByText("October 2026", { exact: true })).toBeVisible(); // said once, beside the arrows
+  await page.goto("/analytics?range=7");
+  await expect(page).toHaveURL(/\/results#website$/);
+  await page.getByRole("navigation", { name: "Period" }).getByRole("link", { name: "3 months" }).click();
+  await expect(page).toHaveURL(/period=3$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Results"); // a period never changes the page you are on
+  await expect(await sideLink(page, "Results")).toHaveAttribute("aria-current", "page");
+  await expect((await sideLink(page, "Results")).locator("xpath=..").getByRole("link")).toHaveText(["Results", "Margins"]);
 });
 
 test("a salesperson sees only their own counts: no money, no one else", async ({ page, context }) => {
   await page.setViewportSize({ width: 1280, height: 900 }); // the sidebar; the phone tab bar has its own test (admin-shell)
   await as(context, "Sales");
   await page.goto("/");
-  await (await sideLink(page, "Reports")).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Reports");
-  await expect(page.getByText("Your own figures, the last 12 months")).toBeVisible();
+  await (await sideLink(page, "Results")).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Results");
+  await expect(page.getByText(/Your own leads and sales/)).toBeVisible();
   const main = page.locator("main");
   await expect(main).not.toContainText("€");
   await expect(main).not.toContainText("Profit");

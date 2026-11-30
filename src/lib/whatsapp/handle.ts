@@ -103,7 +103,7 @@ export async function tap(me: string, msgId: string, button: ButtonId, role: Rol
   const all = await copies(msg);
   // These only open a link or ask about a review, so they work on any copy.
   if (button === "review") return void (await say(me, { ref: msg.ref, text: "Type your reply and I will post it on Google.", expects: "review-reply" }));
-  if (button === "report") return void (await say(me, { text: "Here is the full report.", href: "/reports" }));
+  if (button === "report") return void (await say(me, { text: "Here is the full report.", href: "/results" }));
   if (button === "post") return void (await say(me, { text: "Thanks. Approve the post in Marketing and it is scheduled.", href: "/marketing" }));
   if (closed) return void (await say(me, { text: "That lead is closed." }));
   // The rest answer the alert once, for everyone it went to: one offer, one decline, one confirm. Asking for more photos keeps it open.
