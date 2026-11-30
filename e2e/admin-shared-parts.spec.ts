@@ -95,7 +95,7 @@ test("on a very short wide window the whole sidebar scrolls: nothing overlaps it
 });
 
 // The focus ring (2px, 2px out) of a row's first tab fits inside the row's scroll box, so it is never cut off.
-for (const [width, path, label] of [[390, "/leads", "Lead status"], [390, "/settings", "Settings"], [1280, "/settings", "Settings"]] as const) {
+for (const [width, path, label] of [[390, "/leads", "Leads view"], [390, "/settings", "Settings"], [1280, "/settings", "Settings"]] as const) {
   test(`at ${width}px the first tab's focus ring on ${path} is not clipped by its row`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto(path);

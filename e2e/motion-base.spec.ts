@@ -7,7 +7,7 @@ import { sideLink } from "./admin-menu";
 
 test("a summary tab with transition-colors still eases its press", async ({ page }) => {
   await page.goto("/leads");
-  const tab = page.getByRole("navigation", { name: "Lead status" }).getByRole("link").first();
+  const tab = page.getByRole("navigation", { name: "Leads view" }).getByRole("link").first();
   expect(await tab.evaluate((el) => getComputedStyle(el).transitionProperty)).toContain("scale");
 });
 

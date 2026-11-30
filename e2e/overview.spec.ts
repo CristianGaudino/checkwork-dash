@@ -47,7 +47,7 @@ async function counts(page: Page) {
   const tile = toAnswer(page);
   const leads = count(await tile.textContent(), /(\d+)$/);
   await tile.click();
-  const answer = count(await page.getByRole("heading", { level: 2, name: /^To answer now/ }).textContent(), /^To answer now(\d+)/);
+  const answer = count(await page.getByRole("navigation", { name: "Leads view" }).getByRole("link", { name: /^To answer/ }).textContent(), /^To answer(\d+)/);
   return { headline, toDo, leads, answer };
 }
 
@@ -89,7 +89,7 @@ test("Leads: Who has it wins over For me, so a colleague's waiting leads still s
   await as(context, "Sales");
   const answer = async (url: string) => {
     await page.goto(url);
-    return count(await page.getByRole("heading", { level: 2, name: /^To answer now/ }).textContent(), /^To answer now(\d+)/);
+    return count(await page.getByRole("navigation", { name: "Leads view" }).getByRole("link", { name: /^To answer/ }).textContent(), /^To answer(\d+)/);
   };
   const theirs = await answer("/leads?with=Aoife%20Brennan");
   expect(theirs).toBeGreaterThan(0); // a colleague with work waiting, so an empty panel would show

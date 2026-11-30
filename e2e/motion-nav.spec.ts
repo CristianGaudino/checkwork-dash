@@ -15,12 +15,12 @@ async function holdNavigation(page: Page) {
 
 const css = (l: Locator, prop: string) => l.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop);
 
-test("a status tile is chosen at the tap, and the last tap wins", async ({ page }) => {
-  await page.goto("/leads");
-  const tabs = page.getByRole("navigation", { name: "Lead status" });
-  const all = tabs.getByRole("link", { name: /^All/ });
-  const won = tabs.getByRole("link", { name: /^Won/ });
-  const fresh = tabs.getByRole("link", { name: /^New/ });
+test("a view tile is chosen at the tap, and the last tap wins", async ({ page }) => {
+  await page.goto("/stock");
+  const tabs = page.getByRole("navigation", { name: "Stock views" });
+  const all = tabs.getByRole("link", { name: /^For sale/ });
+  const won = tabs.getByRole("link", { name: /^Sold/ });
+  const fresh = tabs.getByRole("link", { name: /^Reduced/ });
   await expect(all).toHaveAttribute("aria-current", "true");
   const [on, off] = [await css(all, "border-color"), await css(won, "border-color")];
   const release = await holdNavigation(page);
@@ -35,11 +35,11 @@ test("a status tile is chosen at the tap, and the last tap wins", async ({ page 
   await expect(won.locator("[data-pending]")).toHaveCount(0);
   await expect(won).toHaveCSS("border-color", off);
   await expect(all).toHaveCSS("border-color", off);
-  await expect(page).toHaveURL(/\/leads$/); // still held: none of this came from the server
+  await expect(page).toHaveURL(/\/stock$/); // still held: none of this came from the server
   await expect(all).toHaveAttribute("aria-current", "true");
 
   release();
-  await expect(page).toHaveURL(/status=new/);
+  await expect(page).toHaveURL(/view=reduced/);
   await expect(fresh).toHaveAttribute("aria-current", "true");
   await expect(tabs.locator("[data-pending]")).toHaveCount(0);
   await expect(fresh).toHaveCSS("border-color", on);
@@ -47,9 +47,9 @@ test("a status tile is chosen at the tap, and the last tap wins", async ({ page 
 });
 
 test("tapping the tile already chosen leaves it chosen, and nothing stays pending", async ({ page }) => {
-  await page.goto("/leads?status=won");
-  const tabs = page.getByRole("navigation", { name: "Lead status" });
-  const won = tabs.getByRole("link", { name: /^Won/ });
+  await page.goto("/stock?view=sold");
+  const tabs = page.getByRole("navigation", { name: "Stock views" });
+  const won = tabs.getByRole("link", { name: /^Sold/ });
   await expect(won).toHaveAttribute("aria-current", "true");
   const on = await css(won, "border-color");
   const release = await holdNavigation(page);
