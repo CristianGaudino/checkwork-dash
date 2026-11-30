@@ -6,15 +6,15 @@ import { useEffect, useRef, useState } from "react";
 import { RegLookup } from "@/components/leads/RegLookup";
 import { useLeaveGuard } from "@/components/admin/useLeaveGuard";
 import { Select } from "@/components/Select";
-import { Field, Panel, adminButton, adminButtonQuiet, adminInput } from "@/components/admin/kit";
+import { Field, Panel, adminButton, adminButtonQuiet, adminInput, rowButton } from "@/components/admin/kit";
 import { AITextarea } from "@/components/admin/AIWriter";
 import { NewCarPhotos, type PickedPhoto } from "@/components/admin/CarPhotos";
 import { saveCarAction } from "@/app/stock/actions";
 import { lookupRegStaffAction } from "@/app/reg-action";
-import { CAR_FIELDS, FIELD_GROUPS } from "@/lib/admin/car-fields";
+import { CAR_FIELDS, FIELD_GROUPS, reducedFrom } from "@/lib/admin/car-fields";
 import { ChevronDownIcon } from "@/components/stock/icons";
 import { card } from "@/components/ui";
-import { addMonths, dublinDay, fmtDay, isIsoMonth, monthChoices } from "@/lib/admin/format";
+import { addMonths, dublinDay, fmtDay, fmtEur, isIsoMonth, monthChoices } from "@/lib/admin/format";
 import { PLUG_FUELS, TEXT_LIMITS, type Car, type Fuel } from "@/lib/stock/types";
 import type { WriteRequest } from "@/lib/ai/tasks";
 import type { FormState } from "@/lib/admin/validation";
@@ -48,7 +48,8 @@ const monthOptions = (current: string): (readonly [string, string])[] => {
 // `cost` is only given to staff with the margins permission, and the box is not in the page without it.
 // `reg`: a registration to start a new car from (a trade-in taken on a sale).
 // `photosMax`: a new car's photos are picked here and go with the form (a saved car's are on its page, apart from the form).
-export function CarForm({ car, at, cost, reg: startReg = "", photosMax }: { car?: Car; at?: number; cost?: { eur?: number }; reg?: string; photosMax?: number }) {
+// `suggested`: the suggested price for old stock (owners and managers, #172), offered under the price box to fill it in.
+export function CarForm({ car, at, cost, reg: startReg = "", photosMax, suggested }: { car?: Car; at?: number; cost?: { eur?: number }; reg?: string; photosMax?: number; suggested?: number }) {
   const form = useRef<HTMLFormElement>(null);
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
   const [state, action, pending] = useKeptForm<FormState>(async (prev, data) => {
@@ -66,7 +67,8 @@ export function CarForm({ car, at, cost, reg: startReg = "", photosMax }: { car?
   const [found, setFound] = useState<Record<string, string>>({});
   const [drawn, setDrawn] = useState(0);
   const [reg, setReg] = useState(startReg);
-  const [onRequest, setOnRequest] = useState(car?.priceEur === 0); // a price of 0 says so as it is typed
+  const [price, setPrice] = useState(car ? String(car.priceEur) : ""); // a price of 0 says so as it is typed; a lower one offers the drop
+  const onRequest = price.trim() === "0";
   const [fuel, setFuel] = useState<string>(car?.fuel ?? ""); // the battery and charging boxes are for a car with a plug
   const [changed, setChanged] = useState(false); // once anything changes, Save stays in view at the foot of the screen
   const touched = () => setChanged(true);
@@ -126,7 +128,7 @@ export function CarForm({ car, at, cost, reg: startReg = "", photosMax }: { car?
       {(car ? EDIT_GROUPS : FIELD_GROUPS).map((group) => {
         const fields = (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {CAR_FIELDS.filter((f) => f.group === group && (car || f.name !== "reg")).map((f) => f.name === "description" ? (
+            {CAR_FIELDS.filter((f) => f.group === group && f.name !== "wasPriceEur" && (car || f.name !== "reg")).map((f) => f.name === "description" ? (
               // The description has the AI writer under it, so it is not inside the label the other boxes use.
               <div key={f.name} className="flex min-w-0 flex-col gap-1 sm:col-span-2 lg:col-span-3">
                 <span className="text-meta font-semibold">{f.label}</span>
@@ -142,10 +144,23 @@ export function CarForm({ car, at, cost, reg: startReg = "", photosMax }: { car?
                 ) : f.type === "textarea" ? (
                   <textarea name={f.name} defaultValue={value(f.name)} rows={f.name === "features" ? 6 : 5} className={`${adminInput} h-auto py-2`} />
                 ) : (
-                  <input name={f.name} type={f.type} step={f.step} inputMode={f.type !== "number" ? undefined : f.step ? "decimal" : "numeric"} defaultValue={value(f.name)} maxLength={MAX_LENGTH[f.name]} {...(f.name === "reg" && { autoCapitalize: "characters", spellCheck: false })} onInput={f.name === "priceEur" ? (e) => setOnRequest(e.currentTarget.value.trim() === "0") : undefined} aria-invalid={errors[f.name] ? true : undefined} className={adminInput} />
+                  <input name={f.name} type={f.type} step={f.step} inputMode={f.type !== "number" ? undefined : f.step ? "decimal" : "numeric"} defaultValue={value(f.name)} maxLength={MAX_LENGTH[f.name]} {...(f.name === "reg" && { autoCapitalize: "characters", spellCheck: false })} onInput={f.name === "priceEur" ? (e) => setPrice(e.currentTarget.value) : undefined} aria-invalid={errors[f.name] ? true : undefined} className={adminInput} />
                 )}
               </Field>
             ))}
+            {group === "Price" && cost && (
+              <div id="cost" className="flex scroll-mt-24">
+                <Field label="Cost price (€)" hint="Only people who see margins see this" error={errors.costEur} className="flex-1">
+                  <input name="costEur" type="number" min={0} step={50} inputMode="numeric" defaultValue={cost.eur ?? ""} className={adminInput} />
+                </Field>
+              </div>
+            )}
+            {group === "Price" && car && <PriceDrop car={car} price={price} suggested={suggested} onUse={(n) => {
+              const box = form.current?.querySelector<HTMLInputElement>("input[name=priceEur]");
+              if (box) box.value = String(n);
+              setPrice(String(n));
+              touched();
+            }} />}
           </div>
         );
         const title = !car && group === "Details" ? "More details (optional)" : (GROUP_TITLES[group] ?? group);
@@ -169,15 +184,6 @@ export function CarForm({ car, at, cost, reg: startReg = "", photosMax }: { car?
       })}
 
       </div>
-      {cost && (
-        <div id="cost" className="scroll-mt-24">
-        <Panel title="Cost">
-          <Field label="Cost price (€)" hint="What the car cost you. Only people with the margins permission see this." error={errors.costEur} className="sm:max-w-xs">
-            <input name="costEur" type="number" min={0} step={50} inputMode="numeric" defaultValue={cost.eur ?? ""} className={adminInput} />
-          </Field>
-        </Panel>
-        </div>
-      )}
 
       {/* Shown, hidden or draft is changed by the buttons at the top of the car's page (Hide from the website, Publish), never by Save
           changes (car-form.ts keeps a saved car's state). A new car is added or kept as a draft by its buttons. */}
@@ -198,5 +204,32 @@ export function CarForm({ car, at, cost, reg: startReg = "", photosMax }: { car?
         </Link>
       </div>
     </form>
+  );
+}
+
+// The one way to drop a price (#223): type the new price. A lower one is shown on the website as reduced from the old (ticked, untick for a
+// plain new price); the earlier price goes with the form. The suggested price for old stock fills the box, and Save changes saves it.
+function PriceDrop({ car, price, suggested, onUse }: { car: Car; price: string; suggested?: number; onUse: (n: number) => void }) {
+  const [show, setShow] = useState(true);
+  const typed = price.trim() === "" ? NaN : Number(price);
+  const was = reducedFrom(car, typed);
+  const offer = suggested !== undefined && !(typed <= suggested);
+  if (!was && !offer) return <input type="hidden" name="wasPriceEur" value="" />;
+  return (
+    <div className="flex flex-col gap-2 sm:col-span-2 lg:col-span-3">
+      <input type="hidden" name="wasPriceEur" value={was && show ? was : ""} />
+      {was && (
+        <label className="flex min-h-11 items-center gap-3 text-body">
+          <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} className="size-5 shrink-0 accent-accent" />
+          Show as reduced, was {fmtEur(was)}
+        </label>
+      )}
+      {offer && (
+        <p className="flex flex-wrap items-center gap-x-3 text-body text-text-2">
+          Suggested price {fmtEur(suggested)}
+          <button type="button" onClick={() => onUse(suggested)} className={rowButton}>Use it</button>
+        </p>
+      )}
+    </div>
   );
 }
