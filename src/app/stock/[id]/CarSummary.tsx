@@ -76,11 +76,11 @@ export function CarSummary({ car, sale, held, history, synced, site, rules, canD
   ].filter(Boolean).join(" · ");
   return (
     <section aria-label="This car" className={`${card} flex flex-col gap-4 p-4 sm:flex-row sm:items-start sm:p-5`}>
-      <div className="flex min-w-0 flex-1 items-start gap-4">
+      <div className="flex min-w-0 flex-1 flex-wrap items-start gap-4">
         <a href="#photos" aria-label="Photos" className="aspect-[4/3] w-32 shrink-0 overflow-hidden rounded-control bg-photo-bg sm:w-44">
           <CarThumb src={car.photos[0]?.src} />
         </a>
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <div className="flex min-w-[min(9rem,100%)] flex-1 flex-col gap-1.5">
           <p className="font-display text-title font-semibold tabular-nums">
             {priceLabel(car)}
             {isReduced(car) && <span className="block text-meta font-normal text-ok">was {fmtEur(car.wasPriceEur!)}</span>}

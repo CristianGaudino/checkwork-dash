@@ -24,7 +24,7 @@ function PhotoGrid({ srcs, makeMain, remove, onEdit }: { srcs: string[]; makeMai
     <>
       <p className="text-meta text-text-2">The main photo is the one on the car&apos;s card and at the top of its page. Press a photo to change it.</p>
       {srcs.length > 0 && (
-        <ul className="@container grid grid-cols-3 items-start gap-2 @lg:grid-cols-4 @2xl:grid-cols-6">
+        <div className="@container"><ul className="grid grid-cols-3 items-start gap-2 @lg:grid-cols-4 @2xl:grid-cols-6">
           {srcs.map((src, i) => (
             <li key={src} className="flex min-w-0 flex-col gap-1">
               <RowMenu
@@ -48,7 +48,7 @@ function PhotoGrid({ srcs, makeMain, remove, onEdit }: { srcs: string[]; makeMai
               {i === 0 && <span className="text-meta font-medium text-text-2">Main photo</span>}
             </li>
           ))}
-        </ul>
+        </ul></div>
       )}
     </>
   );
