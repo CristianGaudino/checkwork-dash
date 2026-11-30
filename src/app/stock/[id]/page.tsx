@@ -1,22 +1,15 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CarForm } from "@/components/admin/CarForm";
-import { Notice, PageHeader, Panel, adminButton, adminButtonQuiet, choicePill, dangerButton, rowButton } from "@/components/admin/kit";
-import { CarFlags, ListingButton, PostToSocial, ViewOnSite, daysInStock, isOld } from "@/components/admin/CarActions";
-import { CarThumb } from "@/components/admin/CarThumb";
-import { card, NEW_TAB } from "@/components/ui";
-import { ActButton } from "@/components/admin/ActButton";
+import { Columns, Facts, Notice, PageHeader, Panel } from "@/components/admin/kit";
 import { CostPanel } from "@/components/admin/ClaimForms";
 import { SyncedDescription } from "./SyncedDescription";
-import { carFields } from "@/lib/admin/car-fields";
-import { listingHref } from "@/lib/stock-source-rules";
+import { CarSummary } from "./CarSummary";
+import { CarPart } from "./CarPart";
+import { CAR_FIELDS, carFields, type FIELD_GROUPS } from "@/lib/admin/car-fields";
 import { listing } from "@/lib/stock-source";
 import { dealerProfile } from "@/lib/tenancy/current";
-import { CheckIcon, PencilIcon, ReceiptIcon, TagIcon, TrashIcon } from "@/components/stock/icons";
 import { costsStore, heldFor, prepStore, reservationsStore, salesStore } from "@/lib/admin/collections";
 import { RETURN_WINDOW_DAYS, withinReturnWindow } from "@/lib/admin/deposits";
-import { dublinDay, fmtAgoOn, fmtDate, fmtEur, fmtNum, plural } from "@/lib/admin/format";
-import { reminderFacts } from "@/lib/admin/reminders";
+import { fmtAgoOn, fmtDate, fmtDay, fmtEur, fmtNum, isIsoMonth, plural } from "@/lib/admin/format";
 import { PrepPanel } from "@/components/admin/PrepPanel";
 import { CarPhotos } from "@/components/admin/CarPhotos";
 import { CAR_PHOTOS_MAX } from "@/lib/admin/car-photos";
@@ -25,8 +18,8 @@ import { can } from "@/lib/permissions";
 import { carName, priceLabel } from "@/lib/stock/format";
 import { stockSource } from "@/lib/stock-source";
 import { syncStatus } from "@/lib/donedeal/sync";
-import { forSale, isReduced, onPublicSite } from "@/lib/stock/types";
-import { deleteCarAction, dropPriceAction, saveCostAction, undoDropAction } from "../actions";
+import { PLUG_FUELS, isReduced, type Car } from "@/lib/stock/types";
+import { saveCostAction } from "../actions";
 import { suggestedDrop } from "@/lib/admin/overview";
 import { HistoryPanel } from "@/components/admin/HistoryPanel";
 import { carHistoryStore } from "@/lib/history";
@@ -38,10 +31,35 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: car ? carName(car) : "Car" };
 }
 
+type Group = (typeof FIELD_GROUPS)[number];
+const NOT_SET = "text-text-2";
+
+// A box's value as a row shows it: a choice by its name, a month in words, a number with its thousands, nothing as Not set (or left out).
+function shown(car: Car, name: string): string | undefined {
+  const f = CAR_FIELDS.find((c) => c.name === name)!;
+  const v = (car as unknown as Record<string, unknown>)[name];
+  if (v === undefined || v === null || v === "") return name === "condition" ? "Used" : undefined;
+  if (f.type === "select") return f.options?.find(([o]) => o === v)?.[1] ?? String(v);
+  if (f.type === "month") return isIsoMonth(String(v)) ? fmtDay(`${v}-01`, "monthYear") : String(v);
+  if (f.type === "number" && name !== "year") return fmtNum(Number(v));
+  return String(v);
+}
+// A part's rows. `all`: every box, Not set where empty (short parts); otherwise only those filled in (Details, Battery).
+type Row = readonly [string, React.ReactNode, string?];
+const rows = (car: Car, group: Group, all: boolean): Row[] =>
+  CAR_FIELDS.filter((f) => f.group === group && f.name !== "wasPriceEur" && f.name !== "priceEur").flatMap((f): Row[] => {
+    const v = shown(car, f.name);
+    return v !== undefined ? [[f.label, v]] : all ? [[f.label, "Not set", NOT_SET]] : [];
+  });
+
+// A car's page (#223, direction B): the car at a glance on top (CarSummary: photo, price, status, the main step and More), then its parts
+// read first, each with its own Edit that opens only that part in the house dialog (CarPart), as iOS Contacts does. No page-wide form, so
+// no Save to look for. Two columns from 1280px: the car's parts on the left; photos, prep costs and the history check on the right. On a
+// phone one column, the photos straight after the summary.
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ photos?: string }> }) {
   const { id } = await params;
   const sp = await searchParams;
-  // One read for the car and when it was written, so the form never pairs an older car with a newer time (#15).
+  // One read for the car and when it was written, so an edit never pairs an older car with a newer time (#15).
   const opened = await adminCarAt(id);
   const car = opened?.car;
   const at = opened?.at;
@@ -65,75 +83,17 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       </ul>
     </Panel>
   );
-  // The car's one main step, in the header so a phone has it on its first screen: Mark sold, or Record sale for a sold car with none, or
-  // for synced stock Edit on DoneDeal. The other things to do with the car sit under it, labelled, in the car's summary.
   const synced = (await stockSource()) === "donedeal";
-  const [{ site: listingSite, url: listingUrl }, { rules }] = await Promise.all([listing(), dealerProfile()]);
+  const [site, { rules }] = await Promise.all([listing(), dealerProfile()]);
   const sold = Boolean(car.soldAt);
   const sale = sales.find((s) => s.id === id);
   const carHistory = (await carHistoryStore.get(id))?.history;
-  const main = sold && !sale ? (
-    <Link href={`/stock/${id}/sale`} className={adminButton}><ReceiptIcon className="shrink-0 size-4" />Record sale</Link>
-  ) : synced && car.takenDownAt && !sold ? (
-    // The ad came down on DoneDeal: the question is whether it sold (It did not sell is on the stock list, with the other taken-down ads).
-    <Link href={`/stock/${id}/sale`} className={adminButton}><ReceiptIcon className="shrink-0 size-4" />It sold</Link>
-  ) : synced ? (
-    !car.takenDownAt && <a href={listingHref(car, listingUrl)} {...NEW_TAB} className={adminButton}><PencilIcon className="shrink-0 size-4" />Edit on {listingSite}<span className="sr-only"> (opens in a new tab)</span></a>
-  ) : !sold ? (
-    <Link href={`/stock/${id}/sale`} className={adminButton}><CheckIcon className="shrink-0 size-4" />Mark sold</Link>
-  ) : undefined;
-  const quiet = `${adminButtonQuiet} px-4`;
-  // The price drop suggested on old stock (#172), for owners and managers (the settings permission, as the action checks). Applied here in
-  // our version, with Undo; synced stock is changed on the listing site, the header's button.
+  // The price drop suggested on old stock (#172), for owners and managers (the settings permission). In our version the Price part offers
+  // it (Use it opens the price sheet with it); synced stock is changed on the listing site, so the summary says so.
   const drop = canDelete ? suggestedDrop(car, rules) : null;
-  const actions = [
-    drop && !synced && (
-      <ActButton key="drop" act={dropPriceAction.bind(null, id, car.priceEur)} undo={undoDropAction.bind(null, id, car.priceEur, car.wasPriceEur ?? 0, drop.priceEur)} done={`Price dropped to ${fmtEur(drop.priceEur)}`} className={quiet}>
-        Drop to {fmtEur(drop.priceEur)}
-      </ActButton>
-    ),
-    <PostToSocial key="post" car={car} className={quiet} />,
-    // Going to the website, and showing or hiding the car there, are quieter than the jobs done here.
-    <ViewOnSite key="view" car={car} className={rowButton} />,
-    !synced && !sold && (held || forSale(car)) && <Link key="reserve" href={`/stock/${id}/reserve`} className={quiet}><TagIcon className="shrink-0 size-4" />{held ? "See the deposit" : "Reserve"}</Link>,
-    // A sold car too, while it is still on the site as Sold; one sold long ago is off it already.
-    !synced && (!sold || onPublicSite({ soldAt: car.soldAt }, rules.soldVisibleDays)) && <ListingButton key="listing" car={car} className={rowButton} />,
-    synced && sold && !sale && !car.takenDownAt && <a key="dd" href={listingHref(car, listingUrl)} {...NEW_TAB} className={quiet}>Edit on {listingSite}<span className="sr-only"> (opens in a new tab)</span></a>,
-    sold && sale && canDelete && <Link key="change" href={`/stock/${id}/sale`} className={quiet}>Change the sale</Link>,
-    sold && sale && canDelete && <Link key="undo" href={`/stock/${id}/undo-sale`} className={quiet}>Undo sale</Link>,
-  ].filter(Boolean);
-  // The reg is drawn apart, never split at a dash. The days in stock are left out while the old stock badge says them.
-  const facts = [
-    car.listedAt && !sold ? (isOld(car, rules.oldStockDays) ? undefined : daysInStock(car.listedAt) === "Today" ? "Added today" : `${daysInStock(car.listedAt)} in stock`) : sale ? `Sold for ${fmtEur(sale.priceEur)} on ${day(sale.soldOn)}` : sold ? `Sold ${day(car.soldAt!)}` : undefined,
-    sale?.reviewAskedOn ? `Asked for a review ${day(sale.reviewAskedOn)}` : undefined,
-    ...(sale ? reminderFacts(sale, { reg: car.reg, history: carHistory }, rules.serviceMonths, dublinDay()) : []), // the buyer's NCT and service (#171)
-    plural(car.photos.length, "photo"),
-    car.mileageKm !== undefined ? `${fmtNum(car.mileageKm)} km` : undefined,
-  ].filter(Boolean).join(" · ");
-  // The car at a glance (photo, price, status and what needs doing) with what can be done with it. The first block on every car's page.
   const summary = (
-    <section aria-label="This car" className={`${card} flex flex-col gap-4 p-4 sm:p-5`}>
-      <div className="flex flex-wrap items-center gap-4">
-        <div className="aspect-[4/3] w-28 shrink-0 overflow-hidden rounded-control bg-photo-bg sm:w-40">
-          <CarThumb src={car.photos[0]?.src} />
-        </div>
-        <div className="flex min-w-[min(12rem,100%)] flex-1 flex-col gap-1">
-          <p className="font-display text-title font-semibold tabular-nums">
-            {priceLabel(car)}
-            {isReduced(car) && <span className="block text-meta font-normal text-ok sm:ml-2 sm:inline">was {fmtEur(car.wasPriceEur!)}</span>}
-          </p>
-          <p className="text-meta text-text-2">
-            {car.reg && <span className="whitespace-nowrap">{car.reg}</span>}
-            {car.reg && facts && " · "}
-            {facts}
-          </p>
-          {drop && <p className="text-meta text-text-2">Suggested price {fmtEur(drop.priceEur)}{synced && `: change it on ${listingSite}`}</p>}
-          <CarFlags car={car} />
-        </div>
-      </div>
-      {/* Two across on a phone, each a 44px button whose label wraps in its half; in a row from 640px. */}
-      {actions.length > 0 && <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:[&>*]:max-w-full sm:[&>*]:whitespace-normal max-sm:[&>*]:h-auto max-sm:[&>*]:min-h-11 max-sm:[&>*]:whitespace-normal max-sm:[&>*]:px-2 max-sm:[&>*]:py-2 max-sm:[&>*]:text-center">{actions}</div>}
-    </section>
+    <CarSummary car={car} sale={sale} held={Boolean(held)} history={carHistory} synced={synced} site={site} rules={rules} canDelete={canDelete}
+      suggested={drop && synced ? `Suggested price ${fmtEur(drop.priceEur)}: change it on ${site.site}` : undefined} />
   );
   // The history check (#170): the car's own, and a recorded sale's trade-in's. Kept beside the car, so synced stock has it too.
   const checks = (
@@ -142,59 +102,93 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       {sale?.tradeIn && <HistoryPanel title="Trade-in history" reg={sale.tradeIn.reg} history={sale.tradeIn.history} act={checkHistoryAction.bind(null, "sale", id)} />}
     </>
   );
+  // The car's parts. Synced stock shows them with no Edit: the listing site has the car. Its cost is still the dealer's own (CostPanel).
+  const part = { car, at, cost: synced ? undefined : cost, edit: !synced };
+  // Details: what changes (mileage, NCT, owners, tax) as rows, the car's make-up as one line above them, so twelve boxes read at a glance.
+  const MAKE_UP = ["fuel", "gearbox", "bodyType", "engineLitres", "colour", "doors", "seats", "co2GKm"];
+  const unit: Record<string, (v: string) => string> = { engineLitres: (v) => `${v} litres`, doors: (v) => `${v} doors`, seats: (v) => `${v} seats`, co2GKm: (v) => `CO2 ${v} g/km` };
+  const makeUp = MAKE_UP.flatMap((n) => { const v = shown(car, n); return v === undefined ? [] : [(unit[n] ?? String)(v)]; }).join(" · ");
+  const details = rows(car, "Details", false).filter(([label]) => !CAR_FIELDS.some((f) => MAKE_UP.includes(f.name) && f.label === label));
+  const battery = rows(car, "Battery and charging", false);
+  const features = car.features?.length ?? 0;
+  const parts = (
+    <>
+      {/* Margins links to the cost price (#cost), which is in this part. */}
+      <CarPart title="Price" id={cost && !synced ? "cost" : "price"} group="Price" suggested={synced ? undefined : drop?.priceEur} {...part}>
+        <Facts items={[
+          ["Price", <>{priceLabel(car)}{isReduced(car) && <span className="block text-meta text-ok">was {fmtEur(car.wasPriceEur!)}</span>}</>, "tabular-nums"],
+          ...rows(car, "Price", true),
+          ...(cost && !synced ? [["Cost price", cost.eur === undefined ? "Not set" : fmtEur(cost.eur), cost.eur === undefined ? NOT_SET : "tabular-nums"] as Row] : []),
+        ]} />
+      </CarPart>
+      <CarPart title="About the car" id="basics" group="Basics" {...part}>
+        <Facts items={rows(car, "Basics", true)} />
+      </CarPart>
+      <CarPart title="Details" id="details" group="Details" {...part}>
+        {makeUp && <p className="text-body">{makeUp}</p>}
+        {details.length > 0 && <Facts items={details} />}
+        {!makeUp && !details.length && <p className="text-body text-text-2">Nothing filled in yet.</p>}
+      </CarPart>
+      {PLUG_FUELS.includes(car.fuel!) && (
+        <CarPart title="Battery and charging" id="battery" group="Battery and charging" {...part}>
+          {battery.length ? <Facts items={battery} /> : <p className="text-body text-text-2">Nothing filled in yet.</p>}
+        </CarPart>
+      )}
+      {/* Synced stock has its own Description panel: a better text is written here and pasted into the listing site (#225). */}
+      {!synced && (
+        <CarPart title="Description" id="description" group="Description and equipment" {...part}>
+          {car.description ? <p className="line-clamp-4 whitespace-pre-line text-body [overflow-wrap:anywhere]">{car.description}</p> : <p className="text-body text-text-2">No description yet.</p>}
+          <Facts items={[["Equipment", features ? plural(features, "item") : "None yet", features ? "" : NOT_SET]]} />
+        </CarPart>
+      )}
+    </>
+  );
   if (synced) {
-    // When the stock was last read, as on the Stock list: Edit on the listing site beside it says where the car is changed.
+    // When the stock was last read, as on the Stock list: the summary's Edit on the listing site says where the car is changed.
     const { lastOkAt } = await syncStatus();
     return (
       <>
-        <PageHeader title={carName(car)} text={lastOkAt ? `Last updated ${fmtAgoOn(lastOkAt)}` : "Not updated yet"} actions={main} back={{ href: "/stock", label: "Stock" }} />
+        <PageHeader title={carName(car)} text={lastOkAt ? `Last updated ${fmtAgoOn(lastOkAt)}` : "Not updated yet"} back={{ href: "/stock", label: "Stock" }} />
         {summary}
-        {checks}
-        {/* The site shows the feed's text, so a better one is written here and pasted into the listing site (#225). Not for an ad that is gone. */}
-        {!sold && !car.takenDownAt && <SyncedDescription description={car.description ?? ""} request={{ task: "carDescription", fields: carFields(car) }} site={listingSite} />}
-        {/* DoneDeal has the car; the cost is the dealer's own, so it is still entered here. */}
-        {cost && (
-          <div id="cost" className="scroll-mt-24">
-            <CostPanel title="Cost price" act={saveCostAction.bind(null, car.id)} label="Cost price (€)" hint="Leave empty to clear it" costEur={cost.eur} />
-          </div>
-        )}
-        {prep}
-        {history}
+        <Columns
+          aside={
+            <>
+              {cost && (
+                <div id="cost" className="scroll-mt-24">
+                  <CostPanel title="Cost price" act={saveCostAction.bind(null, car.id)} label="Cost price (€)" hint="Leave empty to clear it" costEur={cost.eur} />
+                </div>
+              )}
+              {prep}
+              {checks}
+              {history}
+            </>
+          }
+        >
+          {!sold && !car.takenDownAt && <SyncedDescription description={car.description ?? ""} request={{ task: "carDescription", fields: carFields(car) }} site={site.site} />}
+          {parts}
+        </Columns>
       </>
     );
   }
   return (
     <>
-      <PageHeader title={carName(car)} actions={main} back={{ href: "/stock", label: "Stock" }} />
+      <PageHeader title={carName(car)} back={{ href: "/stock", label: "Stock" }} />
       {sp.photos === "failed" && <Notice tone="warn">The car is saved, but its photos did not upload. Add them below.</Notice>}
       {summary}
-      {/* The long form in named parts, so price, photos or the description is one press away. */}
-      <nav aria-label="Parts of this car's page" className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
-        {[["price", "Price"], ["basics", "About the car"], ["details", "Details"], ["description", "Description"], ["photos", "Photos"], ...(cost ? [["cost", "Cost"]] : []), ...(prep ? [["prep", "Prep costs"]] : [])].map(([to, label]) => (
-          <a key={to} href={`#${to}`} className={`${choicePill(false)} shrink-0 whitespace-nowrap`}>{label}</a>
-        ))}
-      </nav>
-      {/* The form first, opening on the price (#40); its long parts fold. Photos after it: they save on their own, apart from Save changes. */}
-      <CarForm car={car} at={at} cost={cost} />
-      <CarPhotos carId={car.id} photos={car.photos} max={CAR_PHOTOS_MAX} />
-      {checks}
-      {prep}
-      {history}
-      {/* Out of the way, at the end: marking a car sold is nearly always what is wanted, and it keeps the car's page as Sold for a while.
-          Owners and managers only; the server refuses anyone else. */}
-      {canDelete && (
-        <Panel title="Delete this car">
-          <p className="max-w-measure text-body text-text-2">It leaves the site at once and its link stops working. To take it off the website for now, hide it instead.</p>
-          {held ? (
-            <p className="max-w-measure text-body">A deposit is held on this car. <Link href={`/stock/${car.id}/reserve`} className="underline">End the reservation</Link> before deleting it.</p>
-          ) : (
-          <ActButton act={deleteCarAction.bind(null, car.id)} confirm={{ title: `Delete ${carName(car)}?`, text: "This cannot be undone. Its cost and prep go with it.", yes: "Delete" }} label={`Delete car: ${carName(car)}`} className={`${dangerButton} w-fit`}>
-            <TrashIcon className="shrink-0 size-4" />
-            Delete car
-          </ActButton>
-          )}
-        </Panel>
-      )}
+      {/* On a phone the right column's wrapper is `contents`, so its parts take their own places in the one column: photos first. */}
+      <div className="grid grid-cols-1 items-start gap-6 wider:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <div className="order-2 flex min-w-0 flex-col gap-6 wider:order-1">{parts}</div>
+        <div className="contents wider:order-2 wider:flex wider:min-w-0 wider:flex-col wider:gap-6">
+          <div className="order-1 min-w-0">
+            <CarPhotos carId={car.id} photos={car.photos} max={CAR_PHOTOS_MAX} />
+          </div>
+          <div className="order-3 flex min-w-0 flex-col gap-6 empty:hidden">
+            {prep}
+            {checks}
+            {history}
+          </div>
+        </div>
+      </div>
     </>
   );
 }
