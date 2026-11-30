@@ -17,9 +17,12 @@ export function VisitsTile({ now, before }: { now: ChannelCount[]; before: Pick<
         top.length ? (
           <span role="list" className="flex flex-wrap gap-x-3 gap-y-0.5">
             {top.map((t) => (
-              <span key={t.channel} role="listitem" className="inline-flex items-center gap-1 whitespace-nowrap">
+              // A long name ("Went straight to your site") wraps with large text; its count stays with it.
+              <span key={t.channel} role="listitem" className="inline-flex min-w-0 items-center gap-1">
                 <ChannelIcon channel={t.channel} className="size-3.5 shrink-0" />
-                {t.label} {fmtCompact(t.visits)}
+                <span className="min-w-0">
+                  {t.label} <span className="whitespace-nowrap">{fmtCompact(t.visits)}</span>
+                </span>
               </span>
             ))}
           </span>
