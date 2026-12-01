@@ -24,12 +24,13 @@ const { dealerAccess } = await import("./membership");
 const { currentDealer } = await import("./current");
 const { putMember, resetMemoryDirectory } = await import("./directory");
 const { chooseDealerAction } = await import("@/app/dealers/actions");
-const { GET: openDealer } = await import("@/app/dealers/open/route");
-const open = (dealer: string, to: string) => openDealer(new Request(`http://localhost/dealers/open?${new URLSearchParams({ dealer, to })}`));
+const { default: openPage } = await import("@/app/dealers/open/page");
+const open = (dealer: string, to: string) => openPage({ searchParams: Promise.resolve({ dealer, to }) });
 
-const form = (dealer: string) => {
+const form = (dealer: string, to?: string) => {
   const f = new FormData();
   f.set("dealer", dealer);
+  if (to !== undefined) f.set("to", to);
   return f;
 };
 const ok = async () => {
@@ -124,12 +125,20 @@ describe("the current dealer for a request", () => {
 });
 
 describe("a push notification's link (/dealers/open)", () => {
-  it("switches someone at two dealers to the one it came from, then opens its page", async () => {
+  it("never switches on the GET: it offers the dealer, and the chooser's POST switches and opens the page", async () => {
     await putMember("test-motors", "conor@example.com", "Manager");
     email = "conor@example.com";
     picked = "test-motors";
-    await expect(open("checkwork-motors", "/leads/abc?x=1")).rejects.toThrow("REDIRECT:/leads/abc?x=1");
+    await expect(open("checkwork-motors", "/leads/abc?x=1")).resolves.toBeTruthy();
+    expect(set).not.toHaveBeenCalled();
+    await expect(chooseDealerAction(form("checkwork-motors", "/leads/abc?x=1"))).rejects.toThrow("REDIRECT:/leads/abc?x=1");
     expect(set).toHaveBeenCalledWith("__Host-cw_dealer", "checkwork-motors", { path: "/", maxAge: 31_536_000, sameSite: "lax", httpOnly: true, secure: true });
+  });
+
+  it("goes straight to the page when its dealer is the one open", async () => {
+    email = "conor@example.com";
+    await expect(open("checkwork-motors", "/leads/abc")).rejects.toThrow(/^REDIRECT:\/leads\/abc$/);
+    expect(set).not.toHaveBeenCalled();
   });
 
   it("sends someone not at that dealer to the overview and keeps their cookie", async () => {
@@ -143,7 +152,9 @@ describe("a push notification's link (/dealers/open)", () => {
 
   it("opens only a path on this site", async () => {
     email = "conor@example.com";
-    for (const to of ["https://evil.example", "//evil.example", "/\\evil.example", "/\t/evil.example", "javascript:alert(1)", "leads", ""])
+    for (const to of ["https://evil.example", "//evil.example", "/\\evil.example", "/\t/evil.example", "javascript:alert(1)", "leads", ""]) {
       await expect(open("checkwork-motors", to), to).rejects.toThrow(/^REDIRECT:\/$/);
+      await expect(chooseDealerAction(form("checkwork-motors", to)), to).rejects.toThrow(/^REDIRECT:\/$/);
+    }
   });
 });

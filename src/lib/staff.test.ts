@@ -72,6 +72,18 @@ describe("who the dashboard is talking to", () => {
     sent = { "cf-access-jwt-assertion": "a.b.c" };
     await expect(requireStaff()).rejects.toThrow();
   });
+
+  // #236: the dealer cookie is one for every tab, so each action says which dealer its page was drawn for (src/lib/tenancy/drawn-for.ts).
+  it("refuses an action whose page was drawn for another dealer, and lets one drawn for the open dealer through", async () => {
+    vi.stubEnv("NEXT_PUBLIC_ADMIN_OPEN", "1"); // dev@checkwork.invalid, at the demo dealer (open) and Test Motors
+    sent = { "x-cw-dealer": "test-motors" };
+    await expect(requireStaff()).rejects.toMatchObject({ message: "You switched dealer. Reload the page.", digest: "DEALER_SWITCHED" });
+    sent = { "x-cw-dealer": "checkwork-motors" };
+    await expect(requireStaff()).resolves.toBeUndefined();
+    jar = { "__Host-cw_dealer": "test-motors" }; // switched in another tab: now the other way round
+    await expect(requireStaff()).rejects.toThrow("You switched dealer. Reload the page.");
+    await expect(requireStaff("choosing")).resolves.toBeUndefined(); // the chooser switches from any page
+  });
 });
 
 // ---- Our own sign-in's switch (docs/sign-in.md, sections 4 and 7) ----

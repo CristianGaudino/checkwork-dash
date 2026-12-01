@@ -6,6 +6,7 @@ import { accessConfig, verifyAccessJwt } from "@/lib/access";
 import { PATH_HEADER, appOpen, signInMode, signInPath } from "@/lib/auth/gate";
 import { currentSession } from "@/lib/auth/session";
 import { DEV_EMAIL } from "@/lib/tenancy/directory";
+import { DEALER_SWITCHED, DEALER_SWITCHED_DIGEST, DRAWN_FOR_HEADER } from "@/lib/tenancy/drawn-for";
 import { dealerAccess } from "@/lib/tenancy/membership";
 
 // Who the dashboard is talking to, checked here and not trusted from a header. A server action runs on a POST to any page (Next 16), so
@@ -70,8 +71,11 @@ export async function pageGate(): Promise<"bare" | "frame"> {
 // The first line of every dashboard action: anyone not signed in, or who has no dealer open (no membership, or not picked yet), gets
 // nothing, as if the action were not there (a 404, never a redirect: the caller is script, not a person on a page). Which dealer is checked
 // against the directory (src/lib/tenancy/membership.ts).
-// "choosing": the one action that runs before a dealer is open, the chooser's (src/app/dealers/actions.ts).
+// "choosing": the one action that runs before a dealer is open, the chooser's (src/app/dealers/actions.ts), so it is also the one that may
+// come from a page drawn for another dealer. Any other is refused when its page was drawn for a dealer other than the open one (#236).
 export async function requireStaff(choosing?: "choosing"): Promise<void> {
-  const { state } = await dealerAccess();
-  if (state !== "ok" && !(choosing && state === "choose")) notFound();
+  const a = await dealerAccess();
+  if (a.state !== "ok" && !(choosing && a.state === "choose")) notFound();
+  const drawnFor = (await headers()).get(DRAWN_FOR_HEADER);
+  if (!choosing && a.state === "ok" && drawnFor && drawnFor !== a.dealer.id) throw Object.assign(new Error(DEALER_SWITCHED), { digest: DEALER_SWITCHED_DIGEST });
 }
