@@ -22,7 +22,7 @@ export const metadata = { title: "Leads" };
 // The time, read once a request (a plain Date.now() in the render trips the purity lint), as on Reports.
 const now = () => Date.now();
 
-type Params = { view?: string; mine?: string; status?: string; type?: string; topic?: string; q?: string; due?: string; late?: string; need?: string; with?: string; source?: string; sort?: string; dir?: string; page?: string; per?: string };
+type Params = { view?: string; mine?: string; status?: string; type?: string; topic?: string; q?: string; due?: string; late?: string; need?: string; with?: string; source?: string; sort?: string; page?: string; per?: string };
 
 // One inbox (docs/design-options/leads.md, A): To answer is the list it opens on, All is every lead, and a stage (?status=) narrows All.
 // Each lead is one row with one button, the way to reply, and a menu with the rest.
@@ -119,7 +119,7 @@ async function Inbox({ sp, view, tasks, all, f, today, leadSlaHours, at, me, loo
           rows={paged.rows.map(({ lead, urgency, why }) => ({ id: lead.id, node: <LeadRow lead={lead} urgency={urgency} why={why} who={who(lead.assignedTo)} showStatus={view === "all"} flag={leadFlag(lead, leadSlaHours, at)} today={today} reply={isOpenLead(lead) ? <ReachButton lead={lead} reply={reply(lead)} /> : null} /> }))}
         />
       </div>
-      <TableFooter page={paged.page} pageCount={paged.pageCount} total={paged.total} per={paged.per} exportHref={canExport ? "/leads/export" : undefined} />
+      <TableFooter page={paged.page} pageCount={paged.pageCount} total={paged.total} per={paged.per} exportHref={canExport && view === "all" ? "/leads/export" : undefined} />
     </>
   );
 }
@@ -153,7 +153,7 @@ function LeadRow({ lead: l, urgency, why, who, showStatus, flag, today, reply }:
             {follow && (!showStatus || followUpDue(l, today)) && <Badge tone={l.followUpOn! < today ? "bad" : "warn"}><span className="@3xl:hidden">{followUpDue(l, today) ? short : follow}</span><span className="hidden @3xl:inline">{follow}</span></Badge>}
           </span>
           <span className="text-meta text-text-2">
-            <span className="@3xl:hidden">{who === "No one yet" ? who : who.split(" ")[0]}</span>
+            <span className="@3xl:hidden">{!l.assignedTo ? who : who.split(" ")[0]}</span>
             <span className="hidden @3xl:inline">{who}</span>
             {/* Why now, in words, where there is room for it: on a phone the badges say it. */}
             {why && <span className="hidden @3xl:inline"> · {why}</span>}

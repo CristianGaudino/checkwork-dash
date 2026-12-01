@@ -53,6 +53,9 @@ test("a filter narrows the list and stays in the link", async ({ page }) => {
 
 test("every table pages at its foot, with its rows a page and its CSV of the list as filtered", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/leads");
+  await expect(page.getByText(/^(Showing|Nothing to show)/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Download as a spreadsheet" })).toHaveCount(0); // To answer is a few leads, the file would be every one
   await page.goto("/leads?view=all&per=10&type=enquiry");
   await expect(page.getByText(/^Showing 1 to 10 of \d+$/)).toBeVisible();
   await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Next" }).click();
