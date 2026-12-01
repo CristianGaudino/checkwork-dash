@@ -68,6 +68,7 @@ describe("range and change", () => {
     expect(changeText(145, 100)).toBe("Up 45% on the period before");
     expect(changeText(90, 100, false, "the 30 days before")).toBe("Down 10% on the 30 days before");
     expect(changeText(12, 0)).toBe("None in the period before"); // not "Up 0%"
+    expect([changeText(12, 0, false, "this time in November"), changeText(0, 0, false, "this time in November")]).toEqual(["None this time in November", "None, the same as this time in November"]);
     expect(changeText(7, 2)).toBe("Too few to compare"); // not "Up 250%"
     expect(changeText(58, 6)).toBe("6 in the period before"); // not "Up 866.7%"
     expect(changeText(120, 120)).toBe("No change on the period before"); // not "Up 0%"

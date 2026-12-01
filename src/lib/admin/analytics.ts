@@ -57,7 +57,7 @@ function moved(now: number, before: number, rate: boolean) {
 }
 export function changeText(now: number, before: number, rate = false, than = "the period before"): string {
   const m = moved(now, before, rate);
-  if (m.kind === "none") return now ? `None in ${than}` : `None this time or in ${than}`;
+  if (m.kind === "none") return now ? `None ${than.startsWith("this time") ? than : `in ${than}`}` : `None, the same as ${than}`; // not "None in this time in November"
   if (m.kind === "few") return "Too few to compare";
   if (m.kind === "from") return `${m.before} in ${than}`; // not "Up from 6", which reads as a rise of 6
   if (m.kind === "flat") return `No change on ${than}`;
