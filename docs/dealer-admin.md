@@ -1,6 +1,6 @@
 # Dealer dashboard
 
-This app is the dealer dashboard, at the root of https://www.dash.checkwork.ie (`/` is the overview, `/leads` the leads and so on). It came out of checkwork-demo, where it lived under `/dashboard` (history). The dealer's website (Showroom) is a separate app made from checkwork-demo: where the dashboard links to a car or a page there it uses the full address (the dealer's website, `siteUrl` in their profile) in a new tab. Parts below that describe the website's pages (`/contact`, `/reviews`, `/warranty` and so on) are kept because the dashboard works on what they send. The demo bar at the foot of every page holds the theme switch, and for a demo dealer the role and DoneDeal switches. There is no login of our own: on a deployed app Cloudflare Access is the login (see below). One app serves every dealer, each in a store of its own (see "Dealers kept apart"). There is no superuser role and no platform area.
+This app is the dealer dashboard, at the root of https://www.dash.checkwork.ie (`/` is the overview, `/leads` the leads and so on). It came out of checkwork-demo, where it lived under `/dashboard` (history). The dealer's website (Showroom) is a separate app made from checkwork-demo: where the dashboard links to a car or a page there it uses the full address (the dealer's website, `siteUrl` in their profile) in a new tab. Parts below that describe the website's pages (`/contact`, `/reviews`, `/warranty` and so on) are kept because the dashboard works on what they send. The demo bar at the foot of every page holds the theme switch, and for a demo dealer the role and DoneDeal switches. Cloudflare Access is in front of every deployed app (see below). Our own sign-in (#10, `docs/sign-in.md`) is built and runs behind Access on dev; production is still Access only. One app serves every dealer, each in a store of its own (see "Dealers kept apart"). There is no superuser role and no platform area.
 
 ## One system
 
@@ -527,7 +527,7 @@ their bytes and kept in the private bucket under `help/`, or as a data URL with 
 ## The contact form (guided)
 
 The public `/contact` form asks what the buyer needs, then a few taps, then how to reach them (#176). The topics, their tap answers and
-the words for them are in `src/lib/leads/contact-topics.ts`; the steps and cards in `src/components/leads/GeneralFields.tsx`.
+the words for them are in `src/lib/leads/contact-topics.ts`; the steps and cards are on the dealer's website (its own repo).
 
 - Every card is there for every dealer (#212).
 - The server (`general` in `src/lib/leads/schema.ts`) takes the topic and answers as optional fields. With no topic, or with "Something
@@ -641,7 +641,7 @@ app store and no outside service.
 | Help requests | `src/app/help/`, `src/lib/admin/help.ts`, `help-rules.ts` |
 | Monthly report maths, page and email; owner API and counters | `src/lib/reports/`, `src/app/monthly-report/`, `src/lib/owner-api/`, `docs/owner-api.md` |
 | The app on the phone: manifest, service worker, push | `public/manifest.webmanifest`, `public/sw.js`, `src/lib/push/`, `src/components/admin/PushPanel.tsx` |
-| Contact form topics, tags and subject | `src/lib/leads/contact-topics.ts`, `src/components/leads/GeneralFields.tsx` |
+| Contact form topics, tags and subject | `src/lib/leads/contact-topics.ts` |
 
 ## Connecting a service
 
