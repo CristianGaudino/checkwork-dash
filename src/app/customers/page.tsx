@@ -16,7 +16,7 @@ import { pauseAlertAction, removeAlertAction } from "./actions";
 import { CallButton } from "@/components/admin/LeadActions";
 import { RowMenu } from "@/components/admin/RowMenu";
 import { telHref } from "@/lib/phone";
-import { BrandName } from "@/components/admin/BrandIcon";
+import { card } from "@/components/ui";
 
 export const metadata = { title: "Customers" };
 
@@ -55,53 +55,6 @@ async function Lists({ sp, tab }: { sp: Params; tab: string }) {
   // Owners and managers: the buyers' NCT and service falling due this month (#171), with the reminder sent or why none goes.
   const due = tab === "customers" && (await can("settings")) ? await remindersPanel(sold, customers) : null;
 
-  const customerColumns: Column<Customer>[] = [
-    {
-      key: "name",
-      header: "Customer",
-      sort: (c) => c.name,
-      cell: (c) => (
-        <span className="flex min-w-0 flex-col">
-          <Link href={`/customers/${c.id}`} className="font-medium text-text after:absolute after:inset-0">{c.name}</Link>
-          {/* w-0 min-w-full: on a phone a long email is cut to the column, never widening the table past the screen. */}
-          <span className="w-0 min-w-full truncate text-meta text-text-2 sm:w-auto">{c.email || c.phone}</span>
-        </span>
-      ),
-      className: "sm:max-w-[14rem]",
-    },
-    {
-      key: "bought",
-      header: "Bought",
-      hide: "md",
-      sort: (c) => lastBought.get(c.id)?.on,
-      cell: (c) => {
-        const b = lastBought.get(c.id);
-        return b ? <span className="flex max-w-[14rem] flex-col"><span className="truncate">{b.car}</span><span className="text-meta text-text-2">{fmtDate(`${b.on}T12:00:00Z`)}</span></span> : <span className="text-text-2">Nothing yet</span>;
-      },
-    },
-    { key: "open", header: "In progress", hide: "sm", sort: (c) => open.get(c.id)?.length ?? 0, cell: (c) => <span className="flex flex-wrap gap-1">{(open.get(c.id) ?? []).map((w) => <Badge key={w} tone="info">{w}</Badge>)}</span> },
-    { key: "source", header: "Came from", sort: (c) => c.source, cell: (c) => <BrandName name={c.source} />, hide: "2xl" },
-    { key: "consent", header: "Marketing", hide: "xl", sort: (c) => (c.marketingConsent ? 0 : 1), cell: (c) => (c.marketingConsent ? <Badge tone="good">Agreed</Badge> : <Badge>No</Badge>) },
-    { key: "last", header: "Last contact", sort: (c) => c.lastContactAt, cell: (c) => fmtAgo(c.lastContactAt), align: "right", nowrap: true },
-    {
-      key: "act",
-      header: "Contact",
-      quietHeader: true,
-      hide: "lg",
-      nowrap: true,
-      cell: (c) => (
-        <span className="relative z-10 flex justify-end gap-2">
-          {/* Call and Email under the row's menu (#95): the same on every row, so not a button of its own (usability rule 3). */}
-          {(telHref(c.phone) || c.email) && (
-            <RowMenu label={`More for ${c.name}`}>
-              <CallButton phone={c.phone} name={c.name} quiet />
-              {c.email && <a href={`mailto:${c.email}`} aria-label={`Email ${c.name}`} className={rowButton}>Email</a>}
-            </RowMenu>
-          )}
-        </span>
-      ),
-    },
-  ];
   const alertColumns: Column<StockAlert>[] = [
     { key: "kind", header: "Alert", hide: "sm", sort: (a) => ALERT_KIND_LABELS[a.kind], cell: (a) => ALERT_KIND_LABELS[a.kind] },
     // On a phone the kind and the status move in here, so the row keeps its buttons on screen.
@@ -140,7 +93,9 @@ async function Lists({ sp, tab }: { sp: Params; tab: string }) {
     },
   ];
   // Each list searched, filtered and sorted from the URL, then in pages of 50: a dealer's customers and alerts only grow.
-  const people = sortRows(filterCustomers(customers, sp), customerColumns, sp, { key: "last", dir: "desc" });
+  // Order (in Filters, as Leads): the latest contact first, else by name or by what they bought last (newest first, nothing bought last).
+  const bought = (c: Customer) => lastBought.get(c.id)?.on ?? "";
+  const people = { rows: filterCustomers(customers, sp).sort((a, b) => (sp.sort === "name" ? a.name.localeCompare(b.name, "en-IE", { sensitivity: "base" }) : sp.sort === "bought" ? bought(b).localeCompare(bought(a)) : b.lastContactAt - a.lastContactAt)) };
   const alertList = sortRows(filterAlerts(alerts, sp), alertColumns, sp, { key: "since", dir: "desc" });
   // Each list's page, worked out once (slices: only the open tab's is shown).
   const [peoplePage, alertPage] = [pageOf(people.rows, sp), pageOf(alertList.rows, sp)];
@@ -151,6 +106,7 @@ async function Lists({ sp, tab }: { sp: Params; tab: string }) {
     customers: [
       { name: "source", label: "Where they came from", any: "Any source", options: sources.map((s) => [s, s] as const) },
       { name: "consent", label: "Marketing", any: "Either", options: [["true", "Agreed to marketing"], ["false", "Not agreed"]] },
+      { name: "sort", label: "Order", any: "Last contact", options: [["name", "Name, A to Z"], ["bought", "Bought most recently"]] },
     ],
     alerts: [
       { name: "kind", label: "Alert", any: "Every alert", options: ALERT_KINDS.map((k) => [k, ALERT_KIND_LABELS[k]] as const) },
@@ -173,7 +129,15 @@ async function Lists({ sp, tab }: { sp: Params; tab: string }) {
       {tab === "customers" && (
         <>
           <TableToolbar search={{ placeholder: "Search", label: "Search customers" }} filters={filters.customers} />
-          <DataTable label="Customers" linkRows sort={people.sort} rows={peoplePage.rows} rowKey={(c) => c.id} columns={customerColumns} empty={<EmptyState title="No customers match" text="Try another filter or search." />} />
+          {peoplePage.rows.length ? (
+            <div className={`${card} @container px-3 py-1 sm:px-4`}>
+              <ul aria-label="Customers" className="flex flex-col divide-y divide-hairline">
+                {peoplePage.rows.map((c) => <CustomerRow key={c.id} c={c} bought={lastBought.get(c.id)} open={open.get(c.id) ?? []} />)}
+              </ul>
+            </div>
+          ) : (
+            <div className={card}><EmptyState title="No customers match" text="Try another filter or search." /></div>
+          )}
           {footer(peoplePage)}
         </>
       )}
@@ -186,6 +150,46 @@ async function Lists({ sp, tab }: { sp: Params; tab: string }) {
         </>
       )}
     </>
+  );
+}
+
+// One customer, one row, as a lead's (#223, Leads A). On a phone three short lines: the name and the last contact, what they bought last,
+// then what is open for them (a deposit, a claim, no marketing), only when there is something. From a 48rem list (a container query) one
+// line of five columns: who, what they bought, what is open, when, the menu.
+function CustomerRow({ c, bought, open }: { c: Customer; bought?: { car: string; on: string }; open: string[] }) {
+  return (
+    <li className="relative flex flex-col gap-1 py-3 pl-1 pr-1 transition-colors has-[>a:hover]:bg-surface @3xl:grid @3xl:min-h-15 @3xl:py-2 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_7.5rem_2.75rem] @3xl:items-center @3xl:gap-x-5 @3xl:gap-y-0.5">
+      <Link href={`/customers/${c.id}`} aria-label={c.name} className="absolute inset-0" />
+      <span className="flex flex-wrap items-baseline justify-between gap-x-3 @3xl:contents">
+        <span className="min-w-0 font-medium [overflow-wrap:break-word] @3xl:col-start-1 @3xl:row-start-1 @3xl:self-end">{c.name}</span>
+        <span className="shrink-0 text-meta tabular-nums text-text-2 @3xl:col-start-4 @3xl:row-span-2 @3xl:row-start-1 @3xl:text-right @3xl:text-body @3xl:text-text">{fmtAgo(c.lastContactAt)}</span>
+      </span>
+      {/* The email only where there is room: on a phone the car tells them apart, and Email is in the menu. */}
+      <span className="hidden truncate text-meta text-text-2 @3xl:col-start-1 @3xl:row-start-2 @3xl:block @3xl:self-start">{c.email || c.phone}</span>
+      <span className="flex min-w-0 items-baseline gap-2 text-meta @3xl:col-start-2 @3xl:row-span-2 @3xl:row-start-1 @3xl:flex-col @3xl:gap-0 @3xl:text-body">
+        {bought ? (
+          <>
+            <span className="truncate text-text">{bought.car}</span>
+            <span className="shrink-0 text-meta text-text-2">{fmtDate(`${bought.on}T12:00:00Z`)}</span>
+          </>
+        ) : (
+          <span className="text-text-2">Nothing bought yet</span>
+        )}
+      </span>
+      <span className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 empty:hidden @3xl:col-start-3 @3xl:row-span-2 @3xl:row-start-1 @3xl:mt-0">
+        {open.map((w) => <Badge key={w} tone="info">{w}</Badge>)}
+        {!c.marketingConsent && <Badge>No marketing</Badge>}
+      </span>
+      {/* Call and Email under the row's menu (#95), where there is room for it, as today; on a phone they are at the top of the customer. */}
+      {(telHref(c.phone) || c.email) && (
+        <span className="relative z-10 hidden justify-end @3xl:col-start-5 @3xl:row-span-2 @3xl:row-start-1 @3xl:flex">
+          <RowMenu label={`More for ${c.name}`}>
+            <CallButton phone={c.phone} name={c.name} quiet />
+            {c.email && <a href={`mailto:${c.email}`} aria-label={`Email ${c.name}`} className={rowButton}>Email</a>}
+          </RowMenu>
+        </span>
+      )}
+    </li>
   );
 }
 
