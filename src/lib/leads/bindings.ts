@@ -30,3 +30,11 @@ export function getBindings(): LeadBindings {
     return {};
   }
 }
+
+// Work the Worker keeps alive after the answer is sent (ctx.waitUntil), read here beside the bindings. Outside the Worker there is no
+// context to extend, so the work just runs.
+export function waitUntil(work: Promise<unknown>): void {
+  try {
+    getCloudflareContext().ctx.waitUntil(work);
+  } catch {}
+}

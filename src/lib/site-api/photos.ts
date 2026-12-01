@@ -1,7 +1,7 @@
 import "server-only";
-import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { adminCar } from "@/lib/admin/stock-admin";
 import { CAR_PHOTO_KEY, CAR_PHOTO_PREFIX } from "@/lib/admin/car-photos";
+import { waitUntil } from "@/lib/leads/bindings";
 import { logSite } from "@/lib/log";
 import { appUrl } from "@/lib/site";
 import { onPublicSite, type Car, type Photo } from "@/lib/stock/types";
@@ -69,7 +69,7 @@ export async function sitePhoto(url: string, dealerId: string, key: string, sig:
     });
     if (!object) return notFound();
     const res = photo(object.body);
-    if (cache) getCloudflareContext().ctx.waitUntil(cache.put(cacheKey, new Response(res.clone().body, { headers: { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=600" } })));
+    if (cache) waitUntil(cache.put(cacheKey, new Response(res.clone().body, { headers: { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=600" } })));
     return res;
   } catch {
     logSite({ route: "photos", dealerId, outcome: "error", status: 500 });
