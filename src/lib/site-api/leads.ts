@@ -15,6 +15,8 @@ import { currentDealer, hasD1 } from "@/lib/tenancy/current";
 import { CHANNELS, CHANNEL_LABELS } from "@/lib/visit-rules";
 import type { Answer } from "./request";
 
+const RETRY_WINDOW_MS = 3_600_000;
+
 // POST /api/site/v1/leads: a lead the dealer's website already stored (and emailed, or tried to). It lands in this dealer's `leads` table
 // and inbox as a website lead always did: the bell, the staff WhatsApp alert, and the dealer's lead email when the website could not send it.
 // The website ran the browser's checks (bot check, per-visitor limit); this checks the lead again by the same rules (src/lib/leads/schema.ts),
@@ -96,7 +98,11 @@ export async function receiveLead(text: string): Promise<Answer> {
   const { details } = lead;
   const channel = CHANNELS.find((c) => CHANNEL_LABELS[c] === details.channel);
   const dealer = await currentDealer();
-  const parsed = leadSchemaFor(dealer.profile.hours).safeParse({
+  // A booking's slot is checked against when the buyer sent it (the website's createdAt, never later than now), not when it arrives here:
+  // a retry after a 500 or 429 may land after the slot, and the buyer's details must not be lost (#235). The website retries once, within
+  // seconds (checkwork-demo src/lib/leads/dash.ts), so a createdAt over an hour old is not a retry: it is checked as sent now.
+  const at = Date.now();
+  const parsed = leadSchemaFor(dealer.profile.hours, lead.createdAt >= at - RETRY_WINDOW_MS && lead.createdAt < at ? lead.createdAt : at).safeParse({
     ...Object.fromEntries(Object.entries(details).map(([k, v]) => [k, String(v)])),
     channel,
     type: lead.type,

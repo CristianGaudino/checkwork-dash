@@ -15,7 +15,7 @@ test("a follow-up set on a lead shows on the lead and in the list's Follow-ups d
   await expect(panel.getByRole("button", { name: "Edit the follow-up" })).toBeVisible();
   // Not due yet: not in Follow-ups due.
   await page.goto("/leads?due=1");
-  await expect(page.getByRole("row", { name: /Aleksandra/ })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Leads" }).getByRole("listitem").filter({ hasText: /Aleksandra/ })).toHaveCount(0);
   // Today: due.
   await page.goto("/leads/lead-edge-1");
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Dublin" });
@@ -24,7 +24,7 @@ test("a follow-up set on a lead shows on the lead and in the list's Follow-ups d
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(panel).toContainText("Today");
   await page.goto("/leads?due=1");
-  await expect(page.getByRole("row", { name: /Aleksandra/ })).toContainText("Follow up today");
+  await expect(page.getByRole("list", { name: "Leads" }).getByRole("listitem").filter({ hasText: /Aleksandra/ })).toContainText("Follow up today");
   await page.goto("/");
   await expect(page.getByRole("list", { name: "To do" }).getByText(/^Follow up with |follow-ups? due$/).first()).toBeVisible();
   await page.goto("/leads/lead-edge-1");

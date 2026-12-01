@@ -5,6 +5,7 @@ import { SearchIcon } from "@/components/stock/icons";
 import { adminButtonQuiet } from "@/components/admin/kit";
 import { BUSY } from "@/components/admin/ActButton";
 import { regSummary } from "@/lib/reg";
+import { DEALER_SWITCHED, switchedDealer } from "@/lib/tenancy/drawn-for";
 import type { CarFound, RegLookup as Found } from "@/lib/reg-lookup";
 
 // The "Look up" beside a registration box, on the dashboard's forms (staff only: the website has none, #182). It asks the server
@@ -20,7 +21,10 @@ export function RegLookup({ reg, onFound, lookup, className = "" }: { reg: strin
   const last = useRef<{ plate: string; r: Found } | null>(null);
   const look = () =>
     start(async () => {
-      const r: Found | null = last.current?.plate === plate(reg) ? last.current.r : await lookup(reg).catch(() => null);
+      let switched = false;
+      // A lookup refused because another tab switched dealer says so on the line, keeping what is typed in the form.
+      const r: Found | null = last.current?.plate === plate(reg) ? last.current.r : await lookup(reg).catch((e) => ((switched = switchedDealer(e)), null));
+      if (switched) return setSaid(DEALER_SWITCHED);
       if (r) last.current = { plate: plate(reg), r };
       if (!r) return setSaid("We could not read that as an Irish registration. Fill in the details below.");
       onFound?.({ year: r.year, car: r.car });

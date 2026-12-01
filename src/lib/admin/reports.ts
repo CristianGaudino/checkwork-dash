@@ -4,7 +4,6 @@ import { isSold, type Car } from "@/lib/stock/types";
 import { DAY } from "@/lib/time";
 import { daysSince, dublinDay, threeLetter } from "./format";
 import { followUpDue } from "./follow-ups";
-import { sourceText } from "@/lib/visit-rules";
 import type { CarCostTotal } from "./costs";
 import { toCsv } from "./csv";
 import { COVER_MONTHS } from "./deposits";
@@ -48,7 +47,6 @@ export const counted = (l: Pick<Lead, "status">) => l.status !== "spam";
 
 export type MonthRow = { month: string; sold: number; value: number; profit: number; costed: number };
 export type PersonRow = { name: string; sold: number; value: number; profit: number; costed: number; leads: number; won: number; winRate: number };
-export type SourceRow = { source: string; leads: number; won: number; winRate: number };
 export type AgeRow = { band: string; cars: number; value: number };
 export type PrepRow = { kind: PrepKind; eur: number; lines: number };
 export type FullReport = {
@@ -56,7 +54,6 @@ export type FullReport = {
   totals: { sold: number; value: number; profit: number; costed: number; avgDaysToSell: number | null };
   returns: { count: number; refundEur: number }; // sales undone in the period (by the day undone): cancelled or brought back
   people: PersonRow[];
-  sources: SourceRow[];
   lost: { reason: string; leads: number }[]; // the period's lost leads by the reason given, most first; "Not said" for none
   stockAge: AgeRow[];
   prep: PrepRow[];
@@ -65,9 +62,10 @@ export type FullReport = {
 // `costs`: each car's whole cost (cost price and prep), for profit. A sale with no cost is counted in sales and value, not in profit,
 // and `costed` says how many were.
 // `oldDays`: the dealer's old stock rule (their profile).
-export function fullReport(input: { sales: Sale[]; cars: Car[]; leads: Lead[]; team: string[]; costs: Map<string, number>; prep: { id: string; lines: PrepLine[] }[]; period: Period; now: number; oldDays: number }): FullReport {
+// `months`: other months than the period's (Results' one month), as "2026-11".
+export function fullReport(input: { sales: Sale[]; cars: Car[]; leads: Lead[]; team: string[]; costs: Map<string, number>; prep: { id: string; lines: PrepLine[] }[]; period: Period; months?: string[]; now: number; oldDays: number }): FullReport {
   const today = dublinDay(input.now);
-  const months = monthsOf(input.period, today);
+  const months = input.months ?? monthsOf(input.period, today);
   const inPeriod = new Set(months);
   const { sales, undone } = salesIn(input.sales, months);
   const leads = input.leads.filter((l) => counted(l) && inPeriod.has(leadMonth(l)));
@@ -92,14 +90,6 @@ export function fullReport(input: { sales: Sale[]; cars: Car[]; leads: Lead[]; t
     .filter((p) => p.sold || p.leads)
     .sort((a, b) => b.sold - a.sold || b.won - a.won || a.name.localeCompare(b.name));
 
-  const sources = [...new Set(leads.map(sourceText))]
-    .map((source) => {
-      const of = leads.filter((l) => sourceText(l) === source);
-      const won = of.filter((l) => l.status === "won").length;
-      return { source, leads: of.length, won, winRate: rate(won, of.length) };
-    })
-    .sort((a, b) => b.won - a.won || b.leads - a.leads);
-
   // Cars for sale now, by how long they have been listed.
   // The last band is old stock, whatever the dealer set it to; the bands before it stop short of it.
   const { oldDays } = input;
@@ -116,8 +106,8 @@ export function fullReport(input: { sales: Sale[]; cars: Car[]; leads: Lead[]; t
   });
 
   // Prep spent in the period, by kind, largest first.
-  const start = Date.parse(`${months[0]}-01T00:00:00Z`);
-  const lines = input.prep.flatMap((p) => p.lines).filter((l) => l.at >= start);
+  // By Irish calendar month, as the sales and leads are, so a line added just after midnight on the 1st is that month's.
+  const lines = input.prep.flatMap((p) => p.lines).filter((l) => inPeriod.has(dublinDay(l.at).slice(0, 7)));
   const prep = [...new Set(lines.map((l) => l.kind))]
     .map((kind) => ({ kind, eur: lines.filter((l) => l.kind === kind).reduce((s, l) => s + l.eur, 0), lines: lines.filter((l) => l.kind === kind).length }))
     .sort((a, b) => b.eur - a.eur);
@@ -127,7 +117,6 @@ export function fullReport(input: { sales: Sale[]; cars: Car[]; leads: Lead[]; t
     totals: { ...sum(sales), avgDaysToSell: days.length ? Math.round(days.reduce((a, b) => a + b, 0) / days.length) : null },
     returns: { count: undone.length, refundEur: undone.reduce((t, s) => t + (s.refundEur ?? 0), 0) },
     people,
-    sources,
     lost: [...leads.filter((l) => l.status === "lost").reduce((m, l) => m.set(l.lostReason ?? "Not said", (m.get(l.lostReason ?? "Not said") ?? 0) + 1), new Map<string, number>())].map(([reason, n]) => ({ reason, leads: n })).sort((a, b) => b.leads - a.leads),
     stockAge,
     prep,
@@ -137,9 +126,9 @@ export function fullReport(input: { sales: Sale[]; cars: Car[]; leads: Lead[]; t
 // A salesperson's own report: counts only, never money, and nobody else's figures (owner's decision, 2026-11-11).
 export type PersonalMonth = { month: string; sold: number; leads: number; won: number };
 export type PersonalReport = { months: PersonalMonth[]; totals: { sold: number; leads: number; won: number; winRate: number; followUpsDue: number } };
-export function personalReport(input: { name: string; sales: Sale[]; leads: Lead[]; period: Period; now: number }): PersonalReport {
+export function personalReport(input: { name: string; sales: Sale[]; leads: Lead[]; period: Period; months?: string[]; now: number }): PersonalReport {
   const today = dublinDay(input.now);
-  const months = monthsOf(input.period, today);
+  const months = input.months ?? monthsOf(input.period, today);
   const inPeriod = new Set(months);
   const sales = input.sales.filter((s) => !s.returnedOn && s.salesperson === input.name && inPeriod.has(s.soldOn.slice(0, 7)));
   const mine = input.leads.filter((l) => l.assignedTo === input.name);

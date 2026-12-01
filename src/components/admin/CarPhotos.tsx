@@ -11,36 +11,45 @@ import { EditPhoto, type Jpeg } from "./PhotoEditor";
 import { CarThumb } from "./CarThumb";
 import { Panel, adminButtonQuiet, rowButton, rowDanger } from "./kit";
 import { RowMenu } from "./RowMenu";
-import { CameraIcon } from "@/components/stock/icons";
+import { CameraIcon, MoreIcon } from "@/components/stock/icons";
+import { press } from "@/components/ui";
+import { switchedDealer } from "@/lib/tenancy/drawn-for";
 
-// The photos with their buttons, the first marked as the main one. The same for a saved car and one being added. On a phone each photo is
-// a row, small photo then its buttons (two half-width tiles are too narrow); tiles from 640px. Make main shows; Edit and Remove are under
-// the photo's menu, so a tile's buttons stay on one line. Edit opens the photo editor (#125) in the grid's place, framed 4:3 as the
-// website shows a car, and the edited copy takes the photo's place.
+// The photos as a grid of small tiles, the first marked as the main one. The same for a saved car and one being added. Three across on a
+// phone, so twenty photos stay a short block. A photo is its own button: pressed, its menu has Make main, Edit and Remove (the corner dots
+// say it opens one). Edit opens the photo editor (#125) in the grid's place, framed 4:3 as the website shows a car, and the edited copy
+// takes the photo's place.
 const EDIT_NOTE = "4:3, as the website shows it";
 function PhotoGrid({ srcs, makeMain, remove, onEdit }: { srcs: string[]; makeMain: (src: string, i: number) => React.ReactNode; remove: (src: string, i: number) => React.ReactNode; onEdit: (i: number) => void }) {
   return (
     <>
-      <p className="text-meta text-text-2">The first photo is the one on the car&apos;s card and at the top of its page.</p>
+      <p className="text-meta text-text-2">The first photo is on the car&apos;s card and at the top of its page.{srcs.length > 0 && " Press a photo to change it."}</p>
       {srcs.length > 0 && (
-        <ul className="grid gap-3 sm:@md/page:grid-cols-2 sm:@[35rem]/page:grid-cols-3 wide:grid-cols-4">
+        <div className="@container"><ul className="grid grid-cols-3 items-start gap-2 @lg:grid-cols-4 @2xl:grid-cols-6">
           {srcs.map((src, i) => (
-            <li key={src} className="flex flex-wrap items-center gap-3 sm:flex-col sm:flex-nowrap sm:items-stretch sm:gap-2">
-              <div className="aspect-[4/3] w-20 shrink-0 overflow-hidden rounded-control bg-photo-bg sm:w-auto">
-                <CarThumb src={src} />
-              </div>
-              <div className="flex grow items-center justify-between gap-2">
-                {i === 0 ? <span className="inline-flex h-11 items-center px-3 text-meta font-medium text-text-2">Main photo</span> : makeMain(src, i)}
-                <RowMenu label={`More for photo ${i + 1}`}>
-                  <button type="button" onClick={() => onEdit(i)} aria-label={`Crop and rotate photo ${i + 1}`} className={rowButton}>
-                    Edit
-                  </button>
-                  {remove(src, i)}
-                </RowMenu>
-              </div>
+            <li key={src} className="flex min-w-0 flex-col gap-1">
+              <RowMenu
+                label={`More for photo ${i + 1}`}
+                triggerClassName={`relative block aspect-[4/3] w-full overflow-hidden rounded-control bg-photo-bg ${press}`}
+                trigger={
+                  <>
+                    <CarThumb src={src} />
+                    <span aria-hidden="true" className="absolute right-1 top-1 grid size-7 place-items-center rounded-full bg-card text-text shadow-panel">
+                      <MoreIcon className="size-4" />
+                    </span>
+                  </>
+                }
+              >
+                {i > 0 && makeMain(src, i)}
+                <button type="button" onClick={() => onEdit(i)} aria-label={`Crop and rotate photo ${i + 1}`} className={rowButton}>
+                  Edit
+                </button>
+                {remove(src, i)}
+              </RowMenu>
+              {i === 0 && <span className="text-meta font-medium text-text-2">Main photo</span>}
             </li>
           ))}
-        </ul>
+        </ul></div>
       )}
     </>
   );
@@ -88,7 +97,9 @@ export function CarPhotos({ carId, photos, max }: { carId: string; photos: Photo
             break;
           }
           added++;
-        } catch {
+        } catch (e) {
+          // Refused because another tab switched dealer: the error page says so. Refreshing here would redraw it as the other dealer's car.
+          if (switchedDealer(e)) throw e;
           setSaid("That photo could not be added. Try another.");
           failed = true;
           break;

@@ -6,11 +6,11 @@ import { choose } from "./combo";
 test("the search runs as you type, the cross clears it, and a header sorts the whole list", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/leads");
-  const rows = page.getByRole("table").getByRole("row");
+  const rows = page.getByRole("list", { name: "Leads" }).getByRole("listitem");
   const search = page.getByRole("textbox", { name: "Search leads" });
   await search.fill("ciaran");
   await expect(page).toHaveURL(/q=ciaran/); // no Enter
-  await expect(rows.nth(1)).toContainText(/ciaran/i);
+  await expect(rows.first()).toContainText(/ciaran/i);
   await page.getByRole("button", { name: "Clear the search" }).click();
   await expect(page).not.toHaveURL(/q=/);
   await expect(search).toHaveValue("");
@@ -26,14 +26,14 @@ test("the search runs as you type, the cross clears it, and a header sorts the w
   await page.getByRole("navigation", { name: "Dealer dashboard" }).getByRole("link", { name: "Leads", exact: true }).click();
   await expect(page).not.toHaveURL(/q=/);
   await expect(search).toHaveValue("");
-  // Sorted by name: A first one way, Z first the other, and the header says which.
-  await page.getByRole("link", { name: /^Who\W*sort/ }).click();
-  await expect(page).toHaveURL(/sort=who&dir=asc/);
-  await expect(page.getByRole("columnheader", { name: /^Who\W*sort/ })).toHaveAttribute("aria-sort", "ascending");
-  const first = await rows.nth(1).getByRole("link").first().textContent();
-  await page.getByRole("link", { name: /^Who\W*sort/ }).click();
-  await expect(page).toHaveURL(/dir=desc/);
-  expect(((await rows.nth(1).getByRole("link").first().textContent()) ?? "").localeCompare(first ?? "")).toBeGreaterThan(0);
+  // Sorted by name, from the filters' Order: A to Z down the whole list.
+  await page.goto("/leads?view=all");
+  await page.getByRole("button", { name: "Filters" }).click();
+  await page.getByRole("radio", { name: "Name, A to Z" }).check();
+  await expect(page).toHaveURL(/sort=name/);
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  const names = () => rows.locator('a[href^="/leads/lead-"]').evaluateAll((as) => as.map((a) => a.getAttribute("aria-label") ?? ""));
+  await expect.poll(async () => { const n = await names(); return n.length > 10 && n.every((x, i) => i === 0 || n[i - 1].localeCompare(x, "en-IE", { sensitivity: "base" }) <= 0); }).toBe(true);
 });
 
 test("a filter narrows the list and stays in the link", async ({ page }) => {
@@ -41,11 +41,11 @@ test("a filter narrows the list and stays in the link", async ({ page }) => {
   await page.goto("/leads");
   // Every filter behind one button; a choice applies at once and shows as a chip that takes it off.
   await page.getByRole("button", { name: "Filters" }).click();
-  await page.getByRole("radio", { name: "Not taken" }).check();
+  await page.getByRole("radio", { name: "No one yet" }).check();
   await expect(page).toHaveURL(/with=none/);
   await page.getByRole("button", { name: "Done", exact: true }).click();
-  await expect(page.getByRole("table").getByRole("row").nth(1)).toContainText("Not taken");
-  const chip = page.getByRole("group", { name: "Filters on" }).getByRole("link", { name: /Who has it: Not taken/ });
+  await expect(page.getByRole("list", { name: "Leads" }).getByRole("listitem").first()).toContainText("No one yet");
+  const chip = page.getByRole("group", { name: "Filters on" }).getByRole("link", { name: /Salesperson: No one yet/ });
   await expect(chip).toBeVisible();
   await chip.click();
   await expect(page).not.toHaveURL(/with=/);
@@ -53,15 +53,18 @@ test("a filter narrows the list and stays in the link", async ({ page }) => {
 
 test("every table pages at its foot, with its rows a page and its CSV of the list as filtered", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/leads?per=10&type=enquiry");
+  await page.goto("/leads");
+  await expect(page.getByText(/^(Showing|Nothing to show)/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Download as a spreadsheet" })).toHaveCount(0); // To answer is a few leads, the file would be every one
+  await page.goto("/leads?view=all&per=10&type=enquiry");
   await expect(page.getByText(/^Showing 1 to 10 of \d+$/)).toBeVisible();
   await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Next" }).click();
   await expect(page).toHaveURL(/page=2/);
   await expect(page).toHaveURL(/type=enquiry/); // the filter stays
   await expect(page.getByText(/^Showing 11 to /)).toBeVisible();
-  const csv = page.getByRole("link", { name: "Export CSV" });
+  const csv = page.getByRole("link", { name: "Download as a spreadsheet" });
   await expect(csv).toHaveAttribute("href", /^\/leads\/export\?.*type=enquiry/);
-  await expect(page.getByRole("banner").getByRole("link", { name: "Export CSV" })).toHaveCount(0); // not in the page header
+  await expect(page.getByRole("banner").getByRole("link", { name: "Download as a spreadsheet" })).toHaveCount(0); // not in the page header
   await choose(page.getByLabel("Rows"), "25");
   await expect(page).not.toHaveURL(/per=/);
 });

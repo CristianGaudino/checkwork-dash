@@ -33,7 +33,8 @@ describe("the counter allow-list", () => {
     for (const e of ["dash:leads", "dash:overview", "filter:colour", "dash:secret", "dash:", "visit:myspace", "missed:087 123 4567", "saved ", "SAVED", "", "a@b.ie", 7, null, undefined, { event: "saved" }]) expect(isCountEvent(e)).toBe(false);
     expect(isDashArea("leads")).toBe(true);
     expect(isDashArea("secret")).toBe(false);
-    expect(DASH_EVENTS).toContain("dash:monthly-report");
+    expect(DASH_EVENTS).toEqual(expect.arrayContaining(["dash:results", "dash:analytics"])); // Reports and the monthly report are Results now; Website keeps its own (#250)
+    expect(DASH_EVENTS).not.toContain("dash:reports");
   });
   it("keeps one record a day for an event", () => {
     expect(countId("2026-11-16", "filter:fuel")).toBe("2026-11-16:filter:fuel");

@@ -20,10 +20,10 @@ test("a client navigation fades the content in once, with its figures already in
   const visits = (await visitsFigure(page).textContent())!;
   expect(visits).toMatch(/^\d+(\.\d)?[km]?$/); // rounded from 1,000 (#206)
 
-  await (await sideLink(page, "Analytics")).click();
+  await (await sideLink(page, "Website")).click();
   await expect(page).toHaveURL(/\/analytics$/);
   const fresh = page.locator("[data-fresh]");
-  await expect(fresh.getByRole("img").first()).toBeVisible();
+  await expect(fresh.getByRole("region", { name: "Where visits come from" })).toBeVisible();
   expect(await sourceFigure(page).textContent()).toBe(source); // at once: no count on the way
   expect(await cssAnimations(fresh)).toEqual(["arrive"]); // the content's one fade, nothing inside it
 
@@ -36,9 +36,9 @@ test("a client navigation fades the content in once, with its figures already in
 test("with reduced motion the content still fades in, the short fade stays", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  await (await sideLink(page, "Analytics")).click();
+  await (await sideLink(page, "Website")).click();
   await expect(page).toHaveURL(/\/analytics$/);
   const fresh = page.locator("[data-fresh]");
-  await expect(fresh.getByRole("img").first()).toBeVisible();
+  await expect(fresh.getByRole("region", { name: "Where visits come from" })).toBeVisible();
   expect(await cssAnimations(fresh)).toEqual(["arrive"]);
 });

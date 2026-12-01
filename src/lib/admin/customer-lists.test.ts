@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Customer, StockAlert } from "./collections";
-import { filterAlerts, filterCustomers } from "./customer-lists";
+import type { Customer, Sale, StockAlert } from "./collections";
+import { filterAlerts, filterCustomers, lastPurchases, sortCustomers } from "./customer-lists";
 
 const people = [
   { id: "1", name: "Aoife Byrne", email: "aoife@x.example", phone: "087 1", source: "Website", marketingConsent: true },
@@ -26,5 +26,24 @@ describe("the customer lists, as the page and its export filter them", () => {
     expect(ids(filterAlerts(alerts, { kind: "back-in-stock" }))).toEqual(["b"]);
     expect(ids(filterAlerts(alerts, { state: "active" }))).toEqual(["a"]);
     expect(ids(filterAlerts(alerts, { state: "paused" }))).toEqual(["b"]);
+  });
+  it("customers: the Order, last contact first, by name, or bought most recently with nothing bought last; a returned car does not count", () => {
+    const three = [
+      { id: "1", name: "conor", lastContactAt: 3 },
+      { id: "2", name: "Aoife", lastContactAt: 1 },
+      { id: "3", name: "Brian", lastContactAt: 2 },
+    ] as Customer[];
+    const sales = [
+      { customerId: "2", carTitle: "Ford Focus", soldOn: "2026-01-02" },
+      { customerId: "2", carTitle: "Kia Ceed", soldOn: "2026-03-04" },
+      { customerId: "3", carTitle: "VW Golf", soldOn: "2026-02-01" },
+      { customerId: "1", carTitle: "Toyota Yaris", soldOn: "2026-05-01", returnedOn: "2026-05-03" },
+    ] as Sale[];
+    const bought = lastPurchases(sales);
+    expect(bought.get("2")).toEqual({ car: "Kia Ceed", on: "2026-03-04" });
+    expect(bought.has("1")).toBe(false);
+    expect(ids(sortCustomers(three, undefined, bought))).toEqual(["1", "3", "2"]);
+    expect(ids(sortCustomers(three, "name", bought))).toEqual(["2", "3", "1"]);
+    expect(ids(sortCustomers(three, "bought", bought))).toEqual(["2", "3", "1"]);
   });
 });

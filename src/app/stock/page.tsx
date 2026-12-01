@@ -6,7 +6,7 @@ import { RowMenu } from "@/components/admin/RowMenu";
 import { CameraIcon, CheckIcon, ExternalIcon, HistoryIcon, PencilIcon, PlusIcon, ReceiptIcon } from "@/components/stock/icons";
 import { NEW_TAB } from "@/components/ui";
 import { carCosts } from "@/lib/admin/costs";
-import { marginOf } from "@/lib/admin/margins";
+import { marginOf, marginPrice as priceForMargin } from "@/lib/admin/margins";
 import { adminCars } from "@/lib/admin/stock-admin";
 import { can } from "@/lib/permissions";
 import { daysSince, fmtAgoOn, fmtDate, fmtEur, fmtNum } from "@/lib/admin/format";
@@ -221,7 +221,7 @@ async function StockTable({ sp, matching, sales, view, q, synced, canUndo, siteU
     ) : null;
   // The margin column is for staff with the margins permission; without it the costs are not even read.
   const costs = (await can("margins")) ? new Map([...(await carCosts())].map(([id, c]) => [id, c.total])) : null;
-  const marginPrice = (c: Car) => (isSold(c) ? sales.get(c.id)?.priceEur : undefined) ?? c.priceEur;
+  const marginPrice = (c: Car) => priceForMargin(c, sales);
   // Where a row goes: the car's page here, synced stock too, to improve its description with AI (it is changed on DoneDeal).
   const open = (c: Car) => `/stock/${c.id}`;
   const undoSale = (c: Car) =>

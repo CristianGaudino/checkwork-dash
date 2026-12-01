@@ -44,7 +44,7 @@ test("the owner sets the monthly limits in Settings, never above ours, and Billi
   await page.goto("/billing");
   await page.getByRole("region", { name: "Pay as you go" }).getByRole("link", { name: "Change limits" }).click();
   await expect(page).toHaveURL(/\/settings\?section=limits$/);
-  await expect(page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Monthly limits", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Monthly limits");
   // What the plan includes, in Billing's words: alerts, not every WhatsApp message.
   const panel = page.getByRole("region", { name: "Monthly limits" });
   await expect(panel.getByRole("row").filter({ hasText: "WhatsApp" })).toContainText("500 alerts included");

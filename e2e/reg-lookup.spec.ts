@@ -13,7 +13,7 @@ test("adding a car in the dashboard starts from the registration", async ({ page
 
 test("a valuation lead shows the car's plate, and the dealer can look it up", async ({ page }) => {
   await page.goto("/leads?type=trade-in");
-  await page.getByRole("row").nth(1).getByRole("link").first().click();
+  await page.getByRole("list", { name: "Leads" }).getByRole("listitem").first().getByRole("link").first().click();
   const panel = page.getByRole("region", { name: "Their car" });
   await expect(panel.getByRole("definition").first()).toHaveText(/^\d{3}-[A-Z]{1,2}-\d+$/);
   // The Look up in the Edit dialog: the panel's own only shows while the car is not looked up yet, which a seeded lead may not be.

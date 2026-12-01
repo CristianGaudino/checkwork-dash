@@ -248,7 +248,7 @@ export function TableFooter({ page, pageCount, total, per, exportHref }: { page:
         <p className="text-meta text-text-2 tabular-nums">{total ? `Showing ${fmtNum(from)} to ${fmtNum(to)} of ${fmtNum(total)}` : "Nothing to show"}</p>
         {csv && (
           <a href={csv} download className={step}>
-            Export CSV
+            Download as a spreadsheet
           </a>
         )}
       </div>

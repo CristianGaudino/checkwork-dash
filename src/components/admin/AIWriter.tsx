@@ -4,6 +4,7 @@ import { useId, useRef, useState, useTransition } from "react";
 import { SparkleIcon } from "@/components/stock/icons";
 import { press } from "@/components/ui";
 import { writeAction } from "@/lib/ai/actions";
+import { DEALER_SWITCHED, switchedDealer } from "@/lib/tenancy/drawn-for";
 import { ADJUSTS, adjustsFor, type Adjust, type Task, type WriteRequest } from "@/lib/ai/tasks";
 import type { PostFormat } from "@/lib/admin/networks";
 import { adminButtonQuiet, adminInput, rowButton } from "./kit";
@@ -41,8 +42,8 @@ export function AIWriter({ task, request, text, onText, onBusy, format }: { task
         setAi(r.text);
         onText(r.text);
         setWritten(true);
-      } catch {
-        setSaid(SAID.failed);
+      } catch (e) {
+        setSaid(switchedDealer(e) ? DEALER_SWITCHED : SAID.failed);
       } finally {
         onBusy?.(false);
       }
@@ -145,8 +146,8 @@ export function AIBrief({ leadId }: { leadId: string }) {
         const r = await writeAction({ task: "leadBrief", leadId });
         if (!r.ok) return setSaid(BRIEF_SAID[r.reason]);
         setBrief(r.text);
-      } catch {
-        setSaid(BRIEF_SAID.failed);
+      } catch (e) {
+        setSaid(switchedDealer(e) ? DEALER_SWITCHED : BRIEF_SAID.failed);
       }
     });
   };

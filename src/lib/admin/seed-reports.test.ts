@@ -14,8 +14,7 @@ describe("the demo seed gives the reports something to show", () => {
   const report = (period: 3 | 12) => fullReport({ sales: [], cars: [], leads, team: [], costs: new Map(), prep: [], period, now, oldDays: 120 });
   const sum = (rows: { won: number }[]) => rows.reduce((t, r) => t + r.won, 0);
 
-  it("12 months holds more won leads than 3, by source and by salesperson", () => {
-    expect(sum(report(12).sources)).toBeGreaterThan(sum(report(3).sources));
+  it("12 months holds more won leads than 3, by salesperson", () => {
     expect(sum(report(12).people)).toBeGreaterThan(sum(report(3).people));
   });
 

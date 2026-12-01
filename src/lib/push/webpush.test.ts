@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { b64u, ecJwk, encrypt, unb64u, vapidJwt } from "./webpush";
+import { b64u, ecJwk, encrypt, pushId, unb64u, vapidJwt } from "./webpush";
 
 // RFC 8291, section 5 (the example) and appendix A.
 const RFC = {
@@ -47,5 +47,11 @@ describe("the VAPID token (RFC 8292, ES256)", () => {
     expect(unb64u(s).length).toBe(64);
     const ok = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pair.publicKey, unb64u(s), new TextEncoder().encode(`${h}.${c}`));
     expect(ok).toBe(true);
+  });
+});
+
+describe("a device's record id", () => {
+  it("is the first 16 bytes of its endpoint's SHA-256, so stored devices keep their ids", async () => {
+    expect(await pushId("https://push.example/abc")).toBe("push-f7a263f8786e9f9540c48a757245e312");
   });
 });

@@ -1,5 +1,6 @@
 // Standard Web Push with no third party: the message encrypted for one browser (RFC 8291, aes128gcm, RFC 8188) and signed for by our VAPID
 // key (RFC 8292, an ES256 JWT). WebCrypto only, so it runs on Cloudflare Workers as it does in Node. Tested against RFC 8291's own example.
+import { sha256Hex } from "../cron";
 
 export type PushKeys = { p256dh: string; auth: string }; // as the browser gives them (PushSubscription.toJSON().keys), base64url
 export type Vapid = { publicKey: string; privateKey: string; subject: string }; // base64url: the raw public point (65 bytes) and d (32 bytes)
@@ -22,8 +23,7 @@ const hkdf = async (salt: Bytes, ikm: Bytes, info: Bytes, bytes: number) =>
 
 // A device's record id: a hash of its endpoint, so one device is one record whoever turns it on, and the browser can tell which is itself.
 export async function pushId(endpoint: string): Promise<string> {
-  const h = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(endpoint)));
-  return "push-" + [...h.slice(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return "push-" + (await sha256Hex(endpoint)).slice(0, 32); // the first 16 bytes
 }
 
 // A P-256 key from its raw public point and, for a private key, d.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MEDIA_LIMITS, checkUpload, sniffVideo } from "./media-rules";
+import { MEDIA_LIMITS, byteRange, checkUpload, sniffVideo } from "./media-rules";
 
 const jpeg = (n = 100) => Uint8Array.from({ length: n }, (_, i) => [0xff, 0xd8, 0xff][i] ?? 0);
 const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
@@ -27,5 +27,26 @@ describe("upload checks", () => {
     expect(checkUpload(video())).toMatchObject({ ok: false }); // no length read
     expect(checkUpload(video(), Number.NaN)).toMatchObject({ ok: false });
     expect(checkUpload(video("isom", MEDIA_LIMITS.videoBytes + 1), 30)).toMatchObject({ ok: false });
+  });
+});
+
+describe("byte ranges", () => {
+  it("reads a-b, a- and -n, clipped to the file", () => {
+    expect(byteRange("bytes=0-1", 100)).toEqual({ offset: 0, length: 2 });
+    expect(byteRange("bytes=10-", 100)).toEqual({ offset: 10, length: 90 });
+    expect(byteRange("bytes=90-500", 100)).toEqual({ offset: 90, length: 10 });
+    expect(byteRange("bytes=-20", 100)).toEqual({ offset: 80, length: 20 });
+    expect(byteRange("bytes=-500", 100)).toEqual({ offset: 0, length: 100 });
+    expect(byteRange("bytes=99-99", 100)).toEqual({ offset: 99, length: 1 });
+  });
+
+  it("says unsatisfiable for a start past the end, a zero suffix or an empty file", () => {
+    for (const h of ["bytes=100-", "bytes=100-200", "bytes=-0"]) expect(byteRange(h, 100)).toBe("unsatisfiable");
+    expect(byteRange("bytes=0-", 0)).toBe("unsatisfiable");
+    expect(byteRange("bytes=-5", 0)).toBe("unsatisfiable");
+  });
+
+  it("ignores no header, several ranges and anything malformed, so the whole file goes", () => {
+    for (const h of [null, "", "bytes=-", "bytes=5-2", "bytes=0-1,5-6", "items=0-1", "bytes=a-b", "bytes= 0-1"]) expect(byteRange(h, 100)).toBeNull();
   });
 });

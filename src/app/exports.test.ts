@@ -15,7 +15,8 @@ const leads = await import("./leads/export/route");
 const customers = await import("./customers/export/route");
 const sales = await import("./reports/export/route");
 const { adminCars } = await import("@/lib/admin/stock-admin");
-const { customersStore } = await import("@/lib/admin/collections");
+const { customersStore, salesStore } = await import("@/lib/admin/collections");
+const { carCosts } = await import("@/lib/admin/costs");
 
 const get = async (route: { GET: (r: Request) => Promise<Response> }, path: string) => route.GET(new Request(`http://localhost${path}`));
 const lines = async (r: Response) => (await r.text()).replace(/^﻿/, "").trim().split("\r\n");
@@ -41,6 +42,15 @@ describe("the CSV exports", () => {
     expect(rows.slice(1).every((r) => r.includes("Automatic"))).toBe(true);
     role = "Sales";
     expect((await lines(await get(stock, "/stock/export")))[0]).not.toContain("Cost");
+  });
+
+  it("a sold car's margin is worked on what it sold for, as on the Stock page (#234)", async () => {
+    role = "Owner";
+    const [cars, sold, costs] = await Promise.all([adminCars(), salesStore.list(), carCosts()]);
+    const car = cars.find((c) => c.soldAt && costs.has(c.id) && sold.some((s) => s.id === c.id && s.priceEur !== c.priceEur))!;
+    const sale = sold.find((s) => s.id === car.id)!;
+    const row = (await lines(await get(stock, "/stock/export?view=all"))).find((r) => r.includes(car.reg!))!;
+    expect(row.endsWith(`,${sale.priceEur - costs.get(car.id)!.total}`)).toBe(true);
   });
 
   it("sales are for the margins roles only, for the period asked, without the buyer (#173)", async () => {

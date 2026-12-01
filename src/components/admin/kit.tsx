@@ -39,12 +39,13 @@ export function PageHeader({ title, text, actions, back }: { title: string; text
 // A titled panel is a region named by its heading, so a screen reader can jump to it. Three kinds: the work of the page (raised, the
 // default); `quiet` for what sits beside it (details, settings of the record), flat on a tint, so the eye goes to the work first; and
 // `plain`, no frame at all, for a supporting block of a heading and a few lines (a card would make it look as important as the work).
-// `text`: one short line under the title, when the title alone cannot say what the panel is for.
-export function Panel({ title, text, count, action, children, className = "", quiet = false, plain = false }: { title?: string; text?: string; count?: number; action?: React.ReactNode; children: React.ReactNode; className?: string; quiet?: boolean; plain?: boolean }) {
+// `text`: one short line under the title, when the title alone cannot say what the panel is for. `label`: the region's name with no title
+// shown, for a panel that is the whole page under a heading that already says it (a Settings section).
+export function Panel({ title, label, text, count, action, children, className = "", quiet = false, plain = false }: { title?: string; label?: string; text?: string; count?: number; action?: React.ReactNode; children: React.ReactNode; className?: string; quiet?: boolean; plain?: boolean }) {
   const id = useId();
   const frame = plain ? "" : quiet ? "rounded-card border border-hairline bg-row-alt p-5" : `${card} p-5`;
   return (
-    <section aria-labelledby={title ? id : undefined} className={`${frame} flex min-w-0 flex-col gap-4 ${className}`}>
+    <section aria-labelledby={title ? id : undefined} aria-label={title ? undefined : label} className={`${frame} flex min-w-0 flex-col gap-4 ${className}`}>
       {(title || action) && (
         // The title keeps the width of its own line: when the action leaves no room for it, the action wraps onto a line of its own
         // under the title rather than squeezing it. The helper text takes no width of its own ([contain:inline-size]), so it never
@@ -356,7 +357,8 @@ export const tapArea = "relative inline-block after:absolute after:left-1/2 afte
 
 // A page's views, one at a time (Today, Week, List): links, so the view is in the URL. Not a filter: a view changes how the page is laid out.
 // Too many for a small phone (Reports' four at 320px), it scrolls sideways as a tab row does, with the fade.
-export function Segmented({ items, label }: { items: { label: string; href: string; active: boolean }[]; label: string }) {
+// `count`: how many the view holds, after its words and quieter (Leads' To answer and All).
+export function Segmented({ items, label }: { items: { label: string; href: string; active: boolean; count?: number }[]; label: string }) {
   return (
     // As SummaryTabs: the tapped view is chosen at the tap (LinkPending).
     <TabRow current={items.find((i) => i.active)?.href ?? ""} aria-label={label} className="group/tabs scrollbar-none inline-flex max-w-full sm:self-start overflow-x-auto rounded-control bg-hairline p-1 dark:bg-surface dark:ring-1 dark:ring-inset dark:ring-hairline">
@@ -364,6 +366,7 @@ export function Segmented({ items, label }: { items: { label: string; href: stri
         <Link key={i.label} href={i.href} aria-current={i.active ? "page" : undefined} className={`inline-flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-[calc(var(--radius-control)-4px)] px-4 text-meta max-sm:flex-1 max-sm:px-3 font-medium ${i.active ? "bg-card text-text shadow-[0_1px_3px_rgb(22_26_51/0.18)] dark:bg-hairline group-has-data-pending/tabs:not-has-data-pending:bg-transparent group-has-data-pending/tabs:not-has-data-pending:text-text-2 group-has-data-pending/tabs:not-has-data-pending:shadow-none" : "text-text-2 hover:text-text has-data-pending:bg-card has-data-pending:text-text has-data-pending:shadow-[0_1px_3px_rgb(22_26_51/0.18)] dark:has-data-pending:bg-hairline"} ${press}`}>
           <LinkPending />
           {i.label}
+          {i.count !== undefined && <span className="ml-1.5 tabular-nums text-text-2">{fmtNum(i.count)}</span>}
         </Link>
       ))}
     </TabRow>

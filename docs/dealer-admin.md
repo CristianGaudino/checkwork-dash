@@ -1,13 +1,13 @@
 # Dealer dashboard
 
-This app is the dealer dashboard, at the root of https://www.dash.checkwork.ie (`/` is the overview, `/leads` the leads and so on). It came out of checkwork-demo, where it lived under `/dashboard` (history). The dealer's website (Showroom) is a separate app made from checkwork-demo: where the dashboard links to a car or a page there it uses the full address (the dealer's website, `siteUrl` in their profile) in a new tab. Parts below that describe the website's pages (`/contact`, `/reviews`, `/warranty` and so on) are kept because the dashboard works on what they send. The demo bar at the foot of every page holds the theme switch, and for a demo dealer the role and DoneDeal switches. There is no login of our own: on a deployed app Cloudflare Access is the login (see below). One app serves every dealer, each in a store of its own (see "Dealers kept apart"). There is no superuser role and no platform area.
+This app is the dealer dashboard, at the root of https://www.dash.checkwork.ie (`/` is the overview, `/leads` the leads and so on). It came out of checkwork-demo, where it lived under `/dashboard` (history). The dealer's website (Showroom) is a separate app made from checkwork-demo: where the dashboard links to a car or a page there it uses the full address (the dealer's website, `siteUrl` in their profile) in a new tab. Parts below that describe the website's pages (`/contact`, `/reviews`, `/warranty` and so on) are kept because the dashboard works on what they send. The demo bar at the foot of every page holds the theme switch, and for a demo dealer the role and DoneDeal switches. Cloudflare Access is in front of every deployed app (see below). Our own sign-in (#10, `docs/sign-in.md`) is built and runs behind Access on dev; production is still Access only. One app serves every dealer, each in a store of its own (see "Dealers kept apart"). There is no superuser role and no platform area.
 
 ## One system
 
 Every dealer has every part of the dashboard (#212, owner): no plan picker, no parts switched on or off, no "not in your plan" screen.
 What still differs between dealers is what they connect and what their role allows: a service that needs the dealer's own keys (social
 and ads, WhatsApp, review replies, stock alert emails) says "Not connected" where it is used until Checkwork connects it (Settings,
-Connected services; simulated on a demo dealer), and permissions are checked on the server by role (`src/lib/permissions.ts`). Our own
+Services; simulated on a demo dealer), and permissions are checked on the server by role (`src/lib/permissions.ts`). Our own
 paid services (the registration lookup, history checks, AI writing) work for every dealer within their monthly limits. Stock kept in the
 dashboard or synced from a listing site follows where the stock comes from. The proxy only checks the Access token: it reads no
 directory. What a dealer pays for is their profile's `plan`, a billing fact only (Billing and Help, below). Before #212 a dealer's plan was
@@ -41,16 +41,16 @@ permissions, each checked on the server in every page and action that needs it (
   (`car-costs`), never in the public car data.
 - **A page the role cannot open** (Margins, Reports, Activity, Data requests, Billing) says so and who it is for, worded from these rules
   (`whoCan`, `NotForRole`), with the way back to the overview. The page returns it before reading anything, so nothing of it shows.
-- **Settings** (#142) is in two groups, as Slack, HubSpot and Shopify split theirs, one section at a time (`?section=`):
+- **Settings** (#142, #251) is in two groups, as Slack, HubSpot and Shopify split theirs. `/settings` is one grouped list, as iPhone Settings, each row saying what it is set to now; a row opens its section on a page of its own (`?section=`) with a way back:
   - **Your account** (everyone): **Profile**, their own name and mobile phone (the email is shown: it is the sign-in address, changed by an
-    owner or manager in Team); **Notifications**, a grid of events by channel (push, email, WhatsApp) with only the events their role and the
+    owner or manager in Team); **Notifications**, a grid of events by channel (pop-up, email, WhatsApp) with only the events their role and the
     plan cover, quiet hours, their devices for push, and on a demo dealer the WhatsApp conversation to try. Each saves for the signed-in
     person only (`saveProfileAction`, `saveMyNotificationsAction`): who they are comes from the sign-in, never the form.
-  - **Dealership** (owners and managers): Business (details, hours, voice), Team, Lead routing (where new leads are emailed and the test
-    email), Connected services (WhatsApp's number, connection and this month's messages among them), Timings (the reply time and the test
+  - **Dealership** (owners and managers): Business (details, hours, voice), Team, Where leads go (where new leads are emailed and the test
+    email), Services (WhatsApp's number, connection and this month's messages among them), Timings (the reply time and the test
     drive slot, one dialog, `saveTargetsAction`) and Start again. Sales and Finance asking for one of these are sent back to `/settings`, and every action checks again.
 - **Team:** add people, change and remove them. Opening a person (the house dialog) changes their name, sign-in email, phone, role, their
-  notification grid and quiet hours, saved together (`savePersonAction`). The list says how each is reached ("WhatsApp, push, email";
+  notification grid and quiet hours, saved together (`savePersonAction`). The list says how each is reached ("WhatsApp, pop-up, email";
   push only with a device turned on, WhatsApp only with a phone and WhatsApp connected). A new person starts with their role's defaults
   (`roleDefaults` in `src/lib/notify-rules.ts`), kept as theirs (#150). A manager cannot add, change or remove an owner, or
   make anyone one. A team with an owner always keeps one, and the last person cannot be removed.
@@ -117,6 +117,9 @@ code path reaches another dealer's (#3, #4, #6; `src/lib/tenancy/`).
   dealer gets it. Someone at several chooses (the chooser, and Switch dealer in the menu, `/dealers`); the choice is a cookie that is only a
   preference, checked against their memberships on every request and action, so a cookie, form, query or header naming another dealer opens
   nothing. An email at no dealer sees "No access" and nothing else, and every action refuses (`requireStaff()`).
+- **One cookie, every tab.** Switching is a POST (the chooser's action), never a GET. Each tab sends the dealer its page was drawn for with every
+  action (`DealerStamp`, `src/lib/tenancy/drawn-for.ts`), and `requireStaff()` refuses one drawn for another dealer: a form left open in
+  another tab says "You switched dealer. Reload the page." and saves nothing (#236). The id is only compared, never used to pick a dealer.
 - **Who is on the team and as what** is the directory's. The rest of what the dealer knows about a person stays in the dealer's own store:
   their name in the settings record (by email), and their phone, quiet hours and notifications in `whatsapp-staff` (by their team id, the
   collection's old name kept so nothing stored moved; `src/lib/people.ts` reads the two as one person). Settings, Team changes both together (`changeTeamMember` in `src/lib/admin/collections.ts`):
@@ -160,7 +163,7 @@ code path reaches another dealer's (#3, #4, #6; `src/lib/tenancy/`).
 - **Real visitor records only appear behind Cloudflare Access.** The admin shows seeded records plus what visitors send (leads, test drives, stock alerts). That is personal data, so on a deployed site the admin only answers with a valid Access token (checked in `src/proxy.ts`). `NEXT_PUBLIC_ADMIN_OPEN=1` skips the check and is for CI only: never set it on a deploy (where the directory is bound it counts for nothing, `src/lib/staff.ts` and `src/proxy.ts`). Only `next dev` is open without it. Any build, even one that forgot `APP_ENV`, is closed, and the demo bar's cookies (role, stock sync) only count for a demo dealer (`demoCookie` in `src/lib/tenancy/current.ts`).
 - **A demo dealer simulates the outward services, keys or not, except AI writing.** Posts, ads, review replies, WhatsApp, the registration lookup and history check, DoneDeal stock and AI writing go through `modeOf` (`src/lib/integrations.ts`; posting through `src/lib/admin/publishers.ts`). For a demo dealer each is simulated: it reports success marked `simulated`, and the admin records made-up figures so the flow can be shown. For any other dealer, with no keys they say "not connected"; with keys they say "not switched on" until the real adapter replaces the marked line. The one exception is AI writing (owner, 2026-11-22): with `ANTHROPIC_API_KEY` set a demo dealer's AI is real Claude (`modeOf("ai")` is "live", Settings shows it connected), and with no key (`next dev`, tests, E2E) it is the mock. Nothing else about the demo changes: it still never posts, advertises, sends or messages anyone. Lead email, the bot check and reviews are never simulated: Settings shows their true state. Unit tests pin all three modes.
 - **What visitors send reaches the admin.** A test drive booking and a stock alert are lead types in the one lead pipeline (consent, bot check, rate limit, retention). After a lead is stored, `src/lib/admin/real-leads.ts` copies it into the admin's collections (ids start `real-`) so the dealer can work it. The daily purge deletes the copies with the lead.
-- **Lead emails are a setting.** Settings, Lead routing: up to five addresses, a test button, and the dealer's profile `leadEmail` as the fallback.
+- **Lead emails are a setting.** Settings, Where leads go: up to five addresses, a test button, and the dealer's profile `leadEmail` as the fallback.
 - **What reaches each person, and how** (#142, `src/lib/notify-rules.ts`): one row per event, one column per channel, only where the channel
   really sends it. Push: the website requests (enquiry, trade-in, test drive, service, finance) and a lead or booking given to you. Email:
   your follow-ups due, each morning. WhatsApp: every WhatsApp alert. A role gets every event, the Monday summary only with the full
@@ -271,10 +274,10 @@ with no D1). The actor is the signed-in person (`currentMember`), or a named one
   lead and in each Leads row's menu (To answer now and the list), with Undo. Status `closed` with `closedReason`, and `statusBefore`, the status it had: not open,
   so it leaves To answer now, the follow-ups and To do. It is still a lead in every count, chart and report (a lead that did not buy, so
   it is in a win rate's leads; the monthly report's "no reply in 24 hours" leaves out one closed as No reply needed), and never a lost
-  or won sale (only lost leads have lost reasons). It has its own status tab, and the lead says why and has Reopen, back to the status
+  or won sale (only lost leads have lost reasons). It is a stage to filter All by, and the lead says why and has Reopen, back to the status
   it had (New for a record without one).
 - **Spam** (#56): status `spam`, with `statusBefore`. Staff mark it from More (the lead, and each Leads row's menu), with Undo; it leaves
-  every to-do, count, chart and report (`counted` in `src/lib/admin/reports.ts`) and the Leads list, except its own Spam tab, which
+  every to-do, count, chart and report (`counted` in `src/lib/admin/reports.ts`) and the Leads list, except All filtered to the Spam stage, which
   lists spam of every kind (a warranty request too, `onLeadsList`), where Not spam puts it back. Leads are checked as they arrive
   (`spamCheck`, `src/lib/leads/spam.ts`), once per lead by the site API (`src/lib/site-api/leads.ts`, the only way in) before its
   fallback lead email: rules only, no outside service, nothing logged. Clear spam is only what no person types into a contact form:
@@ -340,12 +343,15 @@ Orders pages and no factory orders.
 - **Older order rows stay** (`ordersStore`, nothing writes it and the demo seeds none): they are personal data like a sale, so data
   requests still find and erase them and the six-year purge removes their buyer. The collection can go once the last is past six years.
 
-## Reports and prep costs
+## Results and prep costs
 
-- **Reports** (`/reports`, figures in `src/lib/admin/reports.ts`): the last 3, 6 or 12 months by month. Owners, managers and
-  finance see sales, profit (sale price less cost and prep), days to sell, each salesperson, which lead sources win, stock by age and prep
-  spend by kind. A salesperson sees their own Reports: cars sold, leads, leads won and follow-ups due. Counts only, no money, nobody else.
-- **Export sales** (Reports, margins roles, checked in `src/app/reports/export/route.ts`): a CSV for the accountant, one row per sale of the
+- **Results** (`/results`, #223 and #250, figures in `src/lib/admin/reports.ts` and `src/lib/reports/monthly.ts`): a month (this one so far
+  against the same days of the month before, or any of the 12 before with the arrows) or the last 3, 6 or 12 months. A few plain
+  sentences and the one thing to do on top, one line on the website linking to Website, then Sales, Leads (with where they came from),
+  Stock and Reviews. Owners, managers and finance see sales, profit (sale price less cost and prep), days to sell, each salesperson, stock
+  by age and prep spend by kind. A salesperson sees their own: cars sold, leads, leads won and follow-ups due. Counts only, no money, nobody
+  else. `/reports` and `/monthly-report` redirect here.
+- **Export sales** (Results, margins roles, checked in `src/app/reports/export/route.ts`): a CSV for the accountant, one row per sale of the
   period on screen (or `?from=2026-01&to=2026-03`): sale date, reg, make, model, year, sale price, cost price, prep, warranty repairs,
   margin, warranty months, trade-in reg and allowance, salesperson. Sales undone in the period follow, marked Returned or Cancelled with the
   refund and no price or margin, so the columns add up to Reports (`salesCsv` in `reports.ts`, tested against it). No buyer details, and no
@@ -517,17 +523,17 @@ saved with the request (a dashboard path only, `safeFrom`). Requests are the `he
 the demo nothing is sent outside (`ADAPTER GOES HERE`: the email to support and the owner's program, #174). Screenshots are checked by
 their bytes and kept in the private bucket under `help/`, or as a data URL with no bucket.
 
-## Monthly report and the owner API
+## Website, the monthly report and the owner API
 
-- **Analytics** (`/analytics`): on the demo, generated sample figures (`src/lib/admin/analytics.ts`): visitors, leads, cars sold, where visits come from, visit to sale, visitors each day and the most viewed cars. On a real site, the site's own anonymous counts (`src/lib/admin/visitor-figures.ts`): visits by channel and the website leads each brought, searches with no cars to show by make, price bands and filters used, calculator use against finance applications, and active alerts per car. A visit's channel (Google, Facebook, DoneDeal, a tagged link's `utm_source` and so on, `src/lib/visit-rules.ts`) is worked out on its first page and kept in the tab's sessionStorage for that visit only, so a lead form can send it: the lead shows "Website, from Facebook", and the dealer's email shows "Came from". No cookie, no visitor id, and what a buyer types in the search box is never stored, only a make from the fixed list. Where visits come from (`src/components/admin/VisitSources.tsx`, the maths in `src/lib/admin/visit-sources.ts`) shows one tile per channel with visits, the change ("Up 6%", or "Too few to compare" under 5; the panel names the period), leads and leads per 100 visits, the channel and the group with the most leads marked; the Overview's Visits this week tile shows the top 3 channels, for owners and managers only; the groups (Search, Social, Listing sites, Email, Typed in, Other) opening into their networks on Analytics and in the monthly report. Paid and organic are not split: the site does not count a paid visit yet.
-- **Monthly report** (`/monthly-report`, the Monthly view of Reports): last month by default, any of the twelve before it from the picker. Its sections: Leads, Visitors (sample figures on the demo, the site's own visit counts on a real site), Stock, Sales and Reviews. Each figure says how it compares with the month before, or "Too few to compare" under 5. Sales value and profit show only to staff with the margins permission. As on Reports, staff without it (Sales) see their own leads and sales only, with no stock, visitors or reviews. One "What to do" line comes from fixed rules. The arrows under the views move a month back or on; Print (print or save as PDF) uses the browser's print, with the menu left out.
+- **Website** (`/analytics`, figures in `src/lib/admin/website-figures.ts`): on the same period switch as Results, and no sales figures, so every role sees the same page. On the demo, generated sample figures (`src/lib/admin/analytics.ts`): visits, visits that became leads, pages viewed, where visits come from, the most viewed cars, and under More detail visit to lead and visits each day. On a real site, the site's own anonymous counts (`src/lib/admin/visitor-figures.ts`): visits by channel and the website leads each brought, searches with no cars to show by make, price bands and filters used, calculator use against finance applications, and active alerts per car. A visit's channel (Google, Facebook, DoneDeal, a tagged link's `utm_source` and so on, `src/lib/visit-rules.ts`) is worked out on its first page and kept in the tab's sessionStorage for that visit only, so a lead form can send it: the lead shows "Website, from Facebook", and the dealer's email shows "Came from". No cookie, no visitor id, and what a buyer types in the search box is never stored, only a make from the fixed list. Where visits come from (`src/components/admin/VisitSources.tsx`, the maths in `src/lib/admin/visit-sources.ts`) shows one tile per channel with visits, the change ("Up 6%", or "Too few to compare" under 5; the panel names the period), leads and leads per 100 visits, the channel and the group with the most leads marked; the Overview's Visits this week tile shows the top 3 channels, for owners and managers only; the groups (Search, Social, Listing sites, Email, Went straight to your site, Other) listing their networks on Website, the only page with the full list. Paid and organic are not split: the site does not count a paid visit yet.
+- **Monthly report**: Results on its Month period, printed (Print in the header uses the browser's print or save as PDF, with the menu and the controls left out). Each figure says how it compares with the month before, or "Too few to compare" under 5. One "What to do" line comes from fixed rules. Emails sent before link to `/monthly-report?month=`, which redirects.
 - **Email**: `/api/reports/monthly` (CRON_KEY, scheduled `0 7 1 * *` in `worker.mjs` and `wrangler.jsonc`) emails last month's summary to the owners and managers: counts only. On the demo it goes to the lead inbox like the follow-up digest.
 - **Owner API** and the anonymous feature counters: see `docs/owner-api.md`. The figures for the report and the API are one file, `src/lib/reports/monthly.ts`.
 
 ## The contact form (guided)
 
 The public `/contact` form asks what the buyer needs, then a few taps, then how to reach them (#176). The topics, their tap answers and
-the words for them are in `src/lib/leads/contact-topics.ts`; the steps and cards in `src/components/leads/GeneralFields.tsx`.
+the words for them are in `src/lib/leads/contact-topics.ts`; the steps and cards are on the dealer's website (its own repo).
 
 - Every card is there for every dealer (#212).
 - The server (`general` in `src/lib/leads/schema.ts`) takes the topic and answers as optional fields. With no topic, or with "Something
@@ -543,7 +549,7 @@ the words for them are in `src/lib/leads/contact-topics.ts`; the steps and cards
 
 A way alerts reach a person, not a page (#142): each person's WhatsApp column in Settings, Notifications (once their
 phone is in their Profile and WhatsApp is connected; never for Finance), and the dealership's number, connection and this month's messages in
-Connected services. `/whatsapp` redirects there (owners and managers) or to Notifications (everyone else). On the demo it is simulated
+Services. `/whatsapp` redirects there (owners and managers) or to Notifications (everyone else). On the demo it is simulated
 (integration `whatsapp`): Notifications has Try WhatsApp, the dealer's WhatsApp as a phone beside a smaller buyer's phone, and nothing leaves
 the site.
 
@@ -586,8 +592,8 @@ app store and no outside service.
 
   The title and text are the bell's own heading and line (`PUSH_KINDS` in `src/lib/admin/notifications.ts`), and the text starts with the
   dealer's name ("Checkwork Motors: Buying, this week, trade-in · 2020 Audi A3"). A tap opens `/dealers/open?dealer=<id>&to=<path>`, which
-  switches to that dealer if the person is still a member (the same check as Switch dealer) and then opens the page; otherwise it opens the
-  overview and leaves the dealer as it was. `to` is only ever a path on this site. Pushes are sent after the answer (`after()`), each with a
+  opens the page if that dealer is the one open; if it is another the person is still a member of, it offers that dealer, and one tap
+  switches (the chooser's POST, never the GET) and opens the page; otherwise it opens the overview and leaves the dealer as it was. `to` is only ever a path on this site. Pushes are sent after the answer (`after()`), each with a
   5 second limit, so a slow push service never holds up a website's form or the page that gave a lead.
   Never the customer's name, email or phone: a lock screen is not private. Warranty requests, ads taken down, sync outages, WhatsApp
   replies and the rest stay in the bell. Each goes to everyone still on the team (a lead given to someone: that person only) who turned
@@ -612,10 +618,10 @@ app store and no outside service.
 ## Marketing formats, media and AI writing
 
 - **Formats** (#177): a post is a Post, Story (9:16 with a ready layout: Just in or Price drop, drawn over the car photo), Reel or video, or Carousel (2 to 10 photos). The composer previews each at phone size. Limits live in `src/lib/admin/networks.ts` (`FORMAT_LIMITS`, `FORMATS_FOR`) and the server checks the same numbers. `PUBLISH_MODE` there says which formats a network's API publishes ("auto": every Facebook and Instagram format, stories included) and which are held ("prepare": all of TikTok, whose posting API keeps an unaudited app's posts private, until TikTok approves the app; the page says so). Publishing stays simulated.
-- **Media library** (`mediaStore`, tab Media): photos (JPEG, PNG, WebP; shrunk to 1,600px on the device) and videos (MP4, MOV, up to 15 MB and 90 seconds on the demo; length read in the browser and checked loosely on the server), optionally tagged to a car. Stored in R2 under `media/` in the `LEAD_PHOTOS` bucket and served by `/media-files`; with no bucket a data URL is kept in memory. Rules in `src/lib/admin/media-rules.ts`. No range requests yet, so add them before real video use.
+- **Media library** (`mediaStore`, tab Media): photos (JPEG, PNG, WebP; shrunk to 1,600px on the device) and videos (MP4, MOV, up to 15 MB and 90 seconds on the demo; length read in the browser and checked loosely on the server), optionally tagged to a car. Stored in R2 under `media/` in the `LEAD_PHOTOS` bucket and served by `/media-files`; with no bucket a data URL is kept in memory. Rules in `src/lib/admin/media-rules.ts`. It answers single byte ranges (206, or 416 past the end), which Safari needs to play a video.
 - **Calendar**: a week of scheduled and posted posts and started ads (`calendarWeek`); drafts are not on it. A post on it opens its page.
 - **Drafts** (#93): a post's page is `/marketing/posts/[id]`. A draft or a scheduled post opens there in the composer, filled in from what was saved, and saving, posting or scheduling updates the same post (`composeAction` with `id`, under the same checks as a new one). A post that went out is shown read-only with its figures. Post now (from a row too) needs what the post's format needs (`readyToPost`).
-- **Social and ads**: Marketing (posts, calendar and media) is there for every dealer; posting needs the dealer's accounts connected (Settings, Connected services). Stock alerts are on Customers.
+- **Social and ads**: Marketing (posts, calendar and media) is there for every dealer; posting needs the dealer's accounts connected (Settings, Services). Stock alerts are on Customers.
 - **AI writing** (#179): `writeAction` (`src/lib/ai/actions.ts`) checks the monthly cap, builds the facts from the records (the browser sends ids only), writes with the model in the billing settings, then counts the action under that model. With no `ANTHROPIC_API_KEY` (local `next dev`, tests, E2E) `writeWithAI` is the mock in `src/lib/ai/mock.ts` (deterministic, facts only, dashes stripped, 700 ms pause). With `ANTHROPIC_API_KEY` set as a Worker secret (`npx wrangler secret put ANTHROPIC_API_KEY`) it is real Claude instead (`src/lib/ai/claude.ts`, every prompt in one place), for the demo dealer too, under the same monthly cap, ceiling and `AI_LIMITER` as any dealer. The demo's AI usage is a `real-` record that the demo reset keeps (the seeded lines still reset), so its fair use is a real monthly one, not a daily one. A refusal, a cut-off answer or an error is a failed write, not counted, and the facts and text are never logged. Limits: our fair use of `AI_FAIR_USE` actions a month (AI writing is never billed, so the dealer sets no limit on it), `AI_LIMITER` of 10 calls a minute per dealer (wrangler.jsonc, namespace 3003, 4003 on dev; Cloudflare counts it per location), short prompts (a message or review is cut to 600 characters; phone numbers and emails are taken out of the facts and the draft, and the dealer's own are put back in the answer) and `max_tokens` 2048. Set a spend limit on the Claude Console workspace too. `AIWriter` / `AITextarea` show the button, adjust chips, Undo and an "AI draft" label. Used in the post composer, the car description, the lead page (Draft a reply) and review replies.
 
 ## Where things are
@@ -639,13 +645,13 @@ app store and no outside service.
 | Navigation of each area | `src/lib/admin/nav.ts` |
 | Billing page, bills and their maths | `src/app/billing/`, `src/lib/billing/bills.ts`, `bills-rules.ts` |
 | Help requests | `src/app/help/`, `src/lib/admin/help.ts`, `help-rules.ts` |
-| Monthly report maths, page and email; owner API and counters | `src/lib/reports/`, `src/app/monthly-report/`, `src/lib/owner-api/`, `docs/owner-api.md` |
+| Monthly report maths, Results and the email; owner API and counters | `src/lib/reports/`, `src/app/results/`, `src/lib/owner-api/`, `docs/owner-api.md` |
 | The app on the phone: manifest, service worker, push | `public/manifest.webmanifest`, `public/sw.js`, `src/lib/push/`, `src/components/admin/PushPanel.tsx` |
-| Contact form topics, tags and subject | `src/lib/leads/contact-topics.ts`, `src/components/leads/GeneralFields.tsx` |
+| Contact form topics, tags and subject | `src/lib/leads/contact-topics.ts` |
 
 ## Connecting a service
 
-Each service in `integrations.ts` lists the settings it needs. Settings, Connected services shows which are on. The sending and publishing code for Meta, Google Ads and the stock alert emails is not written: the place for it is marked in `publishers.ts`.
+Each service in `integrations.ts` lists the settings it needs. Settings, Services shows which are on. The sending and publishing code for Meta, Google Ads and the stock alert emails is not written: the place for it is marked in `publishers.ts`.
 
 **Whose key it is** (#26). `perDealer` on a service names the settings that are the dealer's own accounts; the rest of `env` is ours and stays a Worker secret.
 - Per dealer: the listing site key (`DONEDEAL_API_KEY`), Google Business (`GOOGLE_BUSINESS_LOCATION`, `GOOGLE_BUSINESS_REFRESH_TOKEN`), Meta posting (`META_PAGE_ID`, `META_PAGE_ACCESS_TOKEN`, `META_INSTAGRAM_ID`), ads (`META_AD_ACCOUNT_ID`, `GOOGLE_ADS_CUSTOMER_ID`), WhatsApp (`WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`) and the stock alert emails' sending address (`NEWSLETTER_FROM_EMAIL`, its old name kept).
@@ -653,7 +659,7 @@ Each service in `integrations.ts` lists the settings it needs. Settings, Connect
 
 **Where a dealer's keys live.** `src/lib/dealer-secrets.ts`: a `secrets` collection in the dealer's own store. Each value is sealed with AES-GCM, under a key HKDF-derived from the Worker secret `DEALER_SECRETS_KEY` with the dealer's id as info, a random 12-byte iv, and the dealer and the setting's name as AAD, so a value read under another dealer or name fails. Stored as `v1.<iv>.<ciphertext>`; a new key version is added there to rotate (read the old, reseal under the new). The plaintext is never stored, returned to a browser, logged or put in Activity. Adapters and `isConnected` ask `secretFor(name)` / `missingEnv`: for a per-dealer setting only the dealer's own saved value counts, never an app-wide variable (one leftover token would be every dealer's account), so a service that was a Worker secret must be set per dealer through the owner API. A value that cannot be opened (no `DEALER_SECRETS_KEY`, or a different one) makes `secretFor` give nothing, and the service reads as not connected. Our settings stay Worker secrets.
 
-**In Settings** (Connected services): every role sees only "Connected" or "Not connected" for each service. A dealer never sets, replaces or removes a key (#80): Checkwork does it through the owner API (`docs/owner-api.md`), which calls `saveSecrets` and `removeSecrets`. Every change is in Activity with the service's name and no value. Scripts may write the same way through `saveSecret` inside `runAsDealer`.
+**In Settings** (Services): every role sees only "Connected" or "Not connected" for each service. A dealer never sets, replaces or removes a key (#80): Checkwork does it through the owner API (`docs/owner-api.md`), which calls `saveSecrets` and `removeSecrets`. Every change is in Activity with the service's name and no value. Scripts may write the same way through `saveSecret` inside `runAsDealer`.
 
 **One Auto** (the registration lookup and history checks, #170): one vehicle data provider, ours, so one key for every dealer
 (`ONE_AUTO_API_KEY`, a Worker secret in each environment; nothing per dealer). Before it goes live: a business account with Irish data

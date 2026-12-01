@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { turnOffPushAction, turnOnPushAction } from "@/app/settings/push-actions";
 import { pushId, unb64u } from "@/lib/push/webpush";
+import { DEALER_SWITCHED, switchedDealer } from "@/lib/tenancy/drawn-for";
 import { adminButton, adminButtonQuiet, rowButton } from "./kit";
 import { registerSw } from "./ServiceWorker";
 import { BUSY } from "./ActButton";
@@ -46,8 +47,8 @@ export function PushPanel({ publicKey, devices }: { publicKey: string | null; de
           return setError(r.error);
         }
         setThisId(r.id ?? null);
-      } catch {
-        setError("This browser could not turn on notifications.");
+      } catch (e) {
+        setError(switchedDealer(e) ? DEALER_SWITCHED : "This browser could not turn on notifications.");
       }
     });
   const turnOff = (id: string) =>
@@ -57,8 +58,8 @@ export function PushPanel({ publicKey, devices }: { publicKey: string | null; de
         if (id === thisId) await (await (await registerSw()).pushManager.getSubscription())?.unsubscribe();
         await turnOffPushAction(id);
         if (id === thisId) setThisId(null);
-      } catch {
-        setError("This browser could not turn off notifications.");
+      } catch (e) {
+        setError(switchedDealer(e) ? DEALER_SWITCHED : "This browser could not turn off notifications.");
       }
     });
 
@@ -69,7 +70,7 @@ export function PushPanel({ publicKey, devices }: { publicKey: string | null; de
       {here === "unsupported" && <p className="text-body">This browser cannot show notifications.</p>}
       {here === "ready" && (
         <div className="flex flex-col items-start gap-3">
-          <p className="max-w-measure text-body">{on ? "On. What you tick under Push comes here." : "Get what you tick under Push on this phone or computer."}</p>
+          <p className="max-w-measure text-body">{on ? "On. What you tick under Pop-up comes here." : "Get what you tick under Pop-up on this phone or computer."}</p>
           <button type="button" disabled={pending} aria-busy={pending || undefined} onClick={() => (on ? turnOff(thisId!) : turnOn())} className={`${on ? adminButtonQuiet : adminButton} ${BUSY}`}>
             {on ? "Turn off" : "Turn on"}
           </button>

@@ -37,7 +37,7 @@ describe("sourceTiles", () => {
   it("leaves out the channels with nothing this period, busiest first", () => {
     expect(tiles.map((t) => t.channel)).toEqual(["google", "facebook", "bing", "instagram", "email"]);
     expect(byChannel("google").label).toBe("Google");
-    expect(sourceTiles([{ channel: "direct", visits: 1, leads: 0 }], [])[0].label).toBe("Typed in");
+    expect(sourceTiles([{ channel: "direct", visits: 1, leads: 0 }], [])[0].label).toBe("Went straight to your site");
   });
   it("gives the change in short (the panel names the period), and too few to compare under 5 either side", () => {
     expect(byChannel("google")).toMatchObject({ change: "Up 25%", trend: "up" });

@@ -42,8 +42,10 @@ test("a lead sent with the website's key reaches the inbox once, and a wrong key
   expect((await send(request, lead({ name: who("Nobody") }), "cw_site_wrong")).status()).toBe(401);
   expect((await request.post("/api/site/v1/leads", { data: { lead: l, emailed: true, photoCount: 0 } })).status()).toBe(401);
   await page.goto(`/leads?q=${encodeURIComponent(name)}`);
-  await expect(page.getByRole("row").filter({ hasText: name })).toHaveCount(1);
-  await expect(page.getByRole("row").filter({ hasText: name })).toContainText("Website, from Facebook");
+  await expect(page.getByRole("list", { name: "Leads" }).getByRole("listitem").filter({ hasText: name })).toHaveCount(1);
+  // The row is short (docs/design-options/leads.md): where it came from is on the lead.
+  await page.getByRole("list", { name: "Leads" }).getByRole("listitem").filter({ hasText: name }).getByRole("link", { name, exact: true }).click();
+  await expect(page.getByText("Your website, from Facebook").first()).toBeVisible();
 });
 
 // #59: the message is only what they wrote. The form's taps are tags, the channel is the source, and the other answers a list: never
@@ -56,18 +58,18 @@ test("a guided form's lead shows their words as the message and the answers as a
   const runOn = /Hoping to buy|Came from|About:|Reach by:|Best time:/;
 
   await page.goto(`/leads?q=${encodeURIComponent(name)}`);
-  const row = page.getByRole("row").filter({ hasText: name });
+  const row = page.getByRole("list", { name: "Leads" }).getByRole("listitem").filter({ hasText: name });
   await expect(row).toContainText(words);
-  await expect(row).toContainText("This month"); // the tap answer, as a tag
   await expect(row).not.toContainText(runOn);
 
   await row.getByRole("link", { name, exact: true }).click();
   await expect(page.locator("blockquote")).toHaveText(words);
+  await expect(page.getByText("This month", { exact: true }).first()).toBeVisible(); // the tap answer, as a tag
   const answers = page.getByRole("definition").filter({ hasText: "Evening" });
   await expect(answers).toBeVisible();
   await expect(page.getByLabel("Their answers")).toContainText("Best time");
   await expect(page.getByLabel("Their answers")).toContainText("Call me");
-  await expect(page.getByText("Website, from Google").first()).toBeVisible();
+  await expect(page.getByText("Your website, from Google").first()).toBeVisible();
   await expect(page.locator("main")).not.toContainText(runOn);
 });
 
@@ -77,23 +79,23 @@ test("the spam check: clear spam goes to the Spam tab only; a possible one is fl
   await page.goto(`/leads?q=${encodeURIComponent(spam)}`);
   await expect(page.getByText("No leads match")).toBeVisible();
   await page.goto(`/leads?status=spam&q=${encodeURIComponent(spam)}`);
-  await expect(page.getByRole("row").filter({ hasText: spam })).toHaveCount(1);
+  await expect(page.getByRole("list", { name: "Leads" }).getByRole("listitem").filter({ hasText: spam })).toHaveCount(1);
   // The All tab counts what its list shows: no spam.
-  await page.goto("/leads");
-  const allTab = await page.getByRole("navigation", { name: "Lead status" }).getByRole("link").first().locator("span").nth(1).textContent();
+  await page.goto("/leads?view=all");
+  const allTab = (await page.getByRole("navigation", { name: "Leads view" }).getByRole("link", { name: /^All/ }).textContent())!.match(/[\d,]+/)![0];
   const listed = (await page.getByText(/^Showing 1 to /).textContent())!.match(/of ([\d,]+)$/)![1];
   expect(allTab).toBe(listed);
 
   const maybe = who("Maybe spam");
   expect((await send(request, lead({ name: maybe, message: "Photos of my car: https://myphotos.example.org/x1y2z3" }))).status()).toBe(201);
   await page.goto(`/leads?q=${encodeURIComponent(maybe)}`);
-  const row = page.getByRole("row").filter({ hasText: maybe });
+  const row = page.getByRole("list", { name: "Leads" }).getByRole("listitem").filter({ hasText: maybe });
   await expect(row).toContainText("Possible spam");
   await row.getByRole("link").first().click();
   await page.getByRole("button", { name: /^Not spam/ }).click();
   await expect(page.getByText("Possible spam")).toHaveCount(0);
   await page.goto(`/leads?q=${encodeURIComponent(maybe)}`);
-  await expect(page.getByRole("row").filter({ hasText: maybe })).not.toContainText("Possible spam");
+  await expect(page.getByRole("list", { name: "Leads" }).getByRole("listitem").filter({ hasText: maybe })).not.toContainText("Possible spam");
 });
 
 test("the website reads its cars: on the site only, public fields only", async ({ request }) => {

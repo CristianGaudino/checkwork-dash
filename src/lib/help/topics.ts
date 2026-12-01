@@ -44,9 +44,9 @@ export function helpGroups({ role, synced, listingSite, oldStockDays }: Ctx): He
     },
     {
       id: "reports",
-      title: "Reports and margins",
+      title: "Results and margins",
       topics: [
-        { id: "reports", title: "Read your reports", summary: margins ? "Sales, where won leads came from, stock age and prep spend" : "Your own figures, month by month", steps: ["Open Reports.", "Pick 3, 6 or 12 months, or Monthly for one month at a time.", ...(margins ? [] : ["Only your own leads and sales are counted."])], href: "/reports", go: "Open reports", permission: "reports" },
+        { id: "reports", title: "See how you're doing", summary: margins ? "Sales, leads and stock, in a few sentences and the figures behind them" : "Your own leads and sales", steps: ["Open Results.", "Pick a month, or the last 3, 6 or 12 months.", "Print it, or save it as a PDF, from the top of the page.", ...(margins ? [] : ["Only your own leads and sales are counted."])], href: "/results", go: "Open results", permission: "reports" },
         { id: "margins", title: "See what each car makes", summary: "Price less cost, prep and warranty repairs", steps: ["Open Margins.", "Each car shows its price less its cost, prep and warranty repairs, before VAT.", "A car with no cost price is left out until it has one: To do lists them."], href: "/margins", go: "Open margins", permission: "margins" },
       ],
     },
@@ -54,9 +54,9 @@ export function helpGroups({ role, synced, listingSite, oldStockDays }: Ctx): He
       id: "account",
       title: "Your account and team",
       topics: [
-        { id: "notifications", title: "Choose what reaches you", summary: "Each alert by push, email or WhatsApp", steps: ["Open Settings, then Notifications, and press Edit.", "Tick how each alert reaches you, and press Save.", "Under Notifications on this device, press Turn on on each phone or computer you use."], href: "/settings?section=emails", go: "Open notifications" },
+        { id: "notifications", title: "Choose what reaches you", summary: "Each alert by pop-up, email or WhatsApp", steps: ["Open Settings, then Notifications, and press Edit.", "Tick how each alert reaches you, and press Save.", "Under Notifications on this device, press Turn on on each phone or computer you use."], href: "/settings?section=emails", go: "Open notifications" },
         // WhatsApp is one more way your alerts reach you, so it sits with the notifications, not in a place of its own.
-        { id: "whatsapp", title: "Get new leads on WhatsApp", summary: "Leads on your phone, answered with a tap", steps: ["Open Settings, then Profile, and add your mobile phone.", "Open Notifications, press Edit and tick WhatsApp for the alerts you want.", "Press Save. Quiet hours hold alerts back while you are off."], href: "/settings", go: "Open your profile", roles: FLOOR },
+        { id: "whatsapp", title: "Get new leads on WhatsApp", summary: "Leads on your phone, answered with a tap", steps: ["Open Settings, then Profile, and add your mobile phone.", "Open Notifications, press Edit and tick WhatsApp for the alerts you want.", "Press Save. Quiet hours hold alerts back while you are off."], href: "/settings?section=profile", go: "Open your profile", roles: FLOOR },
         { id: "whatsapp-how", title: "How WhatsApp replies work", summary: "A buyer gets in touch, you tap a reply", steps: ["A buyer gets in touch: a trade-in, a test drive, a question about a car.", "It lands on your phone as a WhatsApp message with the car, the photos and buttons to answer.", "Tap a reply: the buyer gets your answer, and the lead and the activity log are updated for you."], note: `Buyers who tick the WhatsApp box on a form get your replies on WhatsApp, and can stop at any time. Everyone else gets email. If WhatsApp reaches its monthly limit, replies go by email instead. Alerts your plan includes still go by WhatsApp.`, href: "/settings?section=emails", go: "Open notifications", roles: FLOOR },
         { id: "whatsapp-alerts", title: "What reaches your phone", summary: `${alerts.length} kinds of alert`, points: alerts.map((e) => `${e.label}: ${e.does} Buttons: ${EVENTS[e.id].buttons.map((b) => BUTTON_LABELS[b]).join(", ")}.`), href: "/settings?section=emails", go: "Choose your alerts", roles: FLOOR },
         { id: "add-team", title: "Add someone to your team", summary: "Their name, email and role", steps: ["Open Settings, then Team, and press Add someone.", "Enter their name and email, and choose their role.", "Press Edit on their row to add their phone or choose what reaches them."], href: "/settings?section=team", go: "Open team settings", permission: "team" },

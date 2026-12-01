@@ -40,8 +40,8 @@ test("a team member is added, shows in the lead owner choices, and cannot be add
   page.once("dialog", (d) => d.accept());
   await page.keyboard.press("Escape");
   await page.goto("/leads");
-  await page.getByRole("row").nth(1).getByRole("link").first().click();
-  await page.getByRole("combobox", { name: "Who has it" }).click(); // a drop-down of the team (#135)
+  await page.getByRole("list", { name: "Leads" }).getByRole("listitem").first().getByRole("link").first().click();
+  await page.getByRole("combobox", { name: "Salesperson" }).click(); // a drop-down of the team (#135)
   await expect(page.getByRole("option", { name })).toHaveCount(1);
 });
 
@@ -83,7 +83,7 @@ test("a person's dialog changes their name, phone and notifications, and the lis
 });
 
 test("the sections are one at a time, in two groups; services say what is connected, WhatsApp among them", async ({ page }) => {
-  await page.goto("/settings");
+  await page.goto("/settings?section=profile");
   // Your account first: the profile, read first.
   await expect(page.getByRole("region", { name: "Profile" })).toContainText("aoife@example.com");
   await page.goto("/settings?section=business");
@@ -96,7 +96,8 @@ test("the sections are one at a time, in two groups; services say what is connec
   await expect(page.getByRole("region", { name: "Team" })).toHaveCount(0); // one section at a time
   await expect(page.getByRole("region", { name: "Your plan" })).toHaveCount(0); // in Billing now, with a link
   await expect(page.getByRole("main").getByRole("link", { name: "Billing", exact: true })).toHaveAttribute("href", "/billing");
-  await page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Connected services", exact: true }).click();
+  await page.getByRole("main").getByRole("link", { name: "Settings", exact: true }).click(); // the way back, above the title
+  await page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: /^Services/ }).click();
   await expect(page).toHaveURL(/section=services/);
   const social = page.getByRole("row", { name: /Facebook and Instagram posting/ });
   // The three outward services are simulated on the demo, so they read as connected; lead email shows its true state.
@@ -112,9 +113,17 @@ test("the sections are one at a time, in two groups; services say what is connec
   await expect(page.getByRole("region", { name: "Website connection" })).toHaveCount(0);
 });
 
-test("on a phone the tab row opens scrolled to the open section", async ({ page }) => {
-  await page.goto("/settings?section=services");
-  await expect(page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Connected services", exact: true })).toBeInViewport({ ratio: 1 });
+test("Settings is one list saying what each part is set to; a part opens on its own page with a way back", async ({ page }) => {
+  await page.goto("/settings");
+  const list = page.getByRole("navigation", { name: "Settings" });
+  await expect(list.getByRole("link")).toHaveText([/^Profile/, /^Notifications/, /^Business/, /^Team/, /^Where leads go/, /^Services/, /^Timings/, /^Monthly limits/, /^Start again/]);
+  await expect(list.getByRole("link", { name: /^Team/ })).toContainText(/\d+ people/);
+  await expect(list.getByRole("link", { name: /^Timings/ })).toContainText(/Reply within \d+ hours/);
+  await list.getByRole("link", { name: /^Business/ }).click();
+  await expect(page).toHaveURL(/section=business/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Business");
+  await page.getByRole("main").getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings$/);
 });
 
 test("the plan's rules we set are in Billing", async ({ page }) => {
@@ -128,7 +137,6 @@ test("Sales and Finance have their own account only: the dealership's sections s
     for (const section of ["?section=targets", "?section=team", "?section=routing", "?section=marketing", "?section=services", "?section=limits", "?section=demo"]) {
       await page.goto(`/settings${section}`);
       await expect(page, `${role} ${section}`).toHaveURL(/\/settings$/);
-      await expect(page.getByRole("region", { name: "Profile" })).toBeVisible();
     }
     const tabs = page.getByRole("navigation", { name: "Settings" }).getByRole("link");
     await expect(tabs).toHaveText(["Profile", "Notifications"].map((t) => new RegExp(`^${t}`)));

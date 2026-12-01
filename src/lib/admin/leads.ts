@@ -3,6 +3,7 @@ import { TOPIC_IDS, type TopicId } from "@/lib/leads/contact-topics";
 import { LIMITS } from "@/lib/leads/constants";
 import { answerNow, followUpDue, pastReplyTarget } from "./follow-ups";
 import { intlDigits, waHref } from "@/lib/phone";
+import { DAY } from "@/lib/time";
 export { answerNow, followUpDue, forPerson, isHotLead, isOpenLead, leadFlag, leadsToAnswer, possibleSpam, type LeadTask } from "./follow-ups";
 
 // A warranty message from the website is aftersales work, not a sale: it is listed in Aftersales as a request, and left out of Leads, its
@@ -19,10 +20,10 @@ export const openWarrantyRequests = (leads: Lead[], claims: Pick<Claim, "leadId"
 
 // The leads list's filters. Each one comes from the URL, so anything that is not a known value is ignored, never trusted.
 // due: follow-ups due; late: new leads past the reply target. One or the other. with: who has it (a name, or "none"); source: where it came from.
-export type LeadFilter = { status?: LeadStatus; type?: LeadType; topic?: string; q: string; due?: boolean; late?: boolean; with?: string; source?: (typeof LEAD_SOURCES)[number] };
+export type LeadFilter = { status?: LeadStatus; type?: LeadType; topic?: string; q: string; due?: boolean; late?: boolean; with?: string; source?: (typeof LEAD_SOURCES)[number]; week?: boolean };
 
 // `need` is the Filters panel's one choice (due or late); the older `due=1` and `late=1` links still work.
-export function parseLeadFilter(sp: { status?: string; type?: string; topic?: string; q?: string; due?: string; late?: string; need?: string; with?: string; source?: string }): LeadFilter {
+export function parseLeadFilter(sp: { status?: string; type?: string; topic?: string; q?: string; due?: string; late?: string; need?: string; with?: string; source?: string; when?: string }): LeadFilter {
   const due = sp.due === "1" || sp.need === "due";
   return {
     with: sp.with?.slice(0, LIMITS.name) || undefined, // a team name is up to LIMITS.name long
@@ -33,6 +34,7 @@ export function parseLeadFilter(sp: { status?: string; type?: string; topic?: st
     type: (LEAD_TYPES as readonly string[]).includes(sp.type ?? "") ? (sp.type as LeadType) : undefined,
     topic: TOPIC_IDS.includes(sp.topic as TopicId) ? sp.topic : undefined,
     q: (sp.q ?? "").trim().toLowerCase().slice(0, 60),
+    week: sp.when === "week" || undefined,
   };
 }
 
@@ -44,6 +46,7 @@ export function filterLeads(leads: Lead[], f: LeadFilter, today = "", slaHours =
   const qDigits = digits(f.q).length >= 3 ? digits(f.q).replace(/^0+/, "") : ""; // no leading 0: "087…" finds "+353 87…"
   return leads
     .filter((l) => !f.due || followUpDue(l, today))
+    .filter((l) => !f.week || l.createdAt > now - 7 * DAY) // the Overview's New leads: the 7 days to now
     .filter((l) => !f.late || pastReplyTarget(l, now, slaHours))
     .filter((l) => (f.status ? l.status === f.status : l.status !== "spam")) // spam only on its own tab (#56)
     .filter((l) => !f.type || l.type === f.type)
@@ -52,17 +55,6 @@ export function filterLeads(leads: Lead[], f: LeadFilter, today = "", slaHours =
     .filter((l) => !f.source || l.source === f.source)
     .filter((l) => !f.q || `${l.name} ${l.email} ${l.carTitle ?? ""} ${l.message} ${Object.values(l.details ?? {}).join(" ")}`.toLowerCase().includes(f.q) || (qDigits !== "" && digits(l.phone).includes(qDigits)))
     .sort((a, b) => b.createdAt - a.createdAt);
-}
-
-export function countByStatus(leads: Lead[]): Record<LeadStatus, number> {
-  const out = Object.fromEntries(LEAD_STATUSES.map((s) => [s, 0])) as Record<LeadStatus, number>;
-  for (const l of leads) out[l.status]++;
-  return out;
-}
-
-// The status tabs' counts under the search and filters chosen, all but the status itself, so each tab counts what it would list (#85).
-export function statusCounts(leads: Lead[], f: LeadFilter, today = "", slaHours = 24, now = Date.now()): Record<LeadStatus, number> {
-  return countByStatus([...filterLeads(leads, { ...f, status: undefined }, today, slaHours, now), ...filterLeads(leads, { ...f, status: "spam" }, today, slaHours, now)]);
 }
 
 // The ones To answer now shows red (answerNow: late, urgent or a follow-up overdue) first, the rest keep their order.

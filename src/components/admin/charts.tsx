@@ -8,7 +8,7 @@ import { fmtCompact } from "@/lib/admin/format";
 type Point = { label: string; value: number };
 
 // A filled line over time. The line keeps a constant width however the box is stretched (non-scaling-stroke).
-// `format` writes a value (euros on Reports, a plain count on Analytics), in the caption and the table read aloud. Rounded by default:
+// `format` writes a value (euros on Results, a plain count on Website), in the caption and the table read aloud. Rounded by default:
 // a chart is read at a glance (fmtCompact).
 // `empty`: what a period with nothing in it says, in place of a flat line.
 export function AreaChart({ data, summary, format = fmtCompact, empty = "No sales in this period" }: { data: Point[]; summary: string; format?: (n: number) => string; empty?: string }) {

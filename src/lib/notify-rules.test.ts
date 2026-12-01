@@ -59,7 +59,7 @@ describe("reachLine", () => {
   const p: Prefs = { push: ["enquiry"], email: ["follow-ups"], whatsapp: ["enquiry"] };
   const events = eventsFor("Owner");
   it("names each way that reaches them, WhatsApp first", () => {
-    expect(reachLine(p, "Sales", { devices: true, whatsapp: true }, events)).toBe("WhatsApp, push, email");
+    expect(reachLine(p, "Sales", { devices: true, whatsapp: true }, events)).toBe("WhatsApp, pop-up, email");
     expect(reachLine(p, "Sales", { devices: false, whatsapp: true }, events)).toBe("WhatsApp, email");
     expect(reachLine(p, "Finance", { devices: false, whatsapp: true }, events)).toBe("Email");
     expect(reachLine({ push: [], email: [], whatsapp: [] }, "Sales", { devices: true, whatsapp: true }, events)).toBe("The app only");

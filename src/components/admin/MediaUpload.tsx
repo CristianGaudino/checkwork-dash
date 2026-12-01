@@ -7,6 +7,7 @@ import { downscale } from "@/components/leads/downscale";
 import { MEDIA_ACCEPT, MEDIA_LIMITS } from "@/lib/admin/media-rules";
 import type { MediaItem } from "@/lib/admin/collections";
 import { press } from "@/components/ui";
+import { switchedDealer } from "@/lib/tenancy/drawn-for";
 import { PlusIcon } from "@/components/stock/icons";
 import { Select } from "@/components/Select";
 import { Field } from "./kit";
@@ -83,7 +84,8 @@ export function MediaUpload({ accept = MEDIA_ACCEPT, carSlug = "", label = "Add 
           if (!r.ok) return stop(r.error);
           onAdded?.(r.item);
           added++;
-        } catch {
+        } catch (e) {
+          if (switchedDealer(e)) throw e; // the error page says so; refreshing would redraw the page as the other dealer's
           return stop("That file could not be added. Try another.");
         }
       }

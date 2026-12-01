@@ -7,25 +7,25 @@ import { sideLink } from "./admin-menu";
 
 test("a summary tab with transition-colors still eases its press", async ({ page }) => {
   await page.goto("/leads");
-  const tab = page.getByRole("navigation", { name: "Lead status" }).getByRole("link").first();
+  const tab = page.getByRole("navigation", { name: "Leads view" }).getByRole("link").first();
   expect(await tab.evaluate((el) => getComputedStyle(el).transitionProperty)).toContain("scale");
 });
 
-test("a hard load of /reports has nothing fresh on it", async ({ page, context }) => {
+test("a hard load of /results has nothing fresh on it", async ({ page, context }) => {
   await as(context, "Owner");
-  await page.goto("/reports");
+  await page.goto("/results");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await page.waitForLoadState("load");
   await expect(page.locator("[data-fresh]")).toHaveCount(0);
 });
 
-// The figures on /reports stream in under a Fresh (#200).
-test("a client navigation to /reports eases the new content in", async ({ page, context }) => {
+// The figures on /results stream in under a Fresh (#200).
+test("a client navigation to /results eases the new content in", async ({ page, context }) => {
   await as(context, "Owner");
   await page.setViewportSize({ width: 1280, height: 900 }); // the sidebar
   await page.goto("/");
-  await (await sideLink(page, "Reports")).click();
-  await expect(page).toHaveURL(/\/reports$/);
+  await (await sideLink(page, "Results")).click();
+  await expect(page).toHaveURL(/\/results$/);
   const fresh = page.locator("[data-fresh]");
   await expect(fresh).toHaveCount(1);
   expect(await fresh.evaluate((el) => el.getAnimations().length)).toBeGreaterThan(0);
@@ -42,7 +42,7 @@ const bones = (page: Page) =>
   });
 
 test("loading bones wait, then fade in once, and still do under reduced motion", async ({ page }) => {
-  await page.goto("/reports");
+  await page.goto("/results");
   expect(await bones(page)).toEqual({ name: "arrive", delay: "0.15s", inner: 0 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   expect(await bones(page)).toEqual({ name: "arrive", delay: "0.15s", inner: 0 });

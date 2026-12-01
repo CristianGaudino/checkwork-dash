@@ -9,7 +9,8 @@ import { popIn } from "@/components/ui";
 // button and fits its width. A native popover: it sits above the
 // page (a table's scroll box cannot clip it), and the browser closes it on Escape or a press outside, returning focus to the icon. Placed
 // under the button, right edges level (above it near the bottom of the screen), and closed on scroll so it never floats from its row.
-export function RowMenu({ label, children }: { label: string; children: React.ReactNode }) {
+// `trigger` and `triggerClassName`: something else opens it (a labelled More button, a photo), in place of the three-dot icon.
+export function RowMenu({ label, children, trigger, triggerClassName }: { label: string; children: React.ReactNode; trigger?: React.ReactNode; triggerClassName?: string }) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -27,8 +28,8 @@ export function RowMenu({ label, children }: { label: string; children: React.Re
   return (
     <>
       {/* An icon, square at the row's button height; its hit area stays 44px in compact rows (32px tall) too. */}
-      <button ref={button} type="button" popoverTarget={id} onClick={place} aria-label={label} title="More" className={`${rowButton} relative w-11 shrink-0 px-0 after:absolute after:left-1/2 after:top-1/2 after:size-11 after:-translate-x-1/2 after:-translate-y-1/2`}>
-        <MoreIcon className="size-5" />
+      <button ref={button} type="button" popoverTarget={id} onClick={place} aria-label={label} title="More" className={triggerClassName ?? `${rowButton} relative w-11 shrink-0 px-0 after:absolute after:left-1/2 after:top-1/2 after:size-11 after:-translate-x-1/2 after:-translate-y-1/2`}>
+        {trigger ?? <MoreIcon className="size-5" />}
       </button>
       {/* An item closes the menu when chosen: a link navigates, a button runs (and asks first, in its own dialog, if it must). */}
       <div
