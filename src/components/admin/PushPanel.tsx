@@ -58,8 +58,8 @@ export function PushPanel({ publicKey, devices }: { publicKey: string | null; de
         if (id === thisId) await (await (await registerSw()).pushManager.getSubscription())?.unsubscribe();
         await turnOffPushAction(id);
         if (id === thisId) setThisId(null);
-      } catch {
-        setError("This browser could not turn off notifications.");
+      } catch (e) {
+        setError(switchedDealer(e) ? DEALER_SWITCHED : "This browser could not turn off notifications.");
       }
     });
 

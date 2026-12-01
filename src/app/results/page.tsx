@@ -24,6 +24,7 @@ import { advice, bounds, moreThan, periodWindow, summarise, waitWords, type Wind
 import { websiteLine } from "@/lib/admin/website-figures";
 import { dealerProfile } from "@/lib/tenancy/current";
 import { sourceText } from "@/lib/visit-rules";
+import { isSold } from "@/lib/stock/types";
 
 export const metadata = { title: "Results" };
 
@@ -109,6 +110,9 @@ async function Figures({ w, view, months: choices, now, name, whole }: { w: Wind
   const than = comparedWith(view, choices, w.beforeFrom);
   const vs = (x: number, y: number) => changeText(x, y, false, than);
   const sold = s.stock.sold;
+  // Sold in the period with no live sale at all, as Stock's Record sale counts them (a sale dated in another month is still recorded).
+  const live = new Set(all.sales.filter((x) => !x.returnedOn).map((x) => x.id));
+  const unrecorded = data.cars.filter((c) => isSold(c) && c.soldAt! >= w.from && c.soldAt! <= w.to && !live.has(c.id)).length;
   const [a, b] = bounds(w.from, w.to);
   const leadsIn = data.leads.filter((l) => counted(l) && l.createdAt >= a && l.createdAt < b);
   // Where the period's leads came from, named as everywhere else (sourceText), most first, with how many were won.
@@ -146,7 +150,7 @@ async function Figures({ w, view, months: choices, now, name, whole }: { w: Wind
           {/* Profit leads (#208): sales value without the margin says little. */}
           <StatCard lead label="Profit" value={fmtEur(r.totals.profit)} hint={r.totals.costed < r.totals.sold ? `On ${r.totals.costed} of ${plural(r.totals.sold, "car")} with their cost entered` : "Less cost, prep and warranty repairs, before VAT"} />
           <StatCard label="Cars sold" value={fmtCompact(sold)} hint={vs(sold, p.stock.sold)} />
-          <StatCard label="Sales" value={fmtCompactEur(r.totals.value)} title={fmtEur(r.totals.value)} hint={r.totals.sold < sold ? `${plural(sold - r.totals.sold, "car")} sold with no sale recorded` : r.returns.count > 0 ? `Not counting ${plural(r.returns.count, "return")}, ${fmtEur(r.returns.refundEur)} refunded` : undefined} />
+          <StatCard label="Sales" value={fmtCompactEur(r.totals.value)} title={fmtEur(r.totals.value)} hint={[unrecorded > 0 && `${plural(unrecorded, "car")} sold with no sale recorded`, r.returns.count > 0 && `Not counting ${plural(r.returns.count, "return")}, ${fmtEur(r.returns.refundEur)} refunded`].filter(Boolean).join(". ") || undefined} />
           <StatCard label="Days to sell" value={r.totals.avgDaysToSell === null ? "None" : fmtNum(r.totals.avgDaysToSell)} hint="On average, from listing to sale" />
         </StatGrid>
       ) : (
