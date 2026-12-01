@@ -14,6 +14,7 @@ test.afterEach(async ({ page }) => {
   const row = page.getByRole("row", { name: new RegExp(MAKE) });
   while ((await row.count()) > 0) {
     await row.first().getByRole("link").first().click();
+    await page.getByRole("button", { name: "More actions" }).click(); // the car's quieter actions, Delete last (#223)
     await page.getByRole("button", { name: /^Delete / }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
     await page.waitForURL(/deleted=1/);
@@ -51,9 +52,15 @@ test("a car keeps its registration: on the list, found by a search however it is
   await expect(row).toContainText("191-WW-48213");
   await row.getByRole("link").first().click();
   await expect(page.getByRole("region", { name: "This car", exact: true })).toContainText("191-WW-48213");
-  await page.getByLabel("Registration", { exact: true }).fill("192-D-7");
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page).toHaveURL(/saved=/);
+  // A part is read first and changed in its own sheet (#223): Save stays on the car's page and shows the new value.
+  await page.getByRole("button", { name: "Edit about the car" }).click();
+  const sheet = page.getByRole("dialog", { name: "About the car" });
+  await sheet.getByLabel("Registration", { exact: true }).fill("192-D-7");
+  await sheet.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole("region", { name: "About the car" })).toContainText("192-D-7");
+  await page.getByRole("main").getByRole("link", { name: "Stock", exact: true }).click(); // saved, so leaving asks nothing
+  await expect(page).toHaveURL(/\/stock$/);
   await page.goto("/stock?q=" + MAKE);
   await expect(page.getByRole("row", { name: new RegExp(MAKE) })).toContainText("192-D-7");
 });
@@ -71,10 +78,15 @@ test("add a car, change its price to a drop, mark it sold, delete it", async ({ 
   // Edit: a lower price with the old one as the earlier price.
   await page.goto("/stock?q=" + MAKE);
   await page.getByRole("row", { name: new RegExp(MAKE) }).getByRole("link").first().click();
-  await page.getByLabel("Price (€)", { exact: true }).fill("18500");
-  await page.locator('[name="wasPriceEur"]').fill("19950");
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page).toHaveURL(/saved=/);
+  await page.getByRole("button", { name: "Edit price" }).click();
+  const price = page.getByRole("dialog", { name: "Price" });
+  await price.getByLabel("Price (€)", { exact: true }).fill("18500");
+  await expect(price.getByLabel("Show as reduced, was €19,950")).toBeChecked(); // a lower price is a drop from the old one (#223)
+  await price.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(price).toBeHidden();
+  const part = page.getByRole("region", { name: "Price", exact: true });
+  await expect(part).toContainText("was €19,950");
+  await expect(part).toContainText("Price excludes VAT"); // the boxes not in the sheet are kept as they were
   await page.goto("/stock?q=" + MAKE);
   await expect(page.getByRole("row", { name: new RegExp(MAKE) })).toContainText("was €19,950");
 
@@ -103,9 +115,11 @@ test("add a car, change its price to a drop, mark it sold, delete it", async ({ 
   // Delete, from the car's own page, asks first: Cancel keeps it; Delete takes it from the dealer's list and the site.
   await page.getByRole("row", { name: new RegExp(MAKE) }).getByRole("link").first().click();
   await expect(page.getByText(/Asked for a review/)).toBeVisible(); // the demo simulates the ask (#22)
+  await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("button", { name: /^Delete / }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
+  await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("button", { name: /^Delete / }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
   await expect(page.getByRole("status")).toHaveText("Car deleted.");
@@ -129,6 +143,7 @@ test("a draft is published, its website link opens the dealer's site in a new ta
   await expect(page.getByTestId("toast")).toContainText("Published 2020 Zztest Draft");
   await page.goto("/stock?q=" + MAKE);
   await page.getByRole("row", { name: new RegExp(MAKE) }).getByRole("link").first().click();
+  await page.getByRole("button", { name: "More actions" }).click();
   const site = page.getByRole("link", { name: /^View on the website/ });
   await expect(site).toHaveAttribute("href", /^https:\/\/www\.demo\.checkwork\.ie\/used-cars\/zztest-draft-/); // the dealer's site (their profile's website), not a page here
   await expect(site).toHaveAttribute("target", "_blank");
@@ -322,22 +337,19 @@ test.describe("on a phone", () => {
     await expect(page.getByText("1 car selected")).toBeHidden();
 
     await first.getByRole("link").first().click();
-    await expect(page.locator("form section").first()).toContainText("Price (€)");
-    await expect(page.getByLabel("Mileage (km)")).toBeHidden(); // folded under Details
-    const save = page.getByRole("button", { name: "Save changes" });
-    await expect(save).not.toBeInViewport();
-    await page.getByLabel("Earlier price (€)").fill("1");
+    // Read first (#223): the price is the first part, with no boxes on the page; Edit opens only that part, Save in thumb reach.
+    await expect(page.getByRole("region", { name: "Price", exact: true })).toBeVisible();
+    await expect(page.getByRole("main").getByRole("textbox")).toHaveCount(0);
+    await page.getByRole("button", { name: "Edit details" }).click();
+    const sheet = page.getByRole("dialog", { name: "Details" });
+    await expect(sheet.getByLabel("Price (€)", { exact: true })).toHaveCount(0);
+    const save = sheet.getByRole("button", { name: "Save", exact: true });
     await expect(save).toBeInViewport();
 
-    // A message in a fold always shows: a bad mileage opens Details on Save, and again on the next Save after Details is closed.
-    const details = page.locator("#details");
-    await details.getByText("Details", { exact: true }).click();
-    await page.getByLabel("Mileage (km)").fill("-5");
+    // A refused save says why in the sheet and keeps it open with what was typed.
+    await sheet.getByLabel("Mileage (km)").fill("-5");
     await save.click();
-    await expect(details.getByRole("alert")).toBeVisible();
-    await details.getByText("Details", { exact: true }).click();
-    await expect(details.getByRole("alert")).toBeHidden();
-    await save.click();
-    await expect(details.getByRole("alert")).toBeVisible();
+    await expect(sheet.getByRole("alert")).toBeVisible();
+    await expect(sheet.getByLabel("Mileage (km)")).toHaveValue("-5");
   });
 });

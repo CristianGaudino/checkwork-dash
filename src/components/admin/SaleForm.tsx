@@ -58,14 +58,14 @@ export function SaleForm({ carId, defaults, today, team, me, customers, leads, s
       <Field label="Trade-in allowance (€)" error={e.tradeEur}>
         <input name="tradeEur" inputMode="numeric" defaultValue={defaults.tradeIn?.allowanceEur} className={adminInput} />
       </Field>
-      <Field label="NCT due (optional)" hint="Leave blank to use the history check" error={e.nctDue}>
+      <Field label="NCT due (optional)" hint="Leave blank to take the date from the history check" error={e.nctDue}>
         <input name="nctDue" type="date" defaultValue={defaults.nctDue} className={adminInput} />
       </Field>
       <Field label="Service due (optional)" hint={`Leave blank for ${serviceMonths} months after the sale`} error={e.serviceDue}>
         <input name="serviceDue" type="date" defaultValue={defaults.serviceDue} className={adminInput} />
       </Field>
       {leads.length > 0 && (
-        <Field label="From the lead (optional)" hint="It is marked won" error={e.leadId} className="sm:col-span-2 lg:col-span-3">
+        <Field label="From the lead (optional)" hint="That lead moves to Won" error={e.leadId} className="sm:col-span-2 lg:col-span-3">
           <Select name="leadId" defaultValue={defaults.leadId ?? ""} options={[["", "None"], ...leads.map((l) => [l.id, l.label] as const)]} />
         </Field>
       )}
