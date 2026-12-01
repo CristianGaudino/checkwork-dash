@@ -1,7 +1,7 @@
 import { logActivity } from "@/lib/admin/activity";
-import { ALERT_KIND_LABELS, alertsStore, customersStore } from "@/lib/admin/collections";
+import { ALERT_KIND_LABELS, alertsStore, customersStore, salesStore } from "@/lib/admin/collections";
 import { csvResponse, toCsv } from "@/lib/admin/csv";
-import { filterAlerts, filterCustomers } from "@/lib/admin/customer-lists";
+import { filterAlerts, filterCustomers, lastPurchases, sortCustomers } from "@/lib/admin/customer-lists";
 import { can, DEMO_ROLE_REFUSED, realCan } from "@/lib/permissions";
 import { dublinDay as day } from "@/lib/admin/format";
 
@@ -17,7 +17,8 @@ export async function GET(req: Request) {
     await logActivity("customers", `Exported the stock alerts (${rows.length})`);
     return csvResponse("stock-alerts", toCsv(rows, [["Email", (a) => a.email], ["Alert", (a) => ALERT_KIND_LABELS[a.kind]], ["For", (a) => a.criteria], ["On", (a) => (a.active ? "Yes" : "No")], ["Added", (a) => day(a.createdAt)], ["Last sent", (a) => (a.lastSentAt ? day(a.lastSentAt) : "")]]));
   }
-  const rows = filterCustomers(await customersStore.list(), sp).sort((a, b) => b.lastContactAt - a.lastContactAt);
+  // In the list's order (Filters' Order); the sales are read only when that order needs them.
+  const rows = sortCustomers(filterCustomers(await customersStore.list(), sp), sp.sort, sp.sort === "bought" ? lastPurchases(await salesStore.list()) : new Map());
   await logActivity("customers", `Exported the customer list (${rows.length})`);
   return csvResponse("customers", toCsv(rows, [["Name", (c) => c.name], ["Email", (c) => c.email], ["Phone", (c) => c.phone], ["Source", (c) => c.source], ["Marketing", (c) => (c.marketingConsent ? "Agreed" : "No")], ["Added", (c) => day(c.createdAt)], ["Last contact", (c) => day(c.lastContactAt)]]));
 }
