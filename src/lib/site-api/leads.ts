@@ -96,7 +96,9 @@ export async function receiveLead(text: string): Promise<Answer> {
   const { details } = lead;
   const channel = CHANNELS.find((c) => CHANNEL_LABELS[c] === details.channel);
   const dealer = await currentDealer();
-  const parsed = leadSchemaFor(dealer.profile.hours).safeParse({
+  // A booking's slot is checked against when the buyer sent it (the website's createdAt, never later than now), not when it arrives here:
+  // a retry after a 500 or 429 may land after the slot, and the buyer's details must not be lost (#235).
+  const parsed = leadSchemaFor(dealer.profile.hours, Math.min(lead.createdAt, Date.now())).safeParse({
     ...Object.fromEntries(Object.entries(details).map(([k, v]) => [k, String(v)])),
     channel,
     type: lead.type,

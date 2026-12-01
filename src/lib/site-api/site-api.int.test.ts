@@ -150,6 +150,19 @@ describe("POST /api/site/v1/leads", () => {
     }
   });
 
+  it("takes a test drive the website retries after its slot has passed, and still refuses a new one for a slot already over (#235)", async () => {
+    const hours = await runAsDealer(A, async () => (await dealerProfile()).hours);
+    const day = driveDays(hours)[0];
+    const time = driveTimes(day, hours)[0];
+    const drive = (createdAt: number) => lead({ type: "test_drive", carId: "9300099", carSlug: "audi-a3-2019-9300099", carTitle: "2019 Audi A3", details: { driveDate: day, driveTime: time, channel: "Google" }, createdAt });
+    const booked = drive(Date.now()); // sent before the slot; the first try failed (a 500 or 429), so nothing is stored here
+    vi.useFakeTimers({ toFake: ["Date"], now: dublinMs(day, time) + 3_600_000 });
+    expect((await send(keyA, body(drive(Date.now())))).status).toBe(400); // a new booking for a slot that is over
+    const res = await send(keyA, body(booked));
+    expect(res.status).toBe(201);
+    expect(await rowsIn("DB_CHECKWORK_MOTORS", booked.clientRef)).toMatchObject([{ name: NAME, email: EMAIL, phone: PHONE, details: { driveDate: day, driveTime: time } }]);
+  });
+
   it("answers 429 past the key's rate limit", async () => {
     const limit = vi.fn(async () => ({ success: false }));
     env.SITE_LIMITER = { limit };
