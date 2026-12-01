@@ -81,7 +81,7 @@ test("a notification's link never switches dealer on its own", async ({ page }) 
   await page.goto("/dealers/open?dealer=test-motors&to=%2Fleads");
   await page.getByRole("button", { name: /^Test Motors/ }).click();
   await expect(page).toHaveURL(/\/leads$/);
-  await expect(page.getByText("No leads match")).toBeVisible(); // Test Motors' leads
+  await expect(page.getByText("All caught up")).toBeVisible(); // Test Motors has no leads to answer
   await page.goto("/dealers/open?dealer=test-motors&to=%2Fstock");
   await expect(page).toHaveURL(/\/stock$/); // the dealer already open: straight to the page
 });
