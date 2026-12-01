@@ -274,10 +274,10 @@ with no D1). The actor is the signed-in person (`currentMember`), or a named one
   lead and in each Leads row's menu (To answer now and the list), with Undo. Status `closed` with `closedReason`, and `statusBefore`, the status it had: not open,
   so it leaves To answer now, the follow-ups and To do. It is still a lead in every count, chart and report (a lead that did not buy, so
   it is in a win rate's leads; the monthly report's "no reply in 24 hours" leaves out one closed as No reply needed), and never a lost
-  or won sale (only lost leads have lost reasons). It has its own status tab, and the lead says why and has Reopen, back to the status
+  or won sale (only lost leads have lost reasons). It is a stage to filter All by, and the lead says why and has Reopen, back to the status
   it had (New for a record without one).
 - **Spam** (#56): status `spam`, with `statusBefore`. Staff mark it from More (the lead, and each Leads row's menu), with Undo; it leaves
-  every to-do, count, chart and report (`counted` in `src/lib/admin/reports.ts`) and the Leads list, except its own Spam tab, which
+  every to-do, count, chart and report (`counted` in `src/lib/admin/reports.ts`) and the Leads list, except All filtered to the Spam stage, which
   lists spam of every kind (a warranty request too, `onLeadsList`), where Not spam puts it back. Leads are checked as they arrive
   (`spamCheck`, `src/lib/leads/spam.ts`), once per lead by the site API (`src/lib/site-api/leads.ts`, the only way in) before its
   fallback lead email: rules only, no outside service, nothing logged. Clear spam is only what no person types into a contact form:

@@ -2,7 +2,7 @@ import type { Lead, Sale } from "./collections";
 import type { PrepKind, PrepLine } from "./prep";
 import { isSold, type Car } from "@/lib/stock/types";
 import { DAY } from "@/lib/time";
-import { addMonths, daysSince, dublinDay, threeLetter } from "./format";
+import { daysSince, dublinDay, threeLetter } from "./format";
 import { followUpDue } from "./follow-ups";
 import type { CarCostTotal } from "./costs";
 import { toCsv } from "./csv";
@@ -106,9 +106,8 @@ export function fullReport(input: { sales: Sale[]; cars: Car[]; leads: Lead[]; t
   });
 
   // Prep spent in the period, by kind, largest first.
-  const start = Date.parse(`${months[0]}-01T00:00:00Z`);
-  const end = Date.parse(`${addMonths(`${months.at(-1)}-01`, 1)}T00:00:00Z`);
-  const lines = input.prep.flatMap((p) => p.lines).filter((l) => l.at >= start && l.at < end);
+  // By Irish calendar month, as the sales and leads are, so a line added just after midnight on the 1st is that month's.
+  const lines = input.prep.flatMap((p) => p.lines).filter((l) => inPeriod.has(dublinDay(l.at).slice(0, 7)));
   const prep = [...new Set(lines.map((l) => l.kind))]
     .map((kind) => ({ kind, eur: lines.filter((l) => l.kind === kind).reduce((s, l) => s + l.eur, 0), lines: lines.filter((l) => l.kind === kind).length }))
     .sort((a, b) => b.eur - a.eur);

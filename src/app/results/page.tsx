@@ -146,7 +146,7 @@ async function Figures({ w, view, months: choices, now, name, whole }: { w: Wind
           {/* Profit leads (#208): sales value without the margin says little. */}
           <StatCard lead label="Profit" value={fmtEur(r.totals.profit)} hint={r.totals.costed < r.totals.sold ? `On ${r.totals.costed} of ${plural(r.totals.sold, "car")} with their cost entered` : "Less cost, prep and warranty repairs, before VAT"} />
           <StatCard label="Cars sold" value={fmtCompact(sold)} hint={vs(sold, p.stock.sold)} />
-          <StatCard label="Sales" value={fmtCompactEur(r.totals.value)} title={fmtEur(r.totals.value)} hint={r.returns.count > 0 ? `Not counting ${plural(r.returns.count, "return")}, ${fmtEur(r.returns.refundEur)} refunded` : undefined} />
+          <StatCard label="Sales" value={fmtCompactEur(r.totals.value)} title={fmtEur(r.totals.value)} hint={r.totals.sold < sold ? `${plural(sold - r.totals.sold, "car")} sold with no sale recorded` : r.returns.count > 0 ? `Not counting ${plural(r.returns.count, "return")}, ${fmtEur(r.returns.refundEur)} refunded` : undefined} />
           <StatCard label="Days to sell" value={r.totals.avgDaysToSell === null ? "None" : fmtNum(r.totals.avgDaysToSell)} hint="On average, from listing to sale" />
         </StatGrid>
       ) : (
@@ -160,7 +160,7 @@ async function Figures({ w, view, months: choices, now, name, whole }: { w: Wind
       {!month && r && (
         <Panel title="Sales by month">
           {r.totals.sold === 0 ? (
-            none(`No sales in the last ${months.length} months.`)
+            none(`No sales recorded in the last ${months.length} months.`)
           ) : (
             <>
               <AreaChart data={r.months.map((m) => ({ label: monthLabel(m.month), value: m.value }))} format={fmtCompactEur} summary={`Sales each month over the last ${months.length} months.`} />

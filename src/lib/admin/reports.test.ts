@@ -61,6 +61,9 @@ describe("fullReport", () => {
     expect(r.stockAge.map((b) => [b.band, b.cars, b.value])).toEqual([["Under 30 days", 1, 10000], ["30 to 59 days", 0, 0], ["60 to 119 days", 1, 8000], ["120 days or more", 0, 0]]);
     expect(r.prep).toEqual([{ kind: "Tyres", eur: 300, lines: 1 }]);
     // A past month counts only its own prep, not the months after it.
+    // 00:30 on 1 October in Ireland (23:30 UTC the day before) is October's.
+    const late = { ...input, prep: [{ id: "b", lines: [{ kind: "Tyres" as const, eur: 50, at: Date.parse("2026-09-30T23:30:00Z") }] }], oldDays: 120 };
+    expect([fullReport({ ...late, months: ["2026-09"] }).prep, fullReport({ ...late, months: ["2026-10"] }).prep]).toEqual([[], [{ kind: "Tyres", eur: 50, lines: 1 }]]);
     expect(fullReport({ ...input, months: ["2026-09"], oldDays: 120 }).prep).toEqual([]);
     expect(fullReport({ ...input, months: ["2026-10"], oldDays: 120 }).prep).toEqual([{ kind: "Tyres", eur: 300, lines: 1 }]);
   });

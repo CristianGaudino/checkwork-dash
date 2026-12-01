@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { turnOffPushAction, turnOnPushAction } from "@/app/settings/push-actions";
 import { pushId, unb64u } from "@/lib/push/webpush";
+import { DEALER_SWITCHED, switchedDealer } from "@/lib/tenancy/drawn-for";
 import { adminButton, adminButtonQuiet, rowButton } from "./kit";
 import { registerSw } from "./ServiceWorker";
 import { BUSY } from "./ActButton";
@@ -46,8 +47,8 @@ export function PushPanel({ publicKey, devices }: { publicKey: string | null; de
           return setError(r.error);
         }
         setThisId(r.id ?? null);
-      } catch {
-        setError("This browser could not turn on notifications.");
+      } catch (e) {
+        setError(switchedDealer(e) ? DEALER_SWITCHED : "This browser could not turn on notifications.");
       }
     });
   const turnOff = (id: string) =>

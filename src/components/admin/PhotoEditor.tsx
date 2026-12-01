@@ -5,6 +5,7 @@ import { adminButton, adminButtonQuiet, choicePill } from "@/components/admin/ki
 import { downscale, drawEdited, frameCrop, turnedSize } from "@/components/leads/downscale";
 import { uploadMediaAction } from "@/app/marketing/actions";
 import type { Network, PostFormat } from "@/lib/admin/networks";
+import { DEALER_SWITCHED, switchedDealer } from "@/lib/tenancy/drawn-for";
 
 // The picture shapes (width / height; 0 is the photo's own shape, so it can be turned and not cut). For posts: a story, a reel and anything
 // on TikTok fill the phone screen; a feed post can be tall, square or, on Facebook, wide. The first in a list is where the editor starts.
@@ -134,8 +135,8 @@ export function EditPhoto({ src, shapes, note, saveLabel = "Use photo", onSave, 
     try {
       const error = await onSave(await downscale(photo.blob, 1600, 0.82, { turns, crop: frame.crop }));
       setSaid(error || "");
-    } catch {
-      setSaid("The photo could not be saved. Try again.");
+    } catch (e) {
+      setSaid(switchedDealer(e) ? DEALER_SWITCHED : "The photo could not be saved. Try again.");
     } finally {
       setBusy(false);
     }
