@@ -21,7 +21,7 @@ test("Test Motors shows its own name and the whole dashboard, and the demo bar's
   await expect(side.getByRole("link", { name: "Leads", exact: true })).toBeVisible();
   // The role is the directory's (an owner here), not the cookie's Sales; the demo bar has the theme only.
   await page.goto("/settings?section=business");
-  await expect(page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: /^Business/ })).toBeVisible(); // the dealership's sections, not only Sales's own account
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Business"); // the dealership's sections, not only Sales's own account
   const bar = page.locator("[data-demo-bar]");
   await expect(bar.getByRole("combobox", { name: "Role" })).toHaveCount(0);
   await expect(bar.getByRole("button", { name: /^Plan/ })).toHaveCount(0);

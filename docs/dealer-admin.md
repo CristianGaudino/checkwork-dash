@@ -41,16 +41,16 @@ permissions, each checked on the server in every page and action that needs it (
   (`car-costs`), never in the public car data.
 - **A page the role cannot open** (Margins, Reports, Activity, Data requests, Billing) says so and who it is for, worded from these rules
   (`whoCan`, `NotForRole`), with the way back to the overview. The page returns it before reading anything, so nothing of it shows.
-- **Settings** (#142) is in two groups, as Slack, HubSpot and Shopify split theirs, one section at a time (`?section=`):
+- **Settings** (#142, #251) is in two groups, as Slack, HubSpot and Shopify split theirs. `/settings` is one grouped list, as iPhone Settings, each row saying what it is set to now; a row opens its section on a page of its own (`?section=`) with a way back:
   - **Your account** (everyone): **Profile**, their own name and mobile phone (the email is shown: it is the sign-in address, changed by an
-    owner or manager in Team); **Notifications**, a grid of events by channel (push, email, WhatsApp) with only the events their role and the
+    owner or manager in Team); **Notifications**, a grid of events by channel (pop-up, email, WhatsApp) with only the events their role and the
     plan cover, quiet hours, their devices for push, and on a demo dealer the WhatsApp conversation to try. Each saves for the signed-in
     person only (`saveProfileAction`, `saveMyNotificationsAction`): who they are comes from the sign-in, never the form.
   - **Dealership** (owners and managers): Business (details, hours, voice), Team, Where leads go (where new leads are emailed and the test
     email), Services (WhatsApp's number, connection and this month's messages among them), Timings (the reply time and the test
     drive slot, one dialog, `saveTargetsAction`) and Start again. Sales and Finance asking for one of these are sent back to `/settings`, and every action checks again.
 - **Team:** add people, change and remove them. Opening a person (the house dialog) changes their name, sign-in email, phone, role, their
-  notification grid and quiet hours, saved together (`savePersonAction`). The list says how each is reached ("WhatsApp, push, email";
+  notification grid and quiet hours, saved together (`savePersonAction`). The list says how each is reached ("WhatsApp, pop-up, email";
   push only with a device turned on, WhatsApp only with a phone and WhatsApp connected). A new person starts with their role's defaults
   (`roleDefaults` in `src/lib/notify-rules.ts`), kept as theirs (#150). A manager cannot add, change or remove an owner, or
   make anyone one. A team with an owner always keeps one, and the last person cannot be removed.
