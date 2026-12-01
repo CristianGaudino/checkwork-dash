@@ -30,7 +30,7 @@ describe("where each record links", () => {
     expect(href("review")).toBe("/reviews");
     expect(href("post")).toBe("/marketing?tab=posts");
     expect(href("ad")).toBe("/marketing?tab=posts");
-    expect(href("team")).toBe("/settings?section=team");
+    expect(href("team")).toBe("/settings#team");
   });
   it("shows no record for a kind no longer kept, on an older row", () => {
     expect(refView({ refKind: "newsletter" as never, refId: "nl-1", refLabel: "Old" }, people, () => true)).toBeNull();

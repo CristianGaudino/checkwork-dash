@@ -35,7 +35,7 @@ test("a change shows at the top, by the person who made it, and the filters narr
   await page.goto("/activity?area=settings");
   const row = page.getByRole("listitem").filter({ hasText: `Added ${name} to the team as Sales` });
   await expect(row).toContainText("Aoife Brennan");
-  await expect(row.getByRole("link", { name })).toHaveAttribute("href", "/settings?section=team");
+  await expect(row.getByRole("link", { name })).toHaveAttribute("href", "/settings#team");
   await expect(page.getByRole("navigation", { name: "Area" }).getByRole("link", { name: /Settings/ })).toHaveAttribute("aria-current", "true");
   // Every row in the Settings view is a settings change.
   await page.getByRole("button", { name: "Filters" }).click();

@@ -81,7 +81,7 @@ export default async function Page() {
       <Panel
         title="Pay as you go"
         action={
-          <Link href="/settings?section=limits" className={adminButtonQuiet}>
+          <Link href="/settings#limits" className={adminButtonQuiet}>
             Change limits
           </Link>
         }

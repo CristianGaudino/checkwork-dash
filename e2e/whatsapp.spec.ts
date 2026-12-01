@@ -11,12 +11,12 @@ const tryIt = async (page: import("@playwright/test").Page) => {
 
 test("the old WhatsApp page sends owners to Services and Sales to their notifications; it is gone from the menu", async ({ page, context }) => {
   await page.goto("/whatsapp");
-  await expect(page).toHaveURL(/section=services/);
+  await expect(page).toHaveURL(/\/settings#services$/);
   await expect(page.getByRole("region", { name: "WhatsApp", exact: true })).toContainText("Connected");
   await expect(page.locator("aside").getByRole("link", { name: "WhatsApp", exact: true })).toHaveCount(0);
   await as(context, "Sales");
   await page.goto("/whatsapp");
-  await expect(page).toHaveURL(/section=emails/);
+  await expect(page).toHaveURL(/\/settings#you$/);
 });
 
 test("the conversation shows under Notifications, with the buttons under an alert", async ({ page }) => {

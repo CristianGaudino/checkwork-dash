@@ -4,7 +4,6 @@ import { LimitsEdit } from "@/components/admin/BillingForms";
 import { AddPersonEdit, BusinessEdit, LeadEmailsEdit, MarketingEdit, NotificationsEdit, PersonEdit, ProfileEdit, TargetsEdit, TestEmail } from "@/components/admin/SettingsForms";
 import { Badge, DataTable, Facts, FormActions, PageHeader, Panel, dangerButton, rowButton, rowDanger, tapArea } from "@/components/admin/kit";
 import { formatHours } from "@/lib/dealer";
-import { TabRow } from "@/components/admin/TabRow";
 import { ActButton } from "@/components/admin/ActButton";
 import { RowMenu } from "@/components/admin/RowMenu";
 import { NotifyList } from "@/components/admin/NotifyGrid";
@@ -37,23 +36,18 @@ import { viewFor } from "@/lib/whatsapp/store";
 
 export const metadata = { title: "Settings" };
 
-// Two groups (#142), as Slack, HubSpot and Shopify split them: Your account (everyone: their own profile and notifications) and Dealership
-// (owners and managers). One section at a time (?section=), so it is never one long scroll on a phone: a list down the side from 1024px,
-// each with a line on what it changes, and a row of tabs above on a phone. Old keys still work: Timings is still targets, Notifications
-// still emails, and the old Voice (?section=marketing) is under Business.
-const ACCOUNT = [
-  ["profile", "Profile", "Your name and phone"],
-  ["emails", "Notifications", "What reaches you, and how"],
-] as const;
-const DEALERSHIP = [
-  ["business", "Business", "Your details, opening hours and how your posts sound"],
+// One page in four parts (#251), each with its own anchor, so nothing is behind a tab: You (everyone: profile and notifications), then
+// Business, Team and Services (owners and managers). A row of links at the top jumps to each. An old address (?section=) goes to the part
+// that holds it now, and the old Voice (?section=marketing) is under Business.
+const PARTS = [
+  ["you", "You", "Your details and what reaches you"],
+  ["business", "Business", "Your details, hours, how posts sound, where leads go and how fast to reply"],
   ["team", "Team", "Who can sign in, their role and what reaches them"],
-  ["routing", "Where leads go", "Who gets an email for each new lead"],
-  ["services", "Services", "WhatsApp and the other services we set up for you"],
-  ["targets", "Timings", "How fast to reply, and how long a test drive takes"],
-  ["limits", "Monthly limits", "What paid use may cost each month"],
-  ["demo", "Start again", "Put the dashboard back as it started"],
+  ["services", "Services", "WhatsApp and the other services we set up for you, and what they may cost"],
 ] as const;
+const PART_OF: Record<string, string> = { profile: "you", emails: "you", business: "business", marketing: "business", routing: "business", targets: "business", team: "team", services: "services", limits: "limits", demo: "demo" };
+// The owners' and managers' sections: Sales and Finance asking for one are sent back to Settings.
+const DEALERSHIP = ["business", "marketing", "routing", "targets", "team", "services", "limits", "demo"];
 // What happens at each paid service's limit (Monthly limits).
 const AT_LIMIT: Record<Scope, string> = {
   lookup: "The lookup button says the limit is reached, and the details are typed in.",
@@ -67,14 +61,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   const edit = roleCan(me.role, "settings");
   const billing = roleCan(me.role, "billing");
   const owner = me.role === "Owner";
-  // Sales and Finance have Your account only: Dealership is not theirs to see, a link to it goes back to Settings, and each action checks
-  // again on the server.
-  // Monthly limits are for whoever sees Billing (owners and managers), as the save checks.
-  const dealership = edit ? DEALERSHIP.filter(([k]) => (k !== "demo" || resettable) && (k !== "limits" || billing)) : [];
-  const asked = sp.section === "marketing" ? "business" : sp.section;
-  if (!edit && DEALERSHIP.some(([k]) => k === asked)) redirect("/settings");
-  const all = [...ACCOUNT, ...dealership];
-  const [section, , about] = all.find(([k]) => k === asked) ?? all[0];
+  // Sales and Finance have You only: the dealership's parts are not theirs to see, a link to one goes back to Settings, and each action
+  // checks again on the server. Monthly limits are for whoever sees Billing (owners and managers), as the save checks.
+  if (sp.section) redirect(!edit && DEALERSHIP.includes(sp.section) ? "/settings" : `/settings#${PART_OF[sp.section] ?? "you"}`);
+  const parts = edit ? PARTS : PARTS.slice(0, 1);
 
   // The signed-in person as the team knows them (none for someone the dealer has not added, as the open app's own person at Test Motors).
   const mine = team.find((t) => (me.email ? t.email.toLowerCase() === me.email.toLowerCase() : t.name === me.name));
@@ -85,33 +75,18 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   return (
     <>
       <PageHeader title="Settings" />
-      <div className="grid grid-cols-1 gap-6 wide:grid-cols-[16rem_minmax(0,1fr)] lg:items-start">
-        <TabRow current={section} aria-label="Settings" className="scrollbar-none -mx-4 -my-1 flex gap-1 overflow-x-auto px-4 py-1 sm:-mx-1 sm:px-1 wide:sticky wide:top-24 wide:flex-col wide:overflow-visible">
-          {[["Your account", ACCOUNT], ["Dealership", dealership]].map(([group, items]) =>
-            (items as typeof all).length === 0 ? null : (
-              <div key={group as string} className="contents wide:flex wide:flex-col wide:gap-1 wide:[&+&]:mt-4">
-                {/* The group's name in the side list; on a phone the tabs run on in one row. */}
-                <p className="hidden px-3 pb-1 text-meta font-semibold text-text-2 wide:block">{group as string}</p>
-                {(items as typeof all).map(([k, label, line]) => (
-                  <Link
-                    key={k}
-                    href={k === all[0][0] ? "/settings" : `/settings?section=${k}`}
-                    aria-current={k === section ? "page" : undefined}
-                    className={`flex min-h-11 shrink-0 flex-col justify-center rounded-control px-3 wide:py-2.5 ${k === section ? "bg-card text-text ring-1 ring-inset ring-hairline" : "text-text-2 hover:bg-card hover:text-text"}`}
-                  >
-                    <span className="text-meta font-medium">{label}</span>
-                    {/* The line on what it changes: in the side list on a laptop; on a phone it is under the tabs, for the open one only. */}
-                    <span aria-hidden="true" className="hidden text-meta text-text-2 wide:block">{line}</span>
-                  </Link>
-                ))}
-              </div>
-            ),
-          )}
-        </TabRow>
-        <div className="flex min-w-0 flex-col gap-6">
-          <p className="-mb-2 text-body text-text-2 wide:hidden">{about}</p>
-
-          {section === "profile" && (
+      {parts.length > 1 && (
+        // The parts, one tap each, in view while the page scrolls (under the page's own bar from 1024px).
+        <nav aria-label="Settings" className="sticky top-0 z-10 -mx-4 -my-2 flex flex-wrap gap-1 bg-surface px-4 py-2 sm:-mx-1 sm:px-1 lg:top-20">
+          {parts.map(([k, label]) => (
+            <a key={k} href={`#${k}`} className="flex min-h-11 flex-1 items-center justify-center rounded-control px-3 text-meta font-medium text-text-2 hover:bg-card hover:text-text sm:flex-none">
+              {label}
+            </a>
+          ))}
+        </nav>
+      )}
+      <div className="flex flex-col gap-10">
+        <Part part={parts[0]}>
             <Panel title="Profile" action={mine && <ProfileEdit name={mine.name} phone={mine.phone} />}>
               {mine ? (
                 <>
@@ -122,11 +97,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
                 <p className="max-w-measure text-body">You are not on this dealer&apos;s team yet. {edit ? "Add yourself in Team." : "Ask an owner or manager to add you."}</p>
               )}
             </Panel>
-          )}
-
-          {section === "emails" && <Notifications mine={mine} rows={rows} waOn={waOn} waMode={waMode} />}
-
-          {section === "business" && (
+          <Notifications mine={mine} rows={rows} waOn={waOn} waMode={waMode} />
+        </Part>
+        {edit && (
+          <>
+            <Part part={PARTS[1]}>
             <>
               {/* Read first, changed in the house dialog (#141). The hours one day to a line, as a shop's door and Google show them. */}
               <Panel title="Business details" action={<BusinessEdit name={name} profile={profile} />}>
@@ -157,28 +132,27 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
                 <Link href="/billing" className={`font-medium text-accent-text underline underline-offset-2 ${tapArea}`}>Billing</Link>
               </p>
             </>
-          )}
-
-          {section === "targets" && (
-            <Panel title="Timings" action={<TargetsEdit settings={s} />}>
-              <Facts items={[["Reply to a new lead within", `${s.leadSlaHours} hours`], ["Test drive slot", `${s.driveSlotMinutes} minutes`]]} />
-            </Panel>
-          )}
-
-          {section === "limits" && <Limits />}
-
-          {section === "team" && <Team team={team} me={me} owner={owner} rows={rows} waOn={waOn} />}
-
-          {section === "routing" && (
             <Panel title="Where leads go" action={<LeadEmailsEdit settings={s} />}>
               <Facts items={[["Send new leads to", s.leadEmails.length ? s.leadEmails.join(", ") : profile.leadEmail ? "The site's own address" : "Not set, so new leads cannot be sent yet", "[overflow-wrap:anywhere]"]]} />
               <TestEmail />
             </Panel>
-          )}
-
-          {section === "services" && <Services synced={synced} listingSite={listingSite} listingUrl={listingUrl} name={name} profileLeadEmail={Boolean(profile.leadEmail)} team={team.length} phones={team.filter((t) => t.phone && t.role !== "Finance").length} billing={billing} />}
-
-          {section === "demo" && (
+            <Panel title="Timings" action={<TargetsEdit settings={s} />}>
+              <Facts items={[["Reply to a new lead within", `${s.leadSlaHours} hours`], ["Test drive slot", `${s.driveSlotMinutes} minutes`]]} />
+            </Panel>
+            </Part>
+            <Part part={PARTS[2]}>
+              <Team team={team} me={me} owner={owner} rows={rows} waOn={waOn} />
+            </Part>
+            <Part part={PARTS[3]}>
+              <Services synced={synced} listingSite={listingSite} listingUrl={listingUrl} name={name} profileLeadEmail={Boolean(profile.leadEmail)} team={team.length} phones={team.filter((t) => t.phone && t.role !== "Finance").length} billing={billing} />
+              {billing && (
+                <div id="limits" className="scroll-mt-20 lg:scroll-mt-40">
+                  <Limits />
+                </div>
+              )}
+            </Part>
+            {resettable && (
+              <div id="demo" className="scroll-mt-20 lg:scroll-mt-40 wide:ml-[16rem]">
             <Panel title="Start again">
               <p className="max-w-measure text-body">Put the leads, bookings, reviews, marketing and settings back as they started.</p>
               <FormActions>
@@ -187,10 +161,26 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
                 </ActButton>
               </FormActions>
             </Panel>
-          )}
-        </div>
+              </div>
+            )}
+          </>
+        )}
       </div>
     </>
+  );
+}
+
+// A part of the page: its name and what it holds on the left from 1024px (above on a phone), its panels beside it. Its id is the anchor
+// the row at the top and the old addresses go to; scroll-mt keeps its heading clear of that row (and the page's bar from 1024px).
+function Part({ part: [id, title, line], children }: { part: readonly [string, string, string]; children: React.ReactNode }) {
+  return (
+    <section id={id} className="grid scroll-mt-20 grid-cols-1 gap-4 border-t border-hairline pt-6 first:border-t-0 first:pt-0 lg:scroll-mt-40 wide:grid-cols-[14rem_minmax(0,1fr)] wide:gap-8">
+      <div className="flex flex-col gap-0.5 wide:sticky wide:top-40 wide:self-start">
+        <h2 className="text-heading font-semibold">{title}</h2>
+        <p className="text-meta text-text-2">{line}</p>
+      </div>
+      <div className="flex min-w-0 flex-col gap-6">{children}</div>
+    </section>
   );
 }
 
@@ -215,7 +205,7 @@ async function Notifications({ mine, rows, waOn, waMode }: { mine: Mine; rows: R
           {!wa && waOn && mine.role !== "Finance" && (
             <p className="text-meta text-text-2">
               Add your mobile phone in{" "}
-              <Link href="/settings" className={`font-medium text-accent-text underline underline-offset-2 ${tapArea}`}>Profile</Link> to get alerts on WhatsApp.
+              <a href="#you" className={`font-medium text-accent-text underline underline-offset-2 ${tapArea}`}>Profile</a> to get alerts on WhatsApp.
             </p>
           )}
         </Panel>

@@ -43,7 +43,7 @@ test.describe("on a 390px phone", () => {
       ["/leads?per=10", (p) => p.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Next" })],
       ["/leads?per=10&page=2", (p) => p.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Previous" })],
       ["/billing", (p) => p.getByRole("link", { name: "Ask us to change them" })],
-      ["/settings?section=business", (p) => p.locator("main").getByRole("link", { name: "Billing", exact: true })],
+      ["/settings?section=business", (p) => p.locator("main").getByText(/^Your plan, and what we set up/).getByRole("link", { name: "Billing", exact: true })],
     ];
     for (const [path, find] of controls) {
       await page.goto(path);

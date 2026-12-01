@@ -11,7 +11,7 @@ const WHERE: Record<RefKind, { noun: string; href: (id: string) => string }> = {
   review: { noun: "review", href: () => "/reviews" },
   post: { noun: "post", href: () => "/marketing?tab=posts" },
   ad: { noun: "ad", href: () => "/marketing?tab=posts" },
-  team: { noun: "team member", href: () => "/settings?section=team" },
+  team: { noun: "team member", href: () => "/settings#team" },
 };
 
 export type RefView = { label: string; href?: string };

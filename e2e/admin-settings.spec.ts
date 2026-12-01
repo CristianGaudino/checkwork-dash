@@ -82,22 +82,22 @@ test("a person's dialog changes their name, phone and notifications, and the lis
   await expect(page.getByText(`${name} R`)).toHaveCount(0);
 });
 
-test("the sections are one at a time, in two groups; services say what is connected, WhatsApp among them", async ({ page }) => {
+test("Settings is one page in parts; services say what is connected, WhatsApp among them", async ({ page }) => {
   await page.goto("/settings");
   // Your account first: the profile, read first.
   await expect(page.getByRole("region", { name: "Profile" })).toContainText("aoife@example.com");
-  await page.goto("/settings?section=business");
   // The business details are read first, and changed in the house dialog (#141).
   const details = page.getByRole("region", { name: "Business details" });
   await expect(details).toContainText("Checkwork Motors");
   await details.getByRole("button", { name: "Edit business details" }).click();
   await expect(page.getByRole("dialog", { name: "Business details" }).getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Checkwork Motors");
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("region", { name: "Team" })).toHaveCount(0); // one section at a time
+  await expect(page.getByRole("region", { name: "Team" })).toBeVisible(); // one page, every part on it
   await expect(page.getByRole("region", { name: "Your plan" })).toHaveCount(0); // in Billing now, with a link
-  await expect(page.getByRole("main").getByRole("link", { name: "Billing", exact: true })).toHaveAttribute("href", "/billing");
+  await expect(page.getByText(/^Your plan, and what we set up/).getByRole("link", { name: "Billing", exact: true })).toHaveAttribute("href", "/billing");
   await page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Services", exact: true }).click();
-  await expect(page).toHaveURL(/section=services/);
+  await expect(page).toHaveURL(/\/settings#services$/);
+  await expect(page.getByRole("heading", { name: "Services", exact: true })).toBeInViewport();
   const social = page.getByRole("row", { name: /Facebook and Instagram posting/ });
   // The three outward services are simulated on the demo, so they read as connected; lead email shows its true state.
   await expect(social).toContainText("Connected");
@@ -112,9 +112,15 @@ test("the sections are one at a time, in two groups; services say what is connec
   await expect(page.getByRole("region", { name: "Website connection" })).toHaveCount(0);
 });
 
-test("on a phone the tab row opens scrolled to the open section", async ({ page }) => {
-  await page.goto("/settings?section=services");
-  await expect(page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Services", exact: true })).toBeInViewport({ ratio: 1 });
+test("an old address goes to the part that holds it now, and the row of parts stays in view", async ({ page }) => {
+  await page.goto("/settings?section=targets");
+  await expect(page).toHaveURL(/\/settings#business$/);
+  await expect(page.getByRole("heading", { name: "Business", exact: true })).toBeInViewport();
+  await page.goto("/settings?section=limits");
+  await expect(page).toHaveURL(/\/settings#limits$/);
+  await expect(page.getByRole("region", { name: "Monthly limits" }).getByRole("heading")).toBeInViewport();
+  await expect(page.getByRole("navigation", { name: "Settings" })).toBeInViewport();
+  await expect(page.getByRole("navigation", { name: "Settings" }).getByRole("link")).toHaveText(["You", "Business", "Team", "Services"]);
 });
 
 test("the plan's rules we set are in Billing", async ({ page }) => {
@@ -130,8 +136,9 @@ test("Sales and Finance have their own account only: the dealership's sections s
       await expect(page, `${role} ${section}`).toHaveURL(/\/settings$/);
       await expect(page.getByRole("region", { name: "Profile" })).toBeVisible();
     }
-    const tabs = page.getByRole("navigation", { name: "Settings" }).getByRole("link");
-    await expect(tabs).toHaveText(["Profile", "Notifications"].map((t) => new RegExp(`^${t}`)));
+    // Their own part only: no row of parts, nothing of the dealership's.
+    await expect(page.getByRole("navigation", { name: "Settings" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Business details" })).toHaveCount(0);
     await page.goto("/settings?section=emails");
     await expect(page.getByRole("region", { name: "Notifications on this device" })).toBeVisible();
     // Finance has no WhatsApp column; Sales has one, with a phone on their profile.

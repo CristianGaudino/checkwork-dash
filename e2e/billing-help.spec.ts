@@ -27,7 +27,7 @@ test("the owner sees their plan, its allowance and pay as you go, and opens a bi
   await expect(page.getByText("80%")).toHaveCount(0);
   // The limits are not edited here: Change limits goes to Settings.
   await expect(page.getByRole("button", { name: "Edit monthly limits" })).toHaveCount(0);
-  await expect(payg.getByRole("link", { name: "Change limits" })).toHaveAttribute("href", "/settings?section=limits");
+  await expect(payg.getByRole("link", { name: "Change limits" })).toHaveAttribute("href", "/settings#limits");
 
   // The bills, on the same page: this month first, as an estimate; last month is the latest bill.
   const bills = page.getByRole("region", { name: "Bills" });
@@ -43,8 +43,8 @@ test("the owner sees their plan, its allowance and pay as you go, and opens a bi
 test("the owner sets the monthly limits in Settings, never above ours, and Billing shows them", async ({ page }) => {
   await page.goto("/billing");
   await page.getByRole("region", { name: "Pay as you go" }).getByRole("link", { name: "Change limits" }).click();
-  await expect(page).toHaveURL(/\/settings\?section=limits$/);
-  await expect(page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Monthly limits", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page).toHaveURL(/\/settings#limits$/);
+  await expect(page.getByRole("region", { name: "Monthly limits" }).getByRole("heading")).toBeInViewport();
   // What the plan includes, in Billing's words: alerts, not every WhatsApp message.
   const panel = page.getByRole("region", { name: "Monthly limits" });
   await expect(panel.getByRole("row").filter({ hasText: "WhatsApp" })).toContainText("500 alerts included");
