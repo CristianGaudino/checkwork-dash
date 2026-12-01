@@ -122,7 +122,8 @@ async function Figures({ w, view, months: choices, now, name, whole }: { w: Wind
       <div className="flex max-w-measure flex-col gap-2 text-body">
         <p>
           {sold ? `You sold ${plural(sold, "car")}` : "No cars sold"}
-          {whole && s.sales.valueEur ? ` for ${fmtCompactEur(s.sales.valueEur)}` : ""}{p.stock.sold ? `, ${moreThan(sold, p.stock.sold, than)}` : ""}.{" "}
+          {/* The value is of recorded sales only, so it shows only when every car sold has its sale recorded. */}
+          {whole && s.sales.valueEur && s.sales.count === sold ? ` for ${fmtCompactEur(s.sales.valueEur)}` : ""}{p.stock.sold ? `, ${moreThan(sold, p.stock.sold, than)}` : ""}.{" "}
           {s.leads.total ? `${plural(s.leads.total, "person", "people")} got in touch${p.leads.total ? `, ${moreThan(s.leads.total, p.leads.total, than)}` : ""}.` : "No one got in touch."}
           {s.replies.medianInHoursMin !== null && ` You usually reply in ${waitWords(s.replies.medianInHoursMin)} when you're open`}
           {s.replies.medianInHoursMin !== null && (s.replies.medianOutOfHoursMin !== null ? ` and ${waitWords(s.replies.medianOutOfHoursMin)} when you're closed.` : ".")}

@@ -13,6 +13,7 @@ import { Panel, adminButtonQuiet, rowButton, rowDanger } from "./kit";
 import { RowMenu } from "./RowMenu";
 import { CameraIcon, MoreIcon } from "@/components/stock/icons";
 import { press } from "@/components/ui";
+import { switchedDealer } from "@/lib/tenancy/drawn-for";
 
 // The photos as a grid of small tiles, the first marked as the main one. The same for a saved car and one being added. Three across on a
 // phone, so twenty photos stay a short block. A photo is its own button: pressed, its menu has Make main, Edit and Remove (the corner dots
@@ -96,7 +97,9 @@ export function CarPhotos({ carId, photos, max }: { carId: string; photos: Photo
             break;
           }
           added++;
-        } catch {
+        } catch (e) {
+          // Refused because another tab switched dealer: the error page says so. Refreshing here would redraw it as the other dealer's car.
+          if (switchedDealer(e)) throw e;
           setSaid("That photo could not be added. Try another.");
           failed = true;
           break;

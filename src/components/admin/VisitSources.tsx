@@ -77,7 +77,8 @@ function Row({ f, best, max, icon, sub = false }: { f: SourceFigures; best: bool
         <span className={`@xl:text-right ${trend}`}>{f.change}</span>
         <span className="text-text-2 @xl:text-right">
           {plural(f.leads, "lead")}
-          {f.rate !== null && f.leads > 0 && <span className="@xl:block"> ({inEvery(f.rate)} visits)</span>}
+          {/* From the counts, not the rounded rate, which is 0 for 1 lead in over 2,000 visits. */}
+          {f.visits > 0 && f.leads > 0 && <span className="@xl:block"> ({inEvery((f.leads / f.visits) * 100)} visits)</span>}
         </span>
       </span>
     </div>

@@ -12,7 +12,7 @@ import { ChevronDownIcon, ChevronRightIcon } from "@/components/stock/icons";
 import { getSettings } from "@/lib/admin/collections";
 import { INTEGRATIONS, type IntegrationId, integrationText, modeOf } from "@/lib/integrations";
 import { removeTeamAction, resetDemoAction, signOutPersonAction } from "./actions";
-import { fmtDate, fmtNum } from "@/lib/admin/format";
+import { fmtDate, fmtNum, plural } from "@/lib/admin/format";
 import { mayResetDemo } from "@/lib/admin/docs";
 import { syncLine } from "@/components/admin/SyncPanel";
 import { syncStatus } from "@/lib/donedeal/sync";
@@ -90,7 +90,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
       team: team.length === 1 ? "1 person" : `${team.length} people`,
       routing: s.leadEmails.length ? (s.leadEmails.length === 1 ? s.leadEmails[0] : `${s.leadEmails[0]} and ${s.leadEmails.length - 1} more`) : profile.leadEmail ? "The site's own address" : "Not set",
       services: `${INTEGRATIONS.filter((i) => (i.id !== "donedeal" || synced) && modes.get(i.id) !== "off").length} connected`,
-      targets: `Reply within ${s.leadSlaHours} hours`,
+      targets: `Reply within ${plural(s.leadSlaHours, "hour")}`,
       limits: usage ? `${eur(PAID.reduce((t, k) => t + usage[k].costEur, 0))} spent this month` : "",
     };
     return (
@@ -188,7 +188,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
 
           {section === "targets" && (
             <Panel label="Timings">
-              <Facts items={[["Reply to a new lead within", `${s.leadSlaHours} hours`], ["Test drive slot", `${s.driveSlotMinutes} minutes`]]} />
+              <Facts items={[["Reply to a new lead within", plural(s.leadSlaHours, "hour")], ["Test drive slot", `${s.driveSlotMinutes} minutes`]]} />
             </Panel>
           )}
 

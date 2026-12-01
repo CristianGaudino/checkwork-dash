@@ -54,17 +54,6 @@ export function filterLeads(leads: Lead[], f: LeadFilter, today = "", slaHours =
     .sort((a, b) => b.createdAt - a.createdAt);
 }
 
-export function countByStatus(leads: Lead[]): Record<LeadStatus, number> {
-  const out = Object.fromEntries(LEAD_STATUSES.map((s) => [s, 0])) as Record<LeadStatus, number>;
-  for (const l of leads) out[l.status]++;
-  return out;
-}
-
-// The status tabs' counts under the search and filters chosen, all but the status itself, so each tab counts what it would list (#85).
-export function statusCounts(leads: Lead[], f: LeadFilter, today = "", slaHours = 24, now = Date.now()): Record<LeadStatus, number> {
-  return countByStatus([...filterLeads(leads, { ...f, status: undefined }, today, slaHours, now), ...filterLeads(leads, { ...f, status: "spam" }, today, slaHours, now)]);
-}
-
 // The ones To answer now shows red (answerNow: late, urgent or a follow-up overdue) first, the rest keep their order.
 export function urgentFirst(leads: Lead[], now: number, today: string, slaHours: number): Lead[] {
   const pinned = (l: Lead) => answerNow(l, now, today, slaHours);

@@ -135,7 +135,7 @@ export function CarForm({ car, at, cost, reg: startReg = "", photosMax, suggeste
               </Field>
             ))}
             {group === "Price" && cost && (
-              <div id="cost" className="flex scroll-mt-24">
+              <div id={only ? undefined : "cost"} className="flex scroll-mt-24">
                 <Field label="Cost price (€)" hint="Only people who see margins see this" error={errors.costEur} className="flex-1">
                   <input name="costEur" type="number" min={0} step={50} inputMode="numeric" defaultValue={cost.eur ?? ""} className={adminInput} />
                 </Field>

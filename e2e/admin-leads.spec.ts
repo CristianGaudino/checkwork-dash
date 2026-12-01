@@ -29,6 +29,8 @@ test("filters by status and search, and keeps the filter in the link", async ({ 
 
 test("open a lead, change who has it and its status, add a note", async ({ page }) => {
   await page.goto("/leads?status=new");
+  // A stage is a view of All, so the address says so and taking the stage off stays on All.
+  await expect(page).toHaveURL(/view=all/);
   await page.getByRole("list", { name: "Leads" }).getByRole("listitem").first().getByRole("link").first().click();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   // Where it stands and Salesperson are drop-downs (#135, #136); a note is written in the house dialog (#138).

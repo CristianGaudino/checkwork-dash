@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { LeadStatusBadge } from "@/components/admin/badges";
 import { Badge, EmptyState, PageHeader, Segmented, TableFooter, TableToolbar, WhoseSwitch, pageOf, rowButtonStrong, type FilterGroup, type TaskUrgency } from "@/components/admin/kit";
 import { Suspense } from "react";
@@ -33,7 +34,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
   const all = everyLead.filter(onLeadsList);
   const today = dublinDay();
   const at = now(); // one clock for the badges, the pinning and To answer, so they agree
-  const view = sp.view === "all" || f.status ? "all" : "answer";
+  const view = sp.view === "all" ? "all" : "answer";
   const due = all.filter((l) => followUpDue(l, today)).length;
   const late = filterLeads(all, { q: "", late: true }, today, leadSlaHours, at).length;
   const me = await currentMember();
@@ -53,6 +54,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
     for (const [k, v] of Object.entries(over)) if (v) p.set(k, v); else p.delete(k);
     return `/leads${p.size ? `?${p}` : ""}`;
   };
+  // A stage narrows All, so it carries view=all: taking the stage off then stays on All, not To answer. Old ?status= links land here too.
+  if (f.status && view !== "all") redirect(hrefWith({ view: "all", mine: undefined }));
 
   // To answer, by the Overview's rule (leadsToAnswer), under the search and filters; For me as the Overview's (forPerson). Salesperson wins.
   const mine = sp.mine === "1" && Boolean(me.name) && !f.with;

@@ -5,4 +5,5 @@ export const DRAWN_FOR_HEADER = "x-cw-dealer";
 export const DEALER_SWITCHED = "You switched dealer. Reload the page.";
 // The digest the refusal carries to the browser, where the message itself is hidden in a build (src/app/error.tsx).
 export const DEALER_SWITCHED_DIGEST = "DEALER_SWITCHED";
+export const switchedDealer = (e: unknown) => (e as { digest?: unknown } | null)?.digest === DEALER_SWITCHED_DIGEST;
 
