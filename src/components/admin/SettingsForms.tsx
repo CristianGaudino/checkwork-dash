@@ -62,7 +62,7 @@ export const TargetsEdit = ({ settings }: { settings: DealerSettings }) => (
   </EditDialog>
 );
 export const LeadEmailsEdit = ({ settings }: { settings: DealerSettings }) => (
-  <EditDialog title="Lead emails" what="lead emails" saved={SAVED}>
+  <EditDialog title="Where leads go" what="lead emails" saved={SAVED}>
     {(done) => <LeadEmailsForm settings={settings} done={done} />}
   </EditDialog>
 );

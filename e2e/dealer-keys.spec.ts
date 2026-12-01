@@ -5,7 +5,7 @@ test("Settings has no key form or remove button, for an owner or the demo", asyn
   for (const dealer of ["test-motors", "checkwork-motors"]) {
     await context.addCookies([{ name: "checkwork-dealer", value: dealer, url: baseURL! }]);
     await page.goto("/settings?section=services");
-    await expect(page.getByRole("heading", { name: "Connected services" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Services we set up" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Your accounts" })).toHaveCount(0);
     await expect(page.locator('input[type="password"]')).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Remove|Connect|Replace/ })).toHaveCount(0);
