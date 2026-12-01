@@ -9,7 +9,7 @@ import { EVENTS, defaultAlerts, eventText, staffErrors, type EventId } from "@/l
 
 export const CHANNELS = ["push", "email", "whatsapp"] as const;
 export type Channel = (typeof CHANNELS)[number];
-export const CHANNEL_LABELS: Record<Channel, string> = { push: "Push", email: "Email", whatsapp: "WhatsApp" };
+export const CHANNEL_LABELS: Record<Channel, string> = { push: "Pop-up", email: "Email", whatsapp: "WhatsApp" };
 
 // The WhatsApp alerts, and two of the dashboard's own: a lead or booking given to you (push) and the morning follow-ups (email).
 export type NotifyEvent = EventId | "assigned" | "follow-ups";
@@ -61,11 +61,11 @@ export function readGrid(get: (channel: Channel) => string[], shown: NotifyEvent
   return { push: one("push"), email: one("email"), whatsapp: one("whatsapp") };
 }
 
-// How a person is reached, for the team list: "WhatsApp, email". Push only with a device turned on, WhatsApp only with a phone on a
+// How a person is reached, for the team list: "WhatsApp, email". Pop-up (push) only with a device turned on, WhatsApp only with a phone on a
 // connected WhatsApp; "The app only" when nothing goes outside it.
 export function reachLine(p: Prefs, role: Role, has: { devices: boolean; whatsapp: boolean }, events: NotifyEvent[]): string {
   const any = (c: Channel) => events.some((e) => gets(p, role, c, e));
-  const ways = [has.whatsapp && any("whatsapp") && "WhatsApp", has.devices && any("push") && "push", any("email") && "email"].filter((w): w is string => Boolean(w));
+  const ways = [has.whatsapp && any("whatsapp") && "WhatsApp", has.devices && any("push") && "pop-up", any("email") && "email"].filter((w): w is string => Boolean(w));
   return ways.length ? ways.map((w, i) => (i === 0 ? w[0].toUpperCase() + w.slice(1) : w)).join(", ") : "The app only";
 }
 

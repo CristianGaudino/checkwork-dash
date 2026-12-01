@@ -7,7 +7,7 @@ This app is the dealer dashboard, at the root of https://www.dash.checkwork.ie (
 Every dealer has every part of the dashboard (#212, owner): no plan picker, no parts switched on or off, no "not in your plan" screen.
 What still differs between dealers is what they connect and what their role allows: a service that needs the dealer's own keys (social
 and ads, WhatsApp, review replies, stock alert emails) says "Not connected" where it is used until Checkwork connects it (Settings,
-Connected services; simulated on a demo dealer), and permissions are checked on the server by role (`src/lib/permissions.ts`). Our own
+Services; simulated on a demo dealer), and permissions are checked on the server by role (`src/lib/permissions.ts`). Our own
 paid services (the registration lookup, history checks, AI writing) work for every dealer within their monthly limits. Stock kept in the
 dashboard or synced from a listing site follows where the stock comes from. The proxy only checks the Access token: it reads no
 directory. What a dealer pays for is their profile's `plan`, a billing fact only (Billing and Help, below). Before #212 a dealer's plan was
@@ -41,16 +41,16 @@ permissions, each checked on the server in every page and action that needs it (
   (`car-costs`), never in the public car data.
 - **A page the role cannot open** (Margins, Reports, Activity, Data requests, Billing) says so and who it is for, worded from these rules
   (`whoCan`, `NotForRole`), with the way back to the overview. The page returns it before reading anything, so nothing of it shows.
-- **Settings** (#142) is in two groups, as Slack, HubSpot and Shopify split theirs, one section at a time (`?section=`):
+- **Settings** (#142, #251) is in two groups, as Slack, HubSpot and Shopify split theirs. `/settings` is one grouped list, as iPhone Settings, each row saying what it is set to now; a row opens its section on a page of its own (`?section=`) with a way back:
   - **Your account** (everyone): **Profile**, their own name and mobile phone (the email is shown: it is the sign-in address, changed by an
-    owner or manager in Team); **Notifications**, a grid of events by channel (push, email, WhatsApp) with only the events their role and the
+    owner or manager in Team); **Notifications**, a grid of events by channel (pop-up, email, WhatsApp) with only the events their role and the
     plan cover, quiet hours, their devices for push, and on a demo dealer the WhatsApp conversation to try. Each saves for the signed-in
     person only (`saveProfileAction`, `saveMyNotificationsAction`): who they are comes from the sign-in, never the form.
-  - **Dealership** (owners and managers): Business (details, hours, voice), Team, Lead routing (where new leads are emailed and the test
-    email), Connected services (WhatsApp's number, connection and this month's messages among them), Timings (the reply time and the test
+  - **Dealership** (owners and managers): Business (details, hours, voice), Team, Where leads go (where new leads are emailed and the test
+    email), Services (WhatsApp's number, connection and this month's messages among them), Timings (the reply time and the test
     drive slot, one dialog, `saveTargetsAction`) and Start again. Sales and Finance asking for one of these are sent back to `/settings`, and every action checks again.
 - **Team:** add people, change and remove them. Opening a person (the house dialog) changes their name, sign-in email, phone, role, their
-  notification grid and quiet hours, saved together (`savePersonAction`). The list says how each is reached ("WhatsApp, push, email";
+  notification grid and quiet hours, saved together (`savePersonAction`). The list says how each is reached ("WhatsApp, pop-up, email";
   push only with a device turned on, WhatsApp only with a phone and WhatsApp connected). A new person starts with their role's defaults
   (`roleDefaults` in `src/lib/notify-rules.ts`), kept as theirs (#150). A manager cannot add, change or remove an owner, or
   make anyone one. A team with an owner always keeps one, and the last person cannot be removed.
@@ -163,7 +163,7 @@ code path reaches another dealer's (#3, #4, #6; `src/lib/tenancy/`).
 - **Real visitor records only appear behind Cloudflare Access.** The admin shows seeded records plus what visitors send (leads, test drives, stock alerts). That is personal data, so on a deployed site the admin only answers with a valid Access token (checked in `src/proxy.ts`). `NEXT_PUBLIC_ADMIN_OPEN=1` skips the check and is for CI only: never set it on a deploy (where the directory is bound it counts for nothing, `src/lib/staff.ts` and `src/proxy.ts`). Only `next dev` is open without it. Any build, even one that forgot `APP_ENV`, is closed, and the demo bar's cookies (role, stock sync) only count for a demo dealer (`demoCookie` in `src/lib/tenancy/current.ts`).
 - **A demo dealer simulates the outward services, keys or not, except AI writing.** Posts, ads, review replies, WhatsApp, the registration lookup and history check, DoneDeal stock and AI writing go through `modeOf` (`src/lib/integrations.ts`; posting through `src/lib/admin/publishers.ts`). For a demo dealer each is simulated: it reports success marked `simulated`, and the admin records made-up figures so the flow can be shown. For any other dealer, with no keys they say "not connected"; with keys they say "not switched on" until the real adapter replaces the marked line. The one exception is AI writing (owner, 2026-11-22): with `ANTHROPIC_API_KEY` set a demo dealer's AI is real Claude (`modeOf("ai")` is "live", Settings shows it connected), and with no key (`next dev`, tests, E2E) it is the mock. Nothing else about the demo changes: it still never posts, advertises, sends or messages anyone. Lead email, the bot check and reviews are never simulated: Settings shows their true state. Unit tests pin all three modes.
 - **What visitors send reaches the admin.** A test drive booking and a stock alert are lead types in the one lead pipeline (consent, bot check, rate limit, retention). After a lead is stored, `src/lib/admin/real-leads.ts` copies it into the admin's collections (ids start `real-`) so the dealer can work it. The daily purge deletes the copies with the lead.
-- **Lead emails are a setting.** Settings, Lead routing: up to five addresses, a test button, and the dealer's profile `leadEmail` as the fallback.
+- **Lead emails are a setting.** Settings, Where leads go: up to five addresses, a test button, and the dealer's profile `leadEmail` as the fallback.
 - **What reaches each person, and how** (#142, `src/lib/notify-rules.ts`): one row per event, one column per channel, only where the channel
   really sends it. Push: the website requests (enquiry, trade-in, test drive, service, finance) and a lead or booking given to you. Email:
   your follow-ups due, each morning. WhatsApp: every WhatsApp alert. A role gets every event, the Monday summary only with the full
@@ -549,7 +549,7 @@ the words for them are in `src/lib/leads/contact-topics.ts`; the steps and cards
 
 A way alerts reach a person, not a page (#142): each person's WhatsApp column in Settings, Notifications (once their
 phone is in their Profile and WhatsApp is connected; never for Finance), and the dealership's number, connection and this month's messages in
-Connected services. `/whatsapp` redirects there (owners and managers) or to Notifications (everyone else). On the demo it is simulated
+Services. `/whatsapp` redirects there (owners and managers) or to Notifications (everyone else). On the demo it is simulated
 (integration `whatsapp`): Notifications has Try WhatsApp, the dealer's WhatsApp as a phone beside a smaller buyer's phone, and nothing leaves
 the site.
 
@@ -621,7 +621,7 @@ app store and no outside service.
 - **Media library** (`mediaStore`, tab Media): photos (JPEG, PNG, WebP; shrunk to 1,600px on the device) and videos (MP4, MOV, up to 15 MB and 90 seconds on the demo; length read in the browser and checked loosely on the server), optionally tagged to a car. Stored in R2 under `media/` in the `LEAD_PHOTOS` bucket and served by `/media-files`; with no bucket a data URL is kept in memory. Rules in `src/lib/admin/media-rules.ts`. It answers single byte ranges (206, or 416 past the end), which Safari needs to play a video.
 - **Calendar**: a week of scheduled and posted posts and started ads (`calendarWeek`); drafts are not on it. A post on it opens its page.
 - **Drafts** (#93): a post's page is `/marketing/posts/[id]`. A draft or a scheduled post opens there in the composer, filled in from what was saved, and saving, posting or scheduling updates the same post (`composeAction` with `id`, under the same checks as a new one). A post that went out is shown read-only with its figures. Post now (from a row too) needs what the post's format needs (`readyToPost`).
-- **Social and ads**: Marketing (posts, calendar and media) is there for every dealer; posting needs the dealer's accounts connected (Settings, Connected services). Stock alerts are on Customers.
+- **Social and ads**: Marketing (posts, calendar and media) is there for every dealer; posting needs the dealer's accounts connected (Settings, Services). Stock alerts are on Customers.
 - **AI writing** (#179): `writeAction` (`src/lib/ai/actions.ts`) checks the monthly cap, builds the facts from the records (the browser sends ids only), writes with the model in the billing settings, then counts the action under that model. With no `ANTHROPIC_API_KEY` (local `next dev`, tests, E2E) `writeWithAI` is the mock in `src/lib/ai/mock.ts` (deterministic, facts only, dashes stripped, 700 ms pause). With `ANTHROPIC_API_KEY` set as a Worker secret (`npx wrangler secret put ANTHROPIC_API_KEY`) it is real Claude instead (`src/lib/ai/claude.ts`, every prompt in one place), for the demo dealer too, under the same monthly cap, ceiling and `AI_LIMITER` as any dealer. The demo's AI usage is a `real-` record that the demo reset keeps (the seeded lines still reset), so its fair use is a real monthly one, not a daily one. A refusal, a cut-off answer or an error is a failed write, not counted, and the facts and text are never logged. Limits: our fair use of `AI_FAIR_USE` actions a month (AI writing is never billed, so the dealer sets no limit on it), `AI_LIMITER` of 10 calls a minute per dealer (wrangler.jsonc, namespace 3003, 4003 on dev; Cloudflare counts it per location), short prompts (a message or review is cut to 600 characters; phone numbers and emails are taken out of the facts and the draft, and the dealer's own are put back in the answer) and `max_tokens` 2048. Set a spend limit on the Claude Console workspace too. `AIWriter` / `AITextarea` show the button, adjust chips, Undo and an "AI draft" label. Used in the post composer, the car description, the lead page (Draft a reply) and review replies.
 
 ## Where things are
@@ -651,7 +651,7 @@ app store and no outside service.
 
 ## Connecting a service
 
-Each service in `integrations.ts` lists the settings it needs. Settings, Connected services shows which are on. The sending and publishing code for Meta, Google Ads and the stock alert emails is not written: the place for it is marked in `publishers.ts`.
+Each service in `integrations.ts` lists the settings it needs. Settings, Services shows which are on. The sending and publishing code for Meta, Google Ads and the stock alert emails is not written: the place for it is marked in `publishers.ts`.
 
 **Whose key it is** (#26). `perDealer` on a service names the settings that are the dealer's own accounts; the rest of `env` is ours and stays a Worker secret.
 - Per dealer: the listing site key (`DONEDEAL_API_KEY`), Google Business (`GOOGLE_BUSINESS_LOCATION`, `GOOGLE_BUSINESS_REFRESH_TOKEN`), Meta posting (`META_PAGE_ID`, `META_PAGE_ACCESS_TOKEN`, `META_INSTAGRAM_ID`), ads (`META_AD_ACCOUNT_ID`, `GOOGLE_ADS_CUSTOMER_ID`), WhatsApp (`WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`) and the stock alert emails' sending address (`NEWSLETTER_FROM_EMAIL`, its old name kept).
@@ -659,7 +659,7 @@ Each service in `integrations.ts` lists the settings it needs. Settings, Connect
 
 **Where a dealer's keys live.** `src/lib/dealer-secrets.ts`: a `secrets` collection in the dealer's own store. Each value is sealed with AES-GCM, under a key HKDF-derived from the Worker secret `DEALER_SECRETS_KEY` with the dealer's id as info, a random 12-byte iv, and the dealer and the setting's name as AAD, so a value read under another dealer or name fails. Stored as `v1.<iv>.<ciphertext>`; a new key version is added there to rotate (read the old, reseal under the new). The plaintext is never stored, returned to a browser, logged or put in Activity. Adapters and `isConnected` ask `secretFor(name)` / `missingEnv`: for a per-dealer setting only the dealer's own saved value counts, never an app-wide variable (one leftover token would be every dealer's account), so a service that was a Worker secret must be set per dealer through the owner API. A value that cannot be opened (no `DEALER_SECRETS_KEY`, or a different one) makes `secretFor` give nothing, and the service reads as not connected. Our settings stay Worker secrets.
 
-**In Settings** (Connected services): every role sees only "Connected" or "Not connected" for each service. A dealer never sets, replaces or removes a key (#80): Checkwork does it through the owner API (`docs/owner-api.md`), which calls `saveSecrets` and `removeSecrets`. Every change is in Activity with the service's name and no value. Scripts may write the same way through `saveSecret` inside `runAsDealer`.
+**In Settings** (Services): every role sees only "Connected" or "Not connected" for each service. A dealer never sets, replaces or removes a key (#80): Checkwork does it through the owner API (`docs/owner-api.md`), which calls `saveSecrets` and `removeSecrets`. Every change is in Activity with the service's name and no value. Scripts may write the same way through `saveSecret` inside `runAsDealer`.
 
 **One Auto** (the registration lookup and history checks, #170): one vehicle data provider, ours, so one key for every dealer
 (`ONE_AUTO_API_KEY`, a Worker secret in each environment; nothing per dealer). Before it goes live: a business account with Irish data

@@ -43,7 +43,7 @@ export function NotifyGrid({ rows, columns, value, role }: { rows: GridRow[]; co
   );
 }
 
-// The same, read: each event with the ways it reaches the person ("Push, WhatsApp"), "Off" where none. The page shows this; Edit opens the grid.
+// The same, read: each event with the ways it reaches the person ("Pop-up, WhatsApp"), "Off" where none. The page shows this; Edit opens the grid.
 export function NotifyList({ rows, columns, value, role }: { rows: GridRow[]; columns: Channel[]; value: Prefs; role: Role | null }) {
   return (
     <dl className="flex flex-col">
