@@ -54,8 +54,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             {/* The steps due now, or Rebook once it is over. A confirmed drive still to come has none: Cancel only. */}
             <DriveSteps drive={d} page />
             <div className="flex flex-col gap-1">
-              <label htmlFor="taking-them-out" className="text-meta text-text-2">Taking them out</label>
-              <PersonPicker id="taking-them-out" label="Taking them out" team={team} value={d.assignedTo} me={me.name} action={assignDriveAction.bind(null, d.id)} />
+              <label htmlFor="salesperson" className="text-meta text-text-2">Salesperson</label>
+              <PersonPicker id="salesperson" label="Salesperson" team={team} value={d.assignedTo} me={me.name} action={assignDriveAction.bind(null, d.id)} />
             </div>
           </Panel>
         </div>

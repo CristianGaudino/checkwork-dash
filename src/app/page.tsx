@@ -85,7 +85,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
                   {o.nextDrives.map((d) => {
                     const passed = d.startsAt < o.now;
                     const when = day(d.startsAt);
-                    const staff = !d.assignedTo ? "Not taken" : d.assignedTo === me.name ? "You" : d.assignedTo;
+                    const staff = !d.assignedTo ? "No one yet" : d.assignedTo === me.name ? "You" : d.assignedTo;
                     return (
                       <li key={d.id} className={row}>
                         <span className={`flex w-16 shrink-0 flex-col ${passed ? "text-text-2" : ""}`}>

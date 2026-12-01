@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 // The inbox shows made-up leads only (never the real lead table), filters through the URL, and a lead can be worked.
 test("filters by status and search, and keeps the filter in the link", async ({ page }) => {
-  await page.goto("/leads");
+  await page.goto("/leads?view=all");
   // How many the list holds, from its footer (a page shows 25 at most). The page has one footer; while a tab's rows replace the last ones
   // (a tap as the page hydrates) both can be in the page for a moment, so a count is read only once one is left.
   const footer = page.getByText(/^Showing 1 to /);
@@ -13,8 +13,12 @@ test("filters by status and search, and keeps the filter in the link", async ({ 
   await expect(footer).toHaveCount(1);
   const all = await total();
   expect(all).toBeGreaterThan(10);
-  await page.getByRole("link", { name: /^Won/ }).click(); // one tap, even as the page hydrates: TabRow leaves a swiped row where it is
+  // A stage is one of the filters, a narrower All.
+  await page.getByRole("button", { name: "Filters" }).click();
+  await page.getByRole("radio", { name: "Won" }).check();
   await expect(page).toHaveURL(/status=won/);
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Leads view" }).getByRole("link", { name: /^All/ })).toHaveAttribute("aria-current", "page");
   await expect.poll(total).toBeLessThan(all);
   await expect(footer).toHaveCount(1); // settled: one list, one footer
   await page.getByLabel("Search leads").fill("zzzz-nobody");
@@ -25,18 +29,18 @@ test("filters by status and search, and keeps the filter in the link", async ({ 
 
 test("open a lead, change who has it and its status, add a note", async ({ page }) => {
   await page.goto("/leads?status=new");
-  await page.getByRole("row").nth(1).getByRole("link").first().click();
+  await page.getByRole("list", { name: "Leads" }).getByRole("listitem").first().getByRole("link").first().click();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  // Where it stands and Who has it are drop-downs (#135, #136); a note is written in the house dialog (#138).
+  // Where it stands and Salesperson are drop-downs (#135, #136); a note is written in the house dialog (#138).
   const stage = page.getByLabel("Where it stands");
   await stage.click();
   await page.getByRole("option", { name: "Contacted", exact: true }).click();
   await expect(stage).toHaveValue("Contacted");
   await expect(page.getByTestId("toast")).toContainText(": Contacted");
-  const who = page.getByRole("combobox", { name: "Who has it" });
+  const who = page.getByRole("combobox", { name: "Salesperson" });
   await who.click();
   await page.getByRole("listbox").getByRole("option").nth(1).click(); // the list's, not the demo bar's select
-  await expect(who).not.toHaveValue("Not taken");
+  await expect(who).not.toHaveValue("No one yet");
   await page.getByRole("button", { name: "Add note" }).click();
   const dialog = page.getByRole("dialog", { name: "Add a note" });
   await dialog.getByLabel("Note").fill("Called, will visit on Saturday.");
@@ -48,16 +52,21 @@ test("open a lead, change who has it and its status, add a note", async ({ page 
 test("an unknown lead is a 404, and bad filters are ignored", async ({ page }) => {
   expect((await page.goto("/leads/not-a-lead"))!.status()).toBe(404);
   await page.goto("/leads?status=hacked&type=nope");
-  await expect.poll(async () => (await page.getByRole("row").count()) - 1).toBeGreaterThan(10); // the table streams in after the page
+  // The list it opens on, To answer, as if they were not there. The rows stream in after the page.
+  await expect(page.getByRole("navigation", { name: "Leads view" }).getByRole("link", { name: /^To answer/ })).toHaveAttribute("aria-current", "page");
+  await expect.poll(() => page.getByRole("list", { name: "Leads" }).getByRole("listitem").count()).toBeGreaterThan(5);
 });
 
 test("the list opens with what to answer now, and a lead moves on a step from its row, stays there done, with Undo (#94)", async ({ page, context }) => {
   // A 1280 laptop less a 17px Windows scrollbar. A row shows its next action (Call, Email or WhatsApp) and its menu, with the step in it.
   await page.setViewportSize({ width: 1263, height: 900 });
   await page.goto("/leads");
-  // The table fits: the flexible columns give way, never the row's buttons.
-  expect(await page.locator("table").evaluate((t) => t.parentElement!.scrollWidth - t.parentElement!.clientWidth)).toBeLessThanOrEqual(0);
-  const todo = page.getByRole("region", { name: /^To answer now/ });
+  // The list fits: the words give way, never the row's buttons, and nothing scrolls sideways.
+  const list = page.getByRole("list", { name: "Leads" });
+  await expect(list).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  for (const b of await list.getByRole("button", { name: /^More for / }).all()) expect((await b.boundingBox())!.x + 44).toBeLessThanOrEqual((await list.boundingBox())!.x + (await list.boundingBox())!.width + 1);
+  const todo = page.getByRole("list", { name: "Leads" });
   await expect(todo.getByRole("listitem").first().getByRole("link", { name: /^(Call|Email|WhatsApp)/ })).toBeVisible();
   // A row whose step takes it off the list (Mark contacted; an appointment set stays, to be followed up), clear of the first and last rows,
   // which other specs work at the same time.
@@ -97,7 +106,7 @@ test("the list opens with what to answer now, and a lead moves on a step from it
 
 test("a step pressed on a lead someone moved already is refused, and the row is not held as done (#94)", async ({ page, context }) => {
   await page.goto("/leads");
-  const todo = page.getByRole("region", { name: /^To answer now/ });
+  const todo = page.getByRole("list", { name: "Leads" });
   // The fourth row, clear of the rows other specs work at the same time.
   const href = (await todo.getByRole("listitem").nth(3).locator('a[href^="/leads/lead-"]').first().getAttribute("href"))!;
   const row = todo.getByRole("listitem").filter({ has: page.locator(`a[href="${href}"]`) });
@@ -124,7 +133,7 @@ test("a step pressed on a lead someone moved already is refused, and the row is 
 test("a lead marked spam from To answer now stays in place as Spam until reload, leaves the Overview count, and Undo brings it back (#56, #94)", async ({ page, context }) => {
   await page.setViewportSize({ width: 1263, height: 900 });
   await page.goto("/leads");
-  const todo = page.getByRole("region", { name: /^To answer now/ });
+  const todo = page.getByRole("list", { name: "Leads" });
   // The last row shown, as the other tests work the first.
   const href = (await todo.getByRole("listitem").last().locator('a[href^="/leads/lead-"]').first().getAttribute("href"))!;
   const row = todo.getByRole("listitem").filter({ has: page.locator(`a[href="${href}"]`) });
@@ -141,7 +150,7 @@ test("a lead marked spam from To answer now stays in place as Spam until reload,
   // Gone from the Overview's to-dos (all of them, on To do's own page). A count is no check: other specs add leads at the same time.
   await expect.poll(async () => (await other.goto("/to-do?mine=0"), other.locator(`main a[href="${href}"]`).count())).toBe(0);
   await other.goto("/leads");
-  await expect(other.getByRole("region", { name: /^To answer now/ }).locator(`a[href="${href}"]`)).toHaveCount(0);
+  await expect(other.getByRole("list", { name: "Leads" }).locator(`a[href="${href}"]`)).toHaveCount(0);
   // The lead says so. (That no count or report has it is reports.test.ts's and the others'.)
   await other.goto(href);
   await expect(other.getByText("Marked as spam. Left out of every list and report.")).toBeVisible();

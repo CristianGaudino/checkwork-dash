@@ -218,10 +218,10 @@ export async function LeadView({ id }: { id: string }) {
                 />
               </div>
             )}
-            {/* Who has it, and the day to get back to them (only while the lead is open: won and lost need none). */}
+            {/* Salesperson, and the day to get back to them (only while the lead is open: won and lost need none). */}
             <div className="flex flex-col gap-1">
               <label htmlFor="lead-owner" className="text-meta font-semibold">
-                Who has it
+                Salesperson
               </label>
               <PersonPicker id="lead-owner" team={settings.team.map((t) => t.name)} value={lead.assignedTo} me={me.name} action={assignLeadAction.bind(null, lead.id)} />
             </div>

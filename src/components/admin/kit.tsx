@@ -356,7 +356,8 @@ export const tapArea = "relative inline-block after:absolute after:left-1/2 afte
 
 // A page's views, one at a time (Today, Week, List): links, so the view is in the URL. Not a filter: a view changes how the page is laid out.
 // Too many for a small phone (Reports' four at 320px), it scrolls sideways as a tab row does, with the fade.
-export function Segmented({ items, label }: { items: { label: string; href: string; active: boolean }[]; label: string }) {
+// `count`: how many the view holds, after its words and quieter (Leads' To answer and All).
+export function Segmented({ items, label }: { items: { label: string; href: string; active: boolean; count?: number }[]; label: string }) {
   return (
     // As SummaryTabs: the tapped view is chosen at the tap (LinkPending).
     <TabRow current={items.find((i) => i.active)?.href ?? ""} aria-label={label} className="group/tabs scrollbar-none inline-flex max-w-full sm:self-start overflow-x-auto rounded-control bg-hairline p-1 dark:bg-surface dark:ring-1 dark:ring-inset dark:ring-hairline">
@@ -364,6 +365,7 @@ export function Segmented({ items, label }: { items: { label: string; href: stri
         <Link key={i.label} href={i.href} aria-current={i.active ? "page" : undefined} className={`inline-flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-[calc(var(--radius-control)-4px)] px-4 text-meta max-sm:flex-1 max-sm:px-3 font-medium ${i.active ? "bg-card text-text shadow-[0_1px_3px_rgb(22_26_51/0.18)] dark:bg-hairline group-has-data-pending/tabs:not-has-data-pending:bg-transparent group-has-data-pending/tabs:not-has-data-pending:text-text-2 group-has-data-pending/tabs:not-has-data-pending:shadow-none" : "text-text-2 hover:text-text has-data-pending:bg-card has-data-pending:text-text has-data-pending:shadow-[0_1px_3px_rgb(22_26_51/0.18)] dark:has-data-pending:bg-hairline"} ${press}`}>
           <LinkPending />
           {i.label}
+          {i.count !== undefined && <span className="ml-1.5 tabular-nums text-text-2">{fmtNum(i.count)}</span>}
         </Link>
       ))}
     </TabRow>

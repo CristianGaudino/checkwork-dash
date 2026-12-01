@@ -66,8 +66,8 @@ export async function loadToDo(mineParam: string | undefined) {
   // Deposits are our version only: with DoneDeal stock their page is not there, so their to-dos go too.
   const attention = o.attention.filter((a) => !(synced && a.key === "deposits"));
   const today = dublinDay();
-  // Whose it is, first in the row's detail: a name, You, or Not taken for a new lead or request nobody has yet.
-  const who = (name?: string) => (!name ? "Not taken" : name === me.name ? "You" : name);
+  // Whose it is, first in the row's detail: a name, You, or No one yet for a new lead or request nobody has yet.
+  const who = (name?: string) => (!name ? "No one yet" : name === me.name ? "You" : name);
 
   // One kind of to-do as rows: the first few records each with their own buttons, then one row for the rest.
   const rest = (key: string, n: number, one: string, many: string, href: string, urgency: TaskUrgency) =>

@@ -16,7 +16,7 @@ test("someone at two dealers switches between them, and each shows only its own 
   await expect(page.getByRole("button", { name: /^Test Motors/ })).toHaveAttribute("aria-current", "true");
 
   // Test Motors: none of the demo's leads or cars, and its own team.
-  await page.goto("/leads");
+  await page.goto("/leads?view=all");
   await expect(page.getByText("No leads match")).toBeVisible();
   await page.goto("/stock");
   await expect(page.getByText("No cars match")).toBeVisible();

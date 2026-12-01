@@ -60,11 +60,11 @@ test("the list filters, For me keeps the bookings given to me or nobody yet, and
   await expect(rows.nth(1)).toContainText("Completed");
   await page.getByRole("link", { name: "For me" }).click();
   await expect(page).toHaveURL(/mine=1/);
-  for (const row of await rows.all().then((r) => r.slice(1))) await expect(row).toContainText(/You|Not taken/);
+  for (const row of await rows.all().then((r) => r.slice(1))) await expect(row).toContainText(/You|No one yet/);
   await rows.filter({ hasText: "You" }).first().getByRole("link").first().click();
   await expect(page).toHaveURL(/\/test-drives\/drive-/);
   // The PersonPicker (#135) names the signed-in person (the demo's owner, the role the tests run as) You.
-  await expect(page.getByRole("combobox", { name: "Taking them out" })).toHaveValue("You");
+  await expect(page.getByRole("combobox", { name: "Salesperson" })).toHaveValue("You");
 });
 
 test("a booking is made in steps, and the same car's time is then taken", async ({ page }) => {

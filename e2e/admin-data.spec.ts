@@ -15,7 +15,7 @@ test("sales and finance have no data requests and no lead or customer exports; t
     expect((await page.request.get("/leads/export")).status()).toBe(404);
     expect((await page.request.get("/customers/export")).status()).toBe(404);
     await page.goto("/leads");
-    await expect(page.getByRole("link", { name: "Export CSV" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Download as a spreadsheet" })).toHaveCount(0);
   }
   await as(context, "Sales");
   const stock = await (await page.request.get("/stock/export")).text();
@@ -25,7 +25,7 @@ test("sales and finance have no data requests and no lead or customer exports; t
 test("an owner exports the filtered leads as a CSV, and a manager's stock export has the costs", async ({ page, context }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/leads?status=new");
-  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Export CSV" }).click()]);
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download as a spreadsheet" }).click()]);
   expect(file.suggestedFilename()).toMatch(/^leads-\d{4}-\d{2}-\d{2}\.csv$/);
   const csv = readFileSync((await file.path())!, "utf8").replace(/^﻿/, "");
   const [head, ...rows] = csv.trim().split("\r\n");

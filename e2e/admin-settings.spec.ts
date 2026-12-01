@@ -40,8 +40,8 @@ test("a team member is added, shows in the lead owner choices, and cannot be add
   page.once("dialog", (d) => d.accept());
   await page.keyboard.press("Escape");
   await page.goto("/leads");
-  await page.getByRole("row").nth(1).getByRole("link").first().click();
-  await page.getByRole("combobox", { name: "Who has it" }).click(); // a drop-down of the team (#135)
+  await page.getByRole("list", { name: "Leads" }).getByRole("listitem").first().getByRole("link").first().click();
+  await page.getByRole("combobox", { name: "Salesperson" }).click(); // a drop-down of the team (#135)
   await expect(page.getByRole("option", { name })).toHaveCount(1);
 });
 
