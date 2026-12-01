@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addMonths, daysSince, fmtCompact, fmtCompactEur, isIsoDay, isIsoMonth, fmtAgo, fmtAgoOn, fmtDateTime, fmtDay, fmtEur, fmtPct, fmtTime, monthChoices, plural, threeLetter } from "./format";
+import { addMonths, daysSince, fmtCompact, fmtCompactEur, isIsoDay, isIsoMonth, fmtAgo, fmtAgoOn, fmtDateTime, fmtDay, fmtEur, fmtPct, fmtTime, inEvery, monthChoices, plural, threeLetter } from "./format";
 
 describe("admin format", () => {
   const now = new Date("2026-11-10T12:00:00Z").getTime();
@@ -23,6 +23,7 @@ describe("admin format", () => {
     expect(fmtEur(12500)).toBe("€12,500");
     expect(fmtPct(12.345)).toBe("12.3%");
     expect(fmtPct(8)).toBe("8.0%");
+    expect([inEvery(2.4), inEvery(0.4)]).toEqual(["2 in every 100", "1 in every 250"]);
   });
   it("rounds a figure read at a glance, never one under 1,000, with a decimal only below 100 of the unit", () => {
     const cases: [number, string, string][] = [

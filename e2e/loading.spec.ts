@@ -20,6 +20,7 @@ const TAPS: [path: string, link: (page: Page) => ReturnType<Page["getByRole"]>, 
   ["/", (page) => page.getByRole("region", { name: "This week" }).getByRole("link", { name: /^To answer/ }), /\/leads/],
   ["/results?period=12", (page) => page.getByRole("navigation", { name: "Period" }).getByRole("link", { name: "6 months" }), /period=6$/],
   ["/results", (page) => page.getByRole("link", { name: "Previous month" }), /month=\d{4}-\d{2}$/],
+  ["/analytics", (page) => page.getByRole("navigation", { name: "Period" }).getByRole("link", { name: "3 months" }), /period=3$/],
   ["/stock", (page) => page.getByRole("navigation", { name: "Stock views" }).getByRole("link", { name: /^Sold/ }), /view=sold/],
   ["/leads", (page) => page.getByRole("navigation", { name: "Lead status" }).getByRole("link", { name: /^Won/ }), /status=won/],
   // These stream their tabs too (#200): their counts are the records.

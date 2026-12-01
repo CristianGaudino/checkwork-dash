@@ -1,7 +1,7 @@
 import { Tween } from "@/components/Tween";
 import { ChannelIcon } from "@/components/admin/BrandIcon";
 import { Meter } from "@/components/admin/kit";
-import { fmtCompact, plural } from "@/lib/admin/format";
+import { fmtCompact, inEvery, plural } from "@/lib/admin/format";
 import { sourceGroups, sourceTiles, type ChannelCount, type SourceFigures, type SourceTile } from "@/lib/admin/visit-sources";
 
 // "Where visits come from" (#35, #213): a ranked list, most visits first. Each source has its visits, a bar for its share, the change on
@@ -49,9 +49,6 @@ export function VisitSources({ now, before }: Props) {
 
 const COLS = "grid-cols-[minmax(0,1fr)_5.5rem_7rem_10rem] gap-x-4"; // the rows repeat it at @xl, written out for Tailwind
 
-// Leads per 100 visits in words: "2 in every 100 visits", and under one "1 in every 250 visits" rather than "0.4".
-const inEvery = (rate: number) => (rate >= 1 ? `${Math.round(rate)} in every 100 visits` : `1 in every ${Math.round(100 / rate)} visits`);
-
 const Marks = ({ tiles }: { tiles: SourceTile[] }) => (
   <span className="flex shrink-0 -space-x-1">
     {tiles.map((t) => <ChannelIcon key={t.channel} channel={t.channel} />)}
@@ -80,7 +77,7 @@ function Row({ f, best, max, icon, sub = false }: { f: SourceFigures; best: bool
         <span className={`@xl:text-right ${trend}`}>{f.change}</span>
         <span className="text-text-2 @xl:text-right">
           {plural(f.leads, "lead")}
-          {f.rate !== null && f.leads > 0 && <span className="@xl:block"> ({inEvery(f.rate)})</span>}
+          {f.rate !== null && f.leads > 0 && <span className="@xl:block"> ({inEvery(f.rate)} visits)</span>}
         </span>
       </span>
     </div>

@@ -1,6 +1,6 @@
 import { ChevronDownIcon } from "@/components/stock/icons";
 
-// Detail most people do not need every day, folded under a page's main figures and one tap away (Analytics, Reports).
+// Detail most people do not need every day, folded under a page's main figures and one tap away (Results, Website).
 export function MoreDetail({ children, label = "More detail" }: { children: React.ReactNode; label?: string }) {
   return (
     <details className="group flex flex-col">

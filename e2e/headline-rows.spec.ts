@@ -6,7 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
 // [page, the headline's label]
 const HEADLINES = [
   ["/", "New leads"],
-  ["/results", "Visits"],
+  ["/analytics", "Visits"],
   ["/margins", "Expected margin on stock"],
   ["/results?period=12", "Profit"],
   ["/results", "Leads"],

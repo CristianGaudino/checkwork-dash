@@ -31,20 +31,32 @@ test("a tile shows a rounded figure with the exact one in its title, and the tab
   await expect(month.getByRole("cell", { name: /^€/ }).first()).toHaveText(/^€[\d,]+$/); // never "k" or "m"
 });
 
-test("Reports, the monthly report and Analytics open the same view on Results: one menu entry, and the title stays", async ({ page }) => {
+test("Reports and the monthly report redirect to the same view on Results; the menu has Results, Margins and Website", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/reports?period=6");
   await expect(page).toHaveURL(/\/results\?period=6$/);
+  await page.goto("/reports");
+  await expect(page).toHaveURL(/\/results\?period=12$/);
   await page.goto("/monthly-report?month=2026-10");
   await expect(page).toHaveURL(/\/results\?month=2026-10$/);
   await expect(page.getByText("October 2026", { exact: true })).toBeVisible(); // said once, beside the arrows
-  await page.goto("/analytics?range=7");
-  await expect(page).toHaveURL(/\/results#website$/);
+  await page.goto("/monthly-report");
+  await expect(page).toHaveURL(/\/results$/);
   await page.getByRole("navigation", { name: "Period" }).getByRole("link", { name: "3 months" }).click();
   await expect(page).toHaveURL(/period=3$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Results"); // a period never changes the page you are on
   await expect(await sideLink(page, "Results")).toHaveAttribute("aria-current", "page");
-  await expect((await sideLink(page, "Results")).locator("xpath=..").getByRole("link")).toHaveText(["Results", "Margins"]);
+  await expect((await sideLink(page, "Results")).locator("xpath=..").getByRole("link")).toHaveText(["Results", "Margins", "Website"]);
+});
+
+test("the website is one line on Results, opening Website on the same period", async ({ page }) => {
+  await page.goto("/results?period=6");
+  const line = page.getByText(/visits? to your website/);
+  await expect(line).toHaveText(/^[\d,]+ visits? to your website, (\d+ in every 100|1 in every [\d,]+|none) became leads\.$/);
+  await expect(page.getByRole("heading", { name: "Where visits come from" })).toHaveCount(0); // only on Website
+  await page.getByRole("link", { name: "See your website figures" }).click();
+  await expect(page).toHaveURL(/\/analytics\?period=6$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Website");
 });
 
 test("a salesperson sees only their own counts: no money, no one else", async ({ page, context }) => {

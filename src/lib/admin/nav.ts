@@ -19,9 +19,10 @@ export const DEALER_NAV: NavItem[] = [
   { href: "/customers", label: "Customers", icon: "users", group: "Customers" },
   { href: "/aftersales", label: "Warranty claims", icon: "wrench", group: "Customers" },
   { href: "/reviews", label: "Reviews", icon: "star", group: "Customers" },
-  // Results is one place (#223, option A): Reports, the monthly report and Analytics were folded into it, and their old addresses open it.
-  { href: "/results", label: "Results", icon: "report", group: "Results", permission: "reports", also: ["/reports", "/monthly-report", "/analytics"] },
+  // Results (#223, #250): Reports and the monthly report were folded into it, and their old addresses open it. Website keeps its address.
+  { href: "/results", label: "Results", icon: "report", group: "Results", permission: "reports", also: ["/reports", "/monthly-report"] },
   { href: "/margins", label: "Margins", icon: "percent", group: "Results", permission: "margins" },
+  { href: "/analytics", label: "Website", icon: "chart", group: "Results" },
   { href: "/settings", label: "Settings", icon: "cog", group: "Settings and help" },
   { href: "/help", label: "Help", icon: "help", group: "Settings and help" },
   { href: "/billing", label: "Billing", icon: "receipt", group: "Settings and help", permission: "billing" },

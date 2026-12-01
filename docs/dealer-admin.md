@@ -340,12 +340,15 @@ Orders pages and no factory orders.
 - **Older order rows stay** (`ordersStore`, nothing writes it and the demo seeds none): they are personal data like a sale, so data
   requests still find and erase them and the six-year purge removes their buyer. The collection can go once the last is past six years.
 
-## Reports and prep costs
+## Results and prep costs
 
-- **Reports** (`/reports`, figures in `src/lib/admin/reports.ts`): the last 3, 6 or 12 months by month. Owners, managers and
-  finance see sales, profit (sale price less cost and prep), days to sell, each salesperson, which lead sources win, stock by age and prep
-  spend by kind. A salesperson sees their own Reports: cars sold, leads, leads won and follow-ups due. Counts only, no money, nobody else.
-- **Export sales** (Reports, margins roles, checked in `src/app/reports/export/route.ts`): a CSV for the accountant, one row per sale of the
+- **Results** (`/results`, #223 and #250, figures in `src/lib/admin/reports.ts` and `src/lib/reports/monthly.ts`): a month (this one so far
+  against the same days of the month before, or any of the 12 before with the arrows) or the last 3, 6 or 12 months. A few plain
+  sentences and the one thing to do on top, one line on the website linking to Website, then Sales, Leads (with where they came from),
+  Stock and Reviews. Owners, managers and finance see sales, profit (sale price less cost and prep), days to sell, each salesperson, stock
+  by age and prep spend by kind. A salesperson sees their own: cars sold, leads, leads won and follow-ups due. Counts only, no money, nobody
+  else. `/reports` and `/monthly-report` redirect here.
+- **Export sales** (Results, margins roles, checked in `src/app/reports/export/route.ts`): a CSV for the accountant, one row per sale of the
   period on screen (or `?from=2026-01&to=2026-03`): sale date, reg, make, model, year, sale price, cost price, prep, warranty repairs,
   margin, warranty months, trade-in reg and allowance, salesperson. Sales undone in the period follow, marked Returned or Cancelled with the
   refund and no price or margin, so the columns add up to Reports (`salesCsv` in `reports.ts`, tested against it). No buyer details, and no
@@ -517,10 +520,10 @@ saved with the request (a dashboard path only, `safeFrom`). Requests are the `he
 the demo nothing is sent outside (`ADAPTER GOES HERE`: the email to support and the owner's program, #174). Screenshots are checked by
 their bytes and kept in the private bucket under `help/`, or as a data URL with no bucket.
 
-## Monthly report and the owner API
+## Website, the monthly report and the owner API
 
-- **Analytics** (`/analytics`): on the demo, generated sample figures (`src/lib/admin/analytics.ts`): visitors, leads, cars sold, where visits come from, visit to sale, visitors each day and the most viewed cars. On a real site, the site's own anonymous counts (`src/lib/admin/visitor-figures.ts`): visits by channel and the website leads each brought, searches with no cars to show by make, price bands and filters used, calculator use against finance applications, and active alerts per car. A visit's channel (Google, Facebook, DoneDeal, a tagged link's `utm_source` and so on, `src/lib/visit-rules.ts`) is worked out on its first page and kept in the tab's sessionStorage for that visit only, so a lead form can send it: the lead shows "Website, from Facebook", and the dealer's email shows "Came from". No cookie, no visitor id, and what a buyer types in the search box is never stored, only a make from the fixed list. Where visits come from (`src/components/admin/VisitSources.tsx`, the maths in `src/lib/admin/visit-sources.ts`) shows one tile per channel with visits, the change ("Up 6%", or "Too few to compare" under 5; the panel names the period), leads and leads per 100 visits, the channel and the group with the most leads marked; the Overview's Visits this week tile shows the top 3 channels, for owners and managers only; the groups (Search, Social, Listing sites, Email, Typed in, Other) opening into their networks on Analytics and in the monthly report. Paid and organic are not split: the site does not count a paid visit yet.
-- **Monthly report** (`/monthly-report`, the Monthly view of Reports): last month by default, any of the twelve before it from the picker. Its sections: Leads, Visitors (sample figures on the demo, the site's own visit counts on a real site), Stock, Sales and Reviews. Each figure says how it compares with the month before, or "Too few to compare" under 5. Sales value and profit show only to staff with the margins permission. As on Reports, staff without it (Sales) see their own leads and sales only, with no stock, visitors or reviews. One "What to do" line comes from fixed rules. The arrows under the views move a month back or on; Print (print or save as PDF) uses the browser's print, with the menu left out.
+- **Website** (`/analytics`, figures in `src/lib/admin/website-figures.ts`): on the same period switch as Results, and no sales figures, so every role sees the same page. On the demo, generated sample figures (`src/lib/admin/analytics.ts`): visits, visits that became leads, pages viewed, where visits come from, the most viewed cars, and under More detail visit to lead and visits each day. On a real site, the site's own anonymous counts (`src/lib/admin/visitor-figures.ts`): visits by channel and the website leads each brought, searches with no cars to show by make, price bands and filters used, calculator use against finance applications, and active alerts per car. A visit's channel (Google, Facebook, DoneDeal, a tagged link's `utm_source` and so on, `src/lib/visit-rules.ts`) is worked out on its first page and kept in the tab's sessionStorage for that visit only, so a lead form can send it: the lead shows "Website, from Facebook", and the dealer's email shows "Came from". No cookie, no visitor id, and what a buyer types in the search box is never stored, only a make from the fixed list. Where visits come from (`src/components/admin/VisitSources.tsx`, the maths in `src/lib/admin/visit-sources.ts`) shows one tile per channel with visits, the change ("Up 6%", or "Too few to compare" under 5; the panel names the period), leads and leads per 100 visits, the channel and the group with the most leads marked; the Overview's Visits this week tile shows the top 3 channels, for owners and managers only; the groups (Search, Social, Listing sites, Email, Went straight to your site, Other) listing their networks on Website, the only page with the full list. Paid and organic are not split: the site does not count a paid visit yet.
+- **Monthly report**: Results on its Month period, printed (Print in the header uses the browser's print or save as PDF, with the menu and the controls left out). Each figure says how it compares with the month before, or "Too few to compare" under 5. One "What to do" line comes from fixed rules. Emails sent before link to `/monthly-report?month=`, which redirects.
 - **Email**: `/api/reports/monthly` (CRON_KEY, scheduled `0 7 1 * *` in `worker.mjs` and `wrangler.jsonc`) emails last month's summary to the owners and managers: counts only. On the demo it goes to the lead inbox like the follow-up digest.
 - **Owner API** and the anonymous feature counters: see `docs/owner-api.md`. The figures for the report and the API are one file, `src/lib/reports/monthly.ts`.
 
@@ -639,7 +642,7 @@ app store and no outside service.
 | Navigation of each area | `src/lib/admin/nav.ts` |
 | Billing page, bills and their maths | `src/app/billing/`, `src/lib/billing/bills.ts`, `bills-rules.ts` |
 | Help requests | `src/app/help/`, `src/lib/admin/help.ts`, `help-rules.ts` |
-| Monthly report maths, page and email; owner API and counters | `src/lib/reports/`, `src/app/monthly-report/`, `src/lib/owner-api/`, `docs/owner-api.md` |
+| Monthly report maths, Results and the email; owner API and counters | `src/lib/reports/`, `src/app/results/`, `src/lib/owner-api/`, `docs/owner-api.md` |
 | The app on the phone: manifest, service worker, push | `public/manifest.webmanifest`, `public/sw.js`, `src/lib/push/`, `src/components/admin/PushPanel.tsx` |
 | Contact form topics, tags and subject | `src/lib/leads/contact-topics.ts`, `src/components/leads/GeneralFields.tsx` |
 

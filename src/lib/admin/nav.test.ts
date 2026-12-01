@@ -15,10 +15,10 @@ describe("the sidebar's groups", () => {
     const { groups } = navGroups(DEALER_NAV.filter((i) => i.href !== "/results"));
     expect(groups.map((g) => g.name)).toContain("Results");
   });
-  it("has one Results entry, marked on the old addresses it replaced (#223)", () => {
+  it("has Results, with Margins under it, and Website; Results is marked on the old addresses it replaced (#250)", () => {
     const results = (items: typeof DEALER_NAV) => navGroups(menuItems(items, 1)).groups.find((g) => g.name === "Results")!.items.map((i) => `${i.label} ${i.href}`);
-    expect(results(DEALER_NAV)).toEqual(["Results /results", "Margins /margins"]);
-    expect(DEALER_NAV.find((i) => i.href === "/results")!.also).toEqual(["/reports", "/monthly-report", "/analytics"]);
+    expect(results(DEALER_NAV)).toEqual(["Results /results", "Margins /margins", "Website /analytics"]);
+    expect(DEALER_NAV.find((i) => i.href === "/results")!.also).toEqual(["/reports", "/monthly-report"]);
   });
   it("shows Switch dealer only to someone at two or more dealers, with its own icon", () => {
     expect(menuItems(DEALER_NAV, 1).some((i) => i.href === "/dealers")).toBe(false);

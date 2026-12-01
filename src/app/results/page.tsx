@@ -4,64 +4,47 @@ import { Bone, LineBone, PanelBones, Skeleton, TextBones, TileBones } from "@/co
 import { Fresh } from "@/components/Tween";
 import { AreaChart, BarList } from "@/components/admin/charts";
 import { MoreDetail } from "@/components/admin/MoreDetail";
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "@/components/stock/icons";
-import { DataTable, PageHeader, Panel, Segmented, StatCard, StatGrid, adminButtonQuiet, rowButton } from "@/components/admin/kit";
+import { ChevronDownIcon } from "@/components/stock/icons";
+import { DataTable, PageHeader, Panel, StatCard, StatGrid, adminButtonQuiet, rowButton } from "@/components/admin/kit";
+import { PeriodSwitch, comparedWith, readView, viewHref, type View } from "@/components/admin/PeriodSwitch";
 import { NotForRole } from "@/components/admin/NotForRole";
-import { VisitSources } from "@/components/admin/VisitSources";
-import { NEW_TAB } from "@/components/ui";
 import { PrintButton } from "./PrintButton";
-import { LEAD_TYPE_LABELS, alertsStore, getSettings, prepStore, type LeadType } from "@/lib/admin/collections";
-import { buildAnalytics, changeText, changeTone } from "@/lib/admin/analytics";
+import { LEAD_TYPE_LABELS, getSettings, prepStore, type LeadType } from "@/lib/admin/collections";
+import { changeText } from "@/lib/admin/analytics";
 import { carCosts } from "@/lib/admin/costs";
-import { addMonths, dublinDay, fmtCompact, fmtCompactEur, fmtEur, fmtNum, fmtPct, isIsoMonth, plural, threeLetter } from "@/lib/admin/format";
-import { PERIODS, counted, fullReport, monthLabel, monthsBetween, personalReport, type Period } from "@/lib/admin/reports";
+import { dublinDay, fmtCompact, fmtCompactEur, fmtEur, fmtNum, inEvery, plural } from "@/lib/admin/format";
+import { counted, fullReport, monthLabel, monthsBetween, personalReport } from "@/lib/admin/reports";
 import { followUpDue } from "@/lib/admin/follow-ups";
-import { visitorFigures } from "@/lib/admin/visitor-figures";
 import { reviewPlace } from "@/lib/admin/review-ask";
 import { simulating } from "@/lib/integrations";
-import { countsBetween } from "@/lib/owner-api/counters";
 import { can, currentMember } from "@/lib/permissions";
 import { roleCan } from "@/lib/permission-rules";
 import { loadReportData } from "@/lib/reports/load";
 import { advice, bounds, moreThan, periodWindow, summarise, waitWords, type Window } from "@/lib/reports/monthly";
-import { carName, siteCarUrl } from "@/lib/stock/format";
-import { forSale } from "@/lib/stock/types";
+import { websiteFigures } from "@/lib/admin/website-figures";
 import { dealerProfile } from "@/lib/tenancy/current";
 import { sourceText } from "@/lib/visit-rules";
-import { DAY } from "@/lib/time";
 
 export const metadata = { title: "Results" };
 
-// Results (#223, option A, docs/design-options/results.md): the one place that answers "how is the business doing?". The period is a switch
-// on the page (a month, or the last 3, 6 or 12), so the title never changes and nothing is said twice. Who sees what (owner's decision,
+// Results (#223 option A, as the owner decided in #250; docs/design-options/results.md): the place that answers "how is the business doing?".
+// The period is a switch on the page (a month, or the last 3, 6 or 12), so the title never changes and nothing is said twice. The website
+// is one line here; its figures are on Website (/analytics). Who sees what (owner's decision,
 // 2026-11-11): the margins roles see the whole dealership, money included; a salesperson sees their own leads and sales, counts only.
 const today = () => Date.now(); // lint: a page may not call Date.now directly
-const arrow = "no-print inline-flex size-11 items-center justify-center rounded-control bg-hairline text-text transition-colors hover:bg-accent-soft hover:text-accent-text";
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const none = (text: string) => <p className="text-meta text-text-2">{text}</p>;
-const LONG = new Intl.DateTimeFormat("en-IE", { month: "long", year: "numeric", timeZone: "UTC" });
-const longMonth = (m: string) => LONG.format(new Date(`${m}-01T12:00:00Z`)); // "October 2026"
-const shortDay = new Intl.DateTimeFormat("en-IE", { day: "numeric", month: "short", timeZone: "UTC" });
-
-type View = { month: string } | { months: Period };
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ month?: string; period?: string }> }) {
   if (!(await can("reports"))) return <NotForRole title="Results" permission="reports" />;
   const now = today();
   const day = dublinDay(now);
-  const sp = await searchParams;
-  // This month and the twelve before it; a month asked for outside them is this month.
-  const months = Array.from({ length: 13 }, (_, i) => addMonths(`${day.slice(0, 7)}-01`, -i).slice(0, 7));
-  const asked = Number(sp.period);
-  const view: View = (PERIODS as readonly number[]).includes(asked) ? { months: asked as Period } : { month: isIsoMonth(sp.month ?? "") && months.includes(sp.month!) ? sp.month! : months[0] };
+  const { view, months } = readView(await searchParams, day);
   const w = periodWindow(view, day);
   const me = await currentMember();
   const whole = roleCan(me.role, "margins");
   const month = "month" in view ? view.month : undefined;
   const span = "months" in view ? view.months : undefined;
-  const thisMonth = month === months[0];
-  const earlier = month && months[months.indexOf(month) + 1];
-  const later = month && months[months.indexOf(month) - 1];
   // The header says the period only over months: a month is said once, beside its arrows.
   const said = month ? undefined : `The last ${span} months, this one included`;
   const exportHref = month ? `/reports/export?from=${month}&to=${month}` : `/reports/export?period=${span}`;
@@ -79,27 +62,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
           </div>
         }
       />
-      {/* On paper only the month itself is left of the controls. */}
-      <div className="flex flex-col gap-4">
-        <div className="no-print">
-          <Segmented
-            label="Period"
-            items={[{ label: "Month", href: "/results", active: Boolean(month) }, ...PERIODS.map((p) => ({ label: `${p} months`, href: `/results?period=${p}`, active: !month && span === p }))]}
-          />
-        </div>
-        {month && (
-          // The months before and after, one tap each; both arrows always there, the one with nowhere to go dimmed, so neither moves.
-          <div className="flex items-center gap-2">
-            {earlier ? <Link href={`/results?month=${earlier}`} aria-label="Previous month" className={arrow}><ChevronLeftIcon className="size-4 shrink-0" /></Link> : <span aria-hidden="true" className={`${arrow} opacity-50`}><ChevronLeftIcon className="size-4 shrink-0" /></span>}
-            {later ? <Link href={later === months[0] ? "/results" : `/results?month=${later}`} aria-label="Next month" className={arrow}><ChevronRightIcon className="size-4 shrink-0" /></Link> : <span aria-hidden="true" className={`${arrow} opacity-50`}><ChevronRightIcon className="size-4 shrink-0" /></span>}
-            <p className="ml-2 min-w-0 text-heading font-semibold print:ml-0">{longMonth(month)}{thisMonth && <span className="font-normal text-text-2"> so far</span>}</p>
-          </div>
-        )}
-      </div>
+      <PeriodSwitch base="/results" view={view} months={months} />
       {/* The figures stream in under the controls, so a tap on another period works from the first paint (#109). */}
       <Suspense key={`${month ?? ""}${span ?? ""}`} fallback={<Bones chart={!month} />}>
         <Fresh className="flex flex-col gap-6">
-          <Figures w={w} view={view} now={now} name={me.name} whole={whole} thisMonth={thisMonth} />
+          <Figures w={w} view={view} months={months} now={now} name={me.name} whole={whole} />
         </Fresh>
       </Suspense>
     </>
@@ -125,7 +92,7 @@ function Bones({ chart }: { chart: boolean }) {
   );
 }
 
-async function Figures({ w, view, now, name, whole, thisMonth }: { w: Window; view: View; now: number; name: string; whole: boolean; thisMonth: boolean }) {
+async function Figures({ w, view, months: choices, now, name, whole }: { w: Window; view: View; months: string[]; now: number; name: string; whole: boolean }) {
   const [all, profile, place, sim, costs, prep, { team }] = await Promise.all([loadReportData(), dealerProfile(), reviewPlace(), simulating(), whole ? carCosts() : undefined, whole ? prepStore.list() : [], getSettings()]);
   const oldDays = profile.rules.oldStockDays;
   const data = whole ? all : { leads: all.leads.filter((l) => l.assignedTo === name), sales: all.sales.filter((x) => x.salesperson === name), cars: [], reviews: [] };
@@ -139,9 +106,7 @@ async function Figures({ w, view, now, name, whole, thisMonth }: { w: Window; vi
   const mine = whole ? undefined : personalReport({ name, sales: all.sales, leads: all.leads, period, months, now });
   const followUps = whole ? 0 : data.leads.filter((l) => followUpDue(l, dublinDay(now))).length;
 
-  // What it is compared with, in words: "October", "this time in October", "the 3 months before".
-  const prev = longMonth(w.beforeFrom.slice(0, 7)).split(" ")[0];
-  const than = month ? (thisMonth ? `this time in ${prev}` : prev) : `the ${span} months before`;
+  const than = comparedWith(view, choices, w.beforeFrom);
   const vs = (x: number, y: number) => changeText(x, y, false, than);
   const sold = s.stock.sold;
   const [a, b] = bounds(w.from, w.to);
@@ -149,7 +114,7 @@ async function Figures({ w, view, now, name, whole, thisMonth }: { w: Window; vi
   // Where the period's leads came from, named as everywhere else (sourceText), most first, with how many were won.
   const sources = [...new Set(leadsIn.map(sourceText))].map((src) => ({ src, of: leadsIn.filter((l) => sourceText(l) === src) })).map(({ src, of }) => ({ label: src, value: of.length, note: `${of.filter((l) => l.status === "won").length} won` })).sort((x, y) => y.value - x.value);
   const types = Object.entries(s.leads.byType).sort((x, y) => y[1] - x[1]);
-  const web = await website(w, all, sim, whole);
+  const web = await websiteFigures(w, sim, all);
 
   return (
     <>
@@ -168,6 +133,11 @@ async function Figures({ w, view, now, name, whole, thisMonth }: { w: Window; vi
             {s.stock.oldStock > 0 && <Link href="/stock?view=old" className={`${rowButton} no-print -ml-3`}>See the old stock</Link>}
           </p>
         )}
+        {/* The website in one line (#250); its figures are on Website, on the same period. */}
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span>{web.visits ? `${plural(web.visits, "visit")} to your website, ${web.conversion ? `${inEvery(web.conversion)} became leads` : "none became leads"}.` : "No visits to your website."}</span>
+          <Link href={viewHref("/analytics", view, choices)} className={`${rowButton} no-print -ml-3`}>See your website figures</Link>
+        </p>
       </div>
 
       {r ? (
@@ -220,7 +190,7 @@ async function Figures({ w, view, now, name, whole, thisMonth }: { w: Window; vi
       )}
       {!month && mine && (
         <Panel title="By month">
-          <DataTable bare label="By month" rows={[...mine.months].reverse()} rowKey={(m) => m.month} columns={[{ key: "month", header: "Month", cell: (m) => monthLabel(m.month), nowrap: true }, { key: "sold", header: "Cars sold", align: "right", cell: (m) => fmtNum(m.sold) }, { key: "won", header: "Leads won", align: "right", cell: (m) => `${m.won} of ${m.leads}` }]} />
+          <DataTable bare label="By month" rows={[...mine.months].reverse()} rowKey={(m) => m.month} columns={[{ key: "month", header: "Month", cell: (m) => monthLabel(m.month), nowrap: true }, { key: "sold", header: "Cars sold", align: "right", cell: (m) => fmtNum(m.sold) }, { key: "won", header: "Won / all leads", align: "right", cell: (m) => `${m.won} of ${m.leads}` }]} />
         </Panel>
       )}
 
@@ -237,7 +207,7 @@ async function Figures({ w, view, now, name, whole, thisMonth }: { w: Window; vi
               { key: "sold", header: "Cars sold", align: "right", cell: (x) => fmtNum(x.sold) },
               { key: "value", header: "Sales", align: "right", hide: "sm", cell: (x) => fmtEur(x.value) },
               { key: "profit", header: "Profit", align: "right", hide: "md", cell: (x) => (x.costed ? fmtEur(x.profit) : <span className="text-text-2">No costs entered</span>) },
-              { key: "won", header: "Leads won", align: "right", hide: "sm", cell: (x) => `${x.won} of ${x.leads}` },
+              { key: "won", header: "Won / all leads", align: "right", hide: "sm", cell: (x) => `${x.won} of ${x.leads}` },
             ]}
           />
         </Panel>
@@ -252,34 +222,6 @@ async function Figures({ w, view, now, name, whole, thisMonth }: { w: Window; vi
         </StatGrid>
         <Panel title="Where your leads came from">{sources.length ? <BarList items={sources} /> : none("No leads in this period.")}</Panel>
       </div>
-
-      {web && (
-        <div id="website" className="flex scroll-mt-4 flex-col gap-6">
-          <StatGrid title="Your website">
-            <StatCard lead label="Visits" value={fmtCompact(web.visits)} hint={changeText(web.visits, web.visitsBefore, false, than)} tone={changeTone(web.visits, web.visitsBefore)} />
-            <StatCard label="Visits that became leads" value={fmtPct(web.conversion)} hint={web.conversionBefore === undefined ? undefined : changeText(web.conversion, web.conversionBefore, true, than)} />
-            {web.pageviews !== undefined && <StatCard label="Pages viewed" value={fmtCompact(web.pageviews)} />}
-          </StatGrid>
-          <Panel title="Where visits come from" text={`Compared with ${than}`}>
-            <VisitSources now={web.channels} before={web.channelsBefore} />
-            {web.unknownLeads > 0 && none(`${plural(web.unknownLeads, "website lead")} came with no source known.`)}
-          </Panel>
-          {web.topCars && (
-            <Panel title="Most viewed cars">
-              <DataTable
-                bare
-                rows={web.topCars.slice(0, 5)}
-                rowKey={(t) => t.slug}
-                empty={none("No cars viewed in this period.")}
-                columns={[
-                  { key: "car", header: "Car", cell: (t) => (profile.siteUrl ? <a href={siteCarUrl(profile.siteUrl, t.slug)} {...NEW_TAB} className="font-medium underline-offset-2 hover:underline">{t.title}</a> : <span className="font-medium">{t.title}</span>) },
-                  { key: "views", header: "Views", align: "right", cell: (t) => fmtNum(t.views) },
-                ]}
-              />
-            </Panel>
-          )}
-        </div>
-      )}
 
       {whole && (
         <div className="grid grid-cols-1 gap-6 wider:grid-cols-2">
@@ -305,43 +247,8 @@ async function Figures({ w, view, now, name, whole, thisMonth }: { w: Window; vi
           {r && <Panel title="Why leads were lost" quiet>{r.lost.length ? <BarList items={r.lost.map((x) => ({ label: x.reason, value: x.leads }))} /> : none("No lost leads in this period.")}</Panel>}
           {r && <Panel title="Stock by age" quiet><BarList items={r.stockAge.map((x) => ({ label: x.band, value: x.cars, note: fmtCompactEur(x.value) }))} /></Panel>}
           {r && <Panel title="Prep spend" quiet>{r.prep.length ? <BarList format={fmtEur} items={r.prep.map((x) => ({ label: x.kind, value: x.eur, note: plural(x.lines, "job") }))} /> : none("No prep costs in this period.")}</Panel>}
-          {web?.funnel && <Panel title="From visit to sale" quiet><BarList items={web.funnel.map((x, i) => ({ label: x.label, value: x.count, note: i ? fmtPct((x.count / web.funnel![0].count) * 100) : undefined }))} of={web.funnel[0].count} /></Panel>}
-          {web?.days && <Panel title="Visits each day" quiet><AreaChart data={web.days.map((d) => ({ label: threeLetter(shortDay.format(new Date(d.date))), value: d.visitors }))} format={(n) => `${fmtCompact(n)} visits`} empty="No visits in this period" summary="Visits each day in this period." /></Panel>}
-          {web?.real && (
-            <>
-              <Panel title="Searches with no cars to show" quiet count={web.real.noResults.count}>{web.real.noResults.makes.length ? <BarList items={web.real.noResults.makes} /> : none("None in this period.")}</Panel>
-              <Panel title="Prices people look at" quiet>{web.real.bands.length ? <BarList items={web.real.bands} /> : none("None in this period.")}</Panel>
-              <Panel title="Filters people use" quiet>{web.real.filters.length ? <BarList items={web.real.filters} /> : none("None in this period.")}</Panel>
-              <Panel title="Finance" quiet><BarList items={[{ label: "Used the calculator", value: web.real.finance.calculator }, { label: "Applied", value: web.real.finance.applications }]} /></Panel>
-              <Panel title="Alerts on each car" quiet>{web.real.alertsPerCar.length ? <BarList items={web.real.alertsPerCar} /> : none("No one is waiting on a price drop or a car coming back.")}</Panel>
-            </>
-          )}
         </div>
       </MoreDetail>
     </>
   );
-}
-
-// The website's figures for the window: the demo's generated ones, or the site's own anonymous counts. A visit counts once, from its first
-// page; nothing here says who a visitor is. The funnel's last step only for those who see every sale.
-async function website(w: Window, all: Awaited<ReturnType<typeof loadReportData>>, sim: boolean, whole: boolean) {
-  const [start, end] = bounds(w.from, w.to);
-  if (sim) {
-    // shortcut: the demo's figures are generated for the days of the window and the same number of days before it, not the window before.
-    const a = buildAnalytics({ range: Math.round((end - start) / DAY), cars: all.cars.filter(forSale).map((c) => ({ slug: c.slug, title: carName(c) })), now: end - 1, leadTimes: all.leads.filter(counted).map((l) => l.createdAt) });
-    return {
-      visits: a.totals.visitors, visitsBefore: a.previous.visitors, conversion: a.totals.conversion, conversionBefore: a.previous.leads ? (a.previous.leads / a.previous.visitors) * 100 : undefined, // no leads before: nothing to say it rose from
-      pageviews: a.totals.pageviews, channels: a.channels, channelsBefore: a.previous.channels, unknownLeads: 0, topCars: a.topCars, days: a.days,
-      funnel: whole ? a.funnel : a.funnel.slice(0, -1), real: undefined,
-    };
-  }
-  const [prevStart, prevEnd] = bounds(w.beforeFrom, w.beforeTo);
-  const web = (from: number, to: number) => all.leads.filter((l) => counted(l) && l.createdAt >= from && l.createdAt < to);
-  const [c, pc, alerts] = await Promise.all([countsBetween(w.from, w.to), countsBetween(w.beforeFrom, w.beforeTo), alertsStore.list()]);
-  const f = visitorFigures({ counts: c.features, leads: web(start, end), alerts });
-  const before = visitorFigures({ counts: pc.features, leads: web(prevStart, prevEnd), alerts: [] });
-  return {
-    visits: f.totals.visits, visitsBefore: before.totals.visits, conversion: f.totals.conversion, conversionBefore: before.totals.leads ? before.totals.conversion : undefined,
-    pageviews: undefined, channels: f.channels, channelsBefore: before.channels, unknownLeads: f.unknownLeads, topCars: undefined, days: undefined, funnel: undefined, real: f,
-  };
 }

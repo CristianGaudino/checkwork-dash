@@ -27,7 +27,7 @@ test("the owner API answers 404 without the token, or with a wrong one, and coun
 test("the monthly report (Results' Month view) shows a section for each part of the dashboard", async ({ page }) => {
   await page.goto("/monthly-report");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Results");
-  for (const h of ["Leads", "Your website", "Stock", "Sales", "Reviews"]) await expect(page.getByRole("heading", { level: 2, name: h, exact: true })).toBeVisible();
+  for (const h of ["Leads", "Stock", "Sales", "Reviews"]) await expect(page.getByRole("heading", { level: 2, name: h, exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Print or save as PDF" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Download/ })).toHaveCount(0);
 });

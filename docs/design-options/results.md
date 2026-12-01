@@ -1,6 +1,11 @@
 # Design option A: one Results page
 
-Issue #223 (round 1, page 3), wording from #240. The other option is on `design/results-b`. Nothing merges until the owner picks one.
+Issue #223 (round 1, page 3), wording from #240. The other option is on `design/results-b`.
+
+**Owner's decision (2026-11-30, built in #250):** A's design, but the website is not on Results. "Your website" (section 6 below, and its
+panels under More detail) moved to its own page, **Website** (`/analytics`), on the same period switch, with no sales figures: its funnel
+stops at the lead. Results keeps one line on the website ("951 visits to your website, 2 in every 100 became leads") linking there. The
+menu has Results (Margins under it) and Website; `/reports` and `/monthly-report` redirect to Results.
 
 ## The problem
 Reports, Monthly report and Analytics answer the same question, "how is the business doing?", in three places. The Monthly report repeats

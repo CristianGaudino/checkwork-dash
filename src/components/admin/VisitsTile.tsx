@@ -4,13 +4,13 @@ import { fmtCompact } from "@/lib/admin/format";
 import { sourceTiles, type ChannelCount } from "@/lib/admin/visit-sources";
 
 // The Overview's visits figure for owners and managers: the week's visits as a row of This week, the three busiest channels with their
-// marks under the label. The whole row opens Analytics.
+// marks under the label. The whole row opens Website.
 export function VisitsTile({ now, before }: { now: ChannelCount[]; before: Pick<ChannelCount, "channel" | "visits">[] }) {
   const total = fmtCompact(now.reduce((n, c) => n + c.visits, 0));
   const top = sourceTiles(now, before).slice(0, 3);
   return (
     <StatCard
-      href="/results#website"
+      href="/analytics"
       label="Visits"
       value={total}
       hint={

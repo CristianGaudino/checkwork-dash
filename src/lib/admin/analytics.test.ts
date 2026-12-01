@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RANGES, buildAnalytics, change, changeText, changeTone, parseRange, share } from "./analytics";
+import { RANGES, buildAnalytics, change, changeText, changeTone, share } from "./analytics";
 
 const cars = Array.from({ length: 20 }, (_, i) => ({ slug: `car-${i}`, title: `Car ${i}` }));
 const now = new Date("2026-11-10T15:00:00Z").getTime();
@@ -59,11 +59,6 @@ describe("real lead times", () => {
 });
 
 describe("range and change", () => {
-  it("accepts only known ranges", () => {
-    expect(parseRange("90")).toBe(90);
-    expect(parseRange("12")).toBe(30);
-    expect(parseRange(undefined)).toBe(30);
-  });
   it("works the change against the earlier figure, and is 0 when there is none", () => {
     expect(change(120, 100)).toBe(20);
     expect(change(80, 100)).toBe(-20);

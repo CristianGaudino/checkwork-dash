@@ -12,7 +12,6 @@ export type Day = { date: string; visitors: number; pageviews: number; leads: nu
 
 export const RANGES = [7, 30, 90] as const;
 export type Range = (typeof RANGES)[number];
-export const parseRange = (v: unknown): Range => (RANGES.includes(Number(v) as Range) ? (Number(v) as Range) : 30);
 
 // Each channel's share of the visits and how readily its visitors get in touch (the real site's channels, src/lib/visit-rules.ts).
 const SOURCES: readonly (readonly [Channel, number, number])[] = [["google", 38, 1.0], ["direct", 20, 1.2], ["facebook", 13, 0.7], ["instagram", 8, 0.6], ["donedeal", 7, 1.4], ["bing", 4, 0.9], ["carzone", 3, 1.2], ["other", 2.6, 0.9], ["email", 2.2, 1.8], ["tiktok", 1.6, 0.4]];
