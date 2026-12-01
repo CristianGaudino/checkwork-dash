@@ -45,7 +45,7 @@ test("a lead sent with the website's key reaches the inbox once, and a wrong key
   await expect(page.getByRole("list", { name: "Leads" }).getByRole("listitem").filter({ hasText: name })).toHaveCount(1);
   // The row is short (docs/design-options/leads.md): where it came from is on the lead.
   await page.getByRole("list", { name: "Leads" }).getByRole("listitem").filter({ hasText: name }).getByRole("link", { name, exact: true }).click();
-  await expect(page.getByText("Website, from Facebook").first()).toBeVisible();
+  await expect(page.getByText("Your website, from Facebook").first()).toBeVisible();
 });
 
 // #59: the message is only what they wrote. The form's taps are tags, the channel is the source, and the other answers a list: never
@@ -69,7 +69,7 @@ test("a guided form's lead shows their words as the message and the answers as a
   await expect(answers).toBeVisible();
   await expect(page.getByLabel("Their answers")).toContainText("Best time");
   await expect(page.getByLabel("Their answers")).toContainText("Call me");
-  await expect(page.getByText("Website, from Google").first()).toBeVisible();
+  await expect(page.getByText("Your website, from Google").first()).toBeVisible();
   await expect(page.locator("main")).not.toContainText(runOn);
 });
 

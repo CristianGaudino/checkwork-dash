@@ -23,7 +23,7 @@ const PHONE = 4;
 const row = "relative flex min-h-16 items-center gap-3 px-1 py-3 transition-colors has-[>a:hover]:bg-surface";
 
 // Where the day starts: the main jobs in the page header, then what needs doing (each with the button that does it; new leads are in it
-// with Call and Reply), with this week's figures and the next test drives beside it. No chart (docs/dashboard-polish.md #72): Analytics has them.
+// with Call and Reply), with this week's figures and the next test drives beside it. No chart (docs/dashboard-polish.md #72): Results and Website have them.
 // `mine`: To do's Everyone | For me. See all opens the To do page, so this page never grows under the reader.
 export default async function Page({ searchParams }: { searchParams: Promise<{ mine?: string }> }) {
   const sp = await searchParams;
@@ -64,8 +64,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
         aside={
           <>
               <StatGrid title="This week">
-                {/* This week's leads: Leads has no date filter, Analytics over 7 days does. */}
-                <StatCard lead href="/analytics?range=7" label="New leads" value={fmtCompact(thisWeek)} hint={`${fmtNum(o.usualWeek)} in a usual week`} tone={thisWeek > o.usualWeek ? "good" : undefined} />
+                {/* This week's leads: Leads has no date filter, Results has this month's. */}
+                <StatCard lead href="/results" label="New leads" value={fmtCompact(thisWeek)} hint={`${fmtNum(o.usualWeek)} in a usual week`} tone={thisWeek > o.usualWeek ? "good" : undefined} />
                 <StatCard href={mine ? "/leads?mine=1" : "/leads"} label="To answer" value={fmtCompact(o.answer.length)} hint={o.answer.length ? "Waiting on a first reply" : "All answered"} tone={o.answer.length ? "warn" : undefined} />
                 <StatCard href="/stock" label="Cars for sale" value={fmtCompact(cars.filter(forSale).length)} hint={o.oldStock ? `${o.oldStock} for sale ${rules.oldStockDays} days or more` : undefined} tone={o.oldStock ? "warn" : undefined} />
                 {/* Only the website's tiles wait: the two above are links in the first chunk (#109). Their bones are the grid's own tiles, so the

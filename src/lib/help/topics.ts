@@ -46,7 +46,7 @@ export function helpGroups({ role, synced, listingSite, oldStockDays }: Ctx): He
       id: "reports",
       title: "Reports and margins",
       topics: [
-        { id: "reports", title: "Read your reports", summary: margins ? "Sales, where won leads came from, stock age and prep spend" : "Your own figures, month by month", steps: ["Open Reports.", "Pick 3, 6 or 12 months, or Monthly for one month at a time.", ...(margins ? [] : ["Only your own leads and sales are counted."])], href: "/reports", go: "Open reports", permission: "reports" },
+        { id: "reports", title: "See how you're doing", summary: margins ? "Sales, leads and stock, in a few sentences and the figures behind them" : "Your own leads and sales", steps: ["Open Results.", "Pick a month, or the last 3, 6 or 12 months.", "Print it, or save it as a PDF, from the top of the page.", ...(margins ? [] : ["Only your own leads and sales are counted."])], href: "/results", go: "Open results", permission: "reports" },
         { id: "margins", title: "See what each car makes", summary: "Price less cost, prep and warranty repairs", steps: ["Open Margins.", "Each car shows its price less its cost, prep and warranty repairs, before VAT.", "A car with no cost price is left out until it has one: To do lists them."], href: "/margins", go: "Open margins", permission: "margins" },
       ],
     },

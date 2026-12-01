@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 // The content policy (next.config.ts) must never block something the site needs, and must keep the dangerous things off.
-const PAGES = ["/", "/leads", "/stock", "/test-drives", "/customers", "/marketing", "/reports", "/settings", "/billing", "/help"];
+const PAGES = ["/", "/leads", "/stock", "/test-drives", "/customers", "/marketing", "/results", "/analytics", "/settings", "/billing", "/help"];
 
 test("every page sends the policy, with no eval and no wildcard", async ({ request }) => {
   for (const path of PAGES) {

@@ -83,6 +83,8 @@ function compact(n: number, eur: boolean) {
 export const fmtCompact = (n: number) => compact(n, false);
 export const fmtCompactEur = (n: number) => compact(n, true);
 export const fmtPct = (n: number) => `${n.toFixed(1)}%`; // always one decimal, so 20.0% and 20.1% line up
+// A rate per 100 in words (#240: never "per 100"): "2 in every 100", and under one "1 in every 250" rather than "0.4". Not for 0.
+export const inEvery = (rate: number) => (rate >= 1 ? `${Math.round(rate)} in every 100` : `1 in every ${Math.round(100 / rate)}`);
 
 const rtf = new Intl.RelativeTimeFormat("en-IE", { numeric: "auto" });
 // "2 hours ago", "yesterday": for a list where the order of events matters more than the exact time. Past a week, the day ("12 November",

@@ -80,8 +80,8 @@ IP address, nothing about the device.
 
 ## `POST /api/site/v1/counts`
 
-A day's anonymous visitor counts from the website (#71), so a real dealer's Analytics, Where visits come from, the Overview's Visits this week tile and the
-monthly report show their website's figures. Same key, auth, 64 KB cap and rate limit as the leads POST. Code: `src/lib/site-api/counts.ts`.
+A day's anonymous visitor counts from the website (#71), so a real dealer's Website page, the Overview's Visits this week tile and the
+one website line on Results show their website's figures. Same key, auth, 64 KB cap and rate limit as the leads POST. Code: `src/lib/site-api/counts.ts`.
 
 ```json
 { "day": "2026-11-21", "counts": { "visit:google": 12, "saved": 3, "filter:make": 5 } }

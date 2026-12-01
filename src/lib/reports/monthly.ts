@@ -120,3 +120,28 @@ export function advice(s: Summary, oldDays: number): string {
 
 const mins = (m: number | null) => (m === null ? "none" : m < 60 ? `${m} min` : `${Math.round(m / 6) / 10} h`);
 export const fmtWait = mins;
+
+// A wait in words, for a sentence ("You usually reply in 2 hours"): minutes under an hour and a half, then hours, then days from two.
+export function waitWords(m: number): string {
+  const say = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  if (m < 90) return say(m, "minute");
+  if (m < 48 * 60) return say(Math.round(m / 60), "hour");
+  return say(Math.round(m / 1440), "day");
+}
+
+// The days Results covers, and the days it compares them with (#223). One month: the whole month, or this one so far against the same
+// days of the month before. Several months, this one included: up to today, against as many months before, to the same day.
+export type Window = { from: string; to: string; beforeFrom: string; beforeTo: string };
+export function periodWindow(view: { month: string } | { months: number }, today: string): Window {
+  if ("month" in view) {
+    const now = view.month === today.slice(0, 7);
+    const prev = monthBefore(view.month);
+    return { from: `${view.month}-01`, to: now ? today : monthRange(view.month).to, beforeFrom: `${prev}-01`, beforeTo: now ? addMonths(today, -1) : monthRange(prev).to };
+  }
+  const from = addMonths(`${today.slice(0, 7)}-01`, 1 - view.months);
+  return { from, to: today, beforeFrom: addMonths(from, -view.months), beforeTo: addMonths(today, -view.months) };
+}
+
+// How a count compares, for a sentence: "3 more than October", "2 fewer than October", "the same as October".
+export const moreThan = (now: number, before: number, than: string) =>
+  now === before ? `the same as ${than}` : `${Math.abs(now - before)} ${now > before ? "more" : "fewer"} than ${than}`;

@@ -1,11 +1,11 @@
 import { Tween } from "@/components/Tween";
 import { ChannelIcon } from "@/components/admin/BrandIcon";
 import { Meter } from "@/components/admin/kit";
-import { fmtCompact, plural } from "@/lib/admin/format";
+import { fmtCompact, inEvery, plural } from "@/lib/admin/format";
 import { sourceGroups, sourceTiles, type ChannelCount, type SourceFigures, type SourceTile } from "@/lib/admin/visit-sources";
 
 // "Where visits come from" (#35, #213): a ranked list, most visits first. Each source has its visits, a bar for its share, the change on
-// the period before, the leads it brought and leads per 100 visits. A group's networks (Google and Bing under Search) are always shown as
+// the period before, the leads it brought and how many in every 100 visits (#240: never "per 100"). A group's networks (Google and Bing under Search) are always shown as
 // indented rows under it, so the breakdown is on the page with nothing to open. The source with the most leads says so in words.
 // The panel around it names the period ("Compared with the 30 days before"), so a row says only "Up 6%".
 type Props = { now: ChannelCount[]; before: Pick<ChannelCount, "channel" | "visits">[] };
@@ -47,7 +47,7 @@ export function VisitSources({ now, before }: Props) {
   );
 }
 
-const COLS = "grid-cols-[minmax(0,1fr)_5.5rem_7rem_9rem] gap-x-4"; // the rows repeat it at @xl, written out for Tailwind
+const COLS = "grid-cols-[minmax(0,1fr)_5.5rem_7rem_10rem] gap-x-4"; // the rows repeat it at @xl, written out for Tailwind
 
 const Marks = ({ tiles }: { tiles: SourceTile[] }) => (
   <span className="flex shrink-0 -space-x-1">
@@ -59,7 +59,7 @@ const Marks = ({ tiles }: { tiles: SourceTile[] }) => (
 function Row({ f, best, max, icon, sub = false }: { f: SourceFigures; best: boolean; max: number; icon: React.ReactNode; sub?: boolean }) {
   const trend = f.trend === "up" ? "text-ok" : f.trend === "down" ? "text-bad" : "text-text-2";
   return (
-    <div className={`grid grid-cols-[minmax(0,1fr)_4.5rem] items-start gap-x-4 gap-y-1 @xl:items-center @xl:grid-cols-[minmax(0,1fr)_5.5rem_7rem_9rem]`}>
+    <div className={`grid grid-cols-[minmax(0,1fr)_4.5rem] items-start gap-x-4 gap-y-1 @xl:items-center @xl:grid-cols-[minmax(0,1fr)_5.5rem_7rem_10rem]`}>
       <span className="flex min-w-0 flex-col gap-1.5">
         <span className={`flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 ${sub ? "text-meta" : "text-body font-medium"}`}>
           {icon}
@@ -72,12 +72,12 @@ function Row({ f, best, max, icon, sub = false }: { f: SourceFigures; best: bool
         <Tween value={fmtCompact(f.visits)} />
         <span className="sr-only"> {f.visits === 1 ? "visit" : "visits"}</span>
       </span>
-      {/* Under the name on a narrow list, its own columns from 36rem. */}
-      <span className="col-span-2 flex flex-wrap gap-x-3 text-meta tabular-nums @xl:contents">
+      {/* Under the name on a narrow list, each on its own line; its own columns from 36rem. */}
+      <span className="col-span-2 flex flex-col text-meta tabular-nums @xl:contents">
         <span className={`@xl:text-right ${trend}`}>{f.change}</span>
         <span className="text-text-2 @xl:text-right">
-          <span className="whitespace-nowrap">{plural(f.leads, "lead")}</span>
-          {f.rate !== null && <span className="whitespace-nowrap">, {f.rate.toFixed(1)} per 100</span>}
+          {plural(f.leads, "lead")}
+          {f.rate !== null && f.leads > 0 && <span className="@xl:block"> ({inEvery(f.rate)} visits)</span>}
         </span>
       </span>
     </div>
