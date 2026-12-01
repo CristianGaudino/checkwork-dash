@@ -117,6 +117,9 @@ code path reaches another dealer's (#3, #4, #6; `src/lib/tenancy/`).
   dealer gets it. Someone at several chooses (the chooser, and Switch dealer in the menu, `/dealers`); the choice is a cookie that is only a
   preference, checked against their memberships on every request and action, so a cookie, form, query or header naming another dealer opens
   nothing. An email at no dealer sees "No access" and nothing else, and every action refuses (`requireStaff()`).
+- **One cookie, every tab.** Switching is a POST (the chooser's action), never a GET. Each tab sends the dealer its page was drawn for with every
+  action (`DealerStamp`, `src/lib/tenancy/drawn-for.ts`), and `requireStaff()` refuses one drawn for another dealer: a form left open in
+  another tab says "You switched dealer. Reload the page." and saves nothing (#236). The id is only compared, never used to pick a dealer.
 - **Who is on the team and as what** is the directory's. The rest of what the dealer knows about a person stays in the dealer's own store:
   their name in the settings record (by email), and their phone, quiet hours and notifications in `whatsapp-staff` (by their team id, the
   collection's old name kept so nothing stored moved; `src/lib/people.ts` reads the two as one person). Settings, Team changes both together (`changeTeamMember` in `src/lib/admin/collections.ts`):
@@ -586,8 +589,8 @@ app store and no outside service.
 
   The title and text are the bell's own heading and line (`PUSH_KINDS` in `src/lib/admin/notifications.ts`), and the text starts with the
   dealer's name ("Checkwork Motors: Buying, this week, trade-in · 2020 Audi A3"). A tap opens `/dealers/open?dealer=<id>&to=<path>`, which
-  switches to that dealer if the person is still a member (the same check as Switch dealer) and then opens the page; otherwise it opens the
-  overview and leaves the dealer as it was. `to` is only ever a path on this site. Pushes are sent after the answer (`after()`), each with a
+  opens the page if that dealer is the one open; if it is another the person is still a member of, it offers that dealer, and one tap
+  switches (the chooser's POST, never the GET) and opens the page; otherwise it opens the overview and leaves the dealer as it was. `to` is only ever a path on this site. Pushes are sent after the answer (`after()`), each with a
   5 second limit, so a slow push service never holds up a website's form or the page that gave a lead.
   Never the customer's name, email or phone: a lock screen is not private. Warranty requests, ads taken down, sync outages, WhatsApp
   replies and the rest stay in the bell. Each goes to everyone still on the team (a lead given to someone: that person only) who turned

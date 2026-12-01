@@ -9,6 +9,7 @@ import { DemoBar } from "@/components/demo/DemoBar";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { DealerGate } from "@/components/admin/DealerChooser";
 import { DashboardBeacon } from "@/components/admin/DashboardBeacon";
+import { DealerStamp } from "@/components/admin/DealerStamp";
 import { ServiceWorker } from "@/components/admin/ServiceWorker";
 import { DEALER_NAV, NAV_COOKIE, QUICK_ADDS, menuItems, parseOpenGroups, shownTo } from "@/lib/admin/nav";
 import { THEME_SCRIPT } from "@/lib/demo";
@@ -101,6 +102,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <DealerFactsProvider value={factsOf(dealer.name, dealer.profile)}>
           <DemoBar demo={dealer.demo} donedeal={source === "donedeal"} />
           <AdminShell title={dealer.name} profile={dealer.profile} subtitle="Dealer dashboard" nav={nav} adds={QUICK_ADDS.filter(shown)} navLabel="Dealer dashboard" openGroups={parseOpenGroups(jar.get(NAV_COOKIE)?.value)}>
+            <DealerStamp id={dealer.id} />
             <DashboardBeacon />
             <ServiceWorker />
             {children}
