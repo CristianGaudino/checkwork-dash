@@ -23,14 +23,13 @@ import type { WriteRequest } from "@/lib/ai/tasks";
 import type { CarFormState } from "@/app/stock/actions";
 
 type Group = (typeof FIELD_GROUPS)[number];
+const NO_FORM = { current: null };
 
 // The parts of the form: a plainer name on screen, and the anchor the car page's links go to.
 const GROUP_TITLES: Partial<Record<(typeof FIELD_GROUPS)[number], string>> = { Basics: "About the car" };
 const GROUP_IDS: Record<(typeof FIELD_GROUPS)[number], string> = { Basics: "basics", Price: "price", Details: "details", "Battery and charging": "battery", "Description and equipment": "description" };
-// A saved car opens on its price (the most changed box); the long parts fold under headings that open. A new car folds only its details,
-// which the registration lookup mostly fills.
-const EDIT_GROUPS = ["Price", ...FIELD_GROUPS.filter((g) => g !== "Price")] as const;
-const folded = (group: (typeof FIELD_GROUPS)[number], editing: boolean) => group === "Details" || (editing && group === "Description and equipment");
+// A new car folds only its details, which the registration lookup mostly fills.
+const folded = (group: (typeof FIELD_GROUPS)[number]) => group === "Details";
 
 // What Write with AI sends for the description: the form's boxes, or nothing until the make and model are in (the writer then says so).
 const carRequest = (form: HTMLFormElement | null | undefined): WriteRequest | null => {
@@ -49,7 +48,8 @@ const monthOptions = (current: string): (readonly [string, string])[] => {
 };
 
 // Add or edit a car. Every box comes from CAR_FIELDS; the server checks it again (car-form.ts), and a bad box comes back with its message.
-// `car` is the car being edited, or none for a new one, and `at` when it was last written: the save is refused if it changed since.
+// Without `only` it adds a car; a saved car is only edited a part at a time (`only`). `car` is that car, and `at` when it was last written:
+// the save is refused if it changed since.
 // `cost` is only given to staff with the margins permission, and the box is not in the page without it.
 // `reg`: a registration to start a new car from (a trade-in taken on a sale).
 // `photosMax`: a new car's photos are picked here and go with the form (a saved car's are on its page, apart from the form).
@@ -93,7 +93,8 @@ export function CarForm({ car, at, cost, reg: startReg = "", photosMax, suggeste
       if (fold) fold.open = true;
     }
   }, [state]);
-  useLeaveGuard(form); // a menu tap would throw the edits away
+  // A menu tap would throw the edits away. Not in a sheet: the Dialog asks before closing, and its form stays drawn after a Save or Cancel.
+  useLeaveGuard(only ? NO_FORM : form);
   const value = (name: string): string => {
     if (found[name] !== undefined) return found[name];
     if (name === "priceEur" && startPrice !== undefined) return String(startPrice);
@@ -173,35 +174,33 @@ export function CarForm({ car, at, cost, reg: startReg = "", photosMax, suggeste
     <form {...action} onInput={touched} className="flex flex-col gap-6" noValidate>
       {/* Adding a car starts from its registration: the lookup fills the basics and details, and every box can still be changed. */}
       {/* The three steps of adding a car, each a heading above its panels. */}
-      {!car && <h2 className="-mb-2 text-section font-semibold">1. Look up the registration</h2>}
-      {!car && (
-        <Panel>
-          <p className="max-w-measure text-body text-text-2">It fills in the make, model, year and more. No registration? Fill in the boxes below.</p>
-          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start">
-            <Field label="Registration" error={errors.reg} className="flex-1 sm:max-w-xs">
-              <input name="reg" value={reg} aria-invalid={errors.reg ? true : undefined} onChange={(e) => setReg(e.target.value.toUpperCase())} autoCapitalize="characters" spellCheck={false} maxLength={MAX_LENGTH.reg} placeholder="191-KY-1234" className={adminInput} />
-            </Field>
-            <RegLookup
-              reg={reg}
-              lookup={lookupRegStaffAction}
-              className="h-11 text-meta sm:mt-6 sm:w-44"
-              onFound={({ year, car: c }) => fill({ year, make: c?.make, model: c?.model, fuel: c?.fuel, engineLitres: c?.engineLitres, colour: c?.colour, bodyType: c?.bodyType })}
-            />
-          </div>
-        </Panel>
-      )}
+      <h2 className="-mb-2 text-section font-semibold">1. Look up the registration</h2>
+      <Panel>
+        <p className="max-w-measure text-body text-text-2">It fills in the make, model, year and more. No registration? Fill in the boxes below.</p>
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start">
+          <Field label="Registration" error={errors.reg} className="flex-1 sm:max-w-xs">
+            <input name="reg" value={reg} aria-invalid={errors.reg ? true : undefined} onChange={(e) => setReg(e.target.value.toUpperCase())} autoCapitalize="characters" spellCheck={false} maxLength={MAX_LENGTH.reg} placeholder="191-KY-1234" className={adminInput} />
+          </Field>
+          <RegLookup
+            reg={reg}
+            lookup={lookupRegStaffAction}
+            className="h-11 text-meta sm:mt-6 sm:w-44"
+            onFound={({ year, car: c }) => fill({ year, make: c?.make, model: c?.model, fuel: c?.fuel, engineLitres: c?.engineLitres, colour: c?.colour, bodyType: c?.bodyType })}
+          />
+        </div>
+      </Panel>
       {photosMax !== undefined && <h2 className="-mb-2 text-section font-semibold">2. Add photos</h2>}
       {photosMax !== undefined && <NewCarPhotos photos={photos} onChange={(p) => (setPhotos(p), touched())} max={photosMax} error={errors.photos} />}
-      {!car && <h2 className="-mb-2 text-section font-semibold">3. Check the details and set the price</h2>}
+      <h2 className="-mb-2 text-section font-semibold">3. Check the details and set the price</h2>
       <div key={drawn} className="flex flex-col gap-6">
-      {(car ? EDIT_GROUPS : FIELD_GROUPS).map((group) => {
+      {FIELD_GROUPS.map((group) => {
         const fields = fieldsOf(group);
-        const title = !car && group === "Details" ? "More details (optional)" : (GROUP_TITLES[group] ?? group);
+        const title = group === "Details" ? "More details (optional)" : (GROUP_TITLES[group] ?? group);
         return (
           // Hidden, not left out, for any other fuel: what was typed comes back if the fuel is changed back. The server drops it on save.
           // Each part has an id, so the car page's links (Price, Details, Description) go straight to it.
           <div key={group} id={GROUP_IDS[group]} className={`scroll-mt-24 ${group === "Battery and charging" && !PLUG_FUELS.includes(fuel as Fuel) ? "hidden" : ""}`}>
-            {folded(group, Boolean(car)) ? (
+            {folded(group) ? (
               <details className={`${card} group/fold p-5`}>
                 <summary className="-my-2 flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
                   <h2 className="text-section font-semibold">{title}</h2>
@@ -218,20 +217,16 @@ export function CarForm({ car, at, cost, reg: startReg = "", photosMax, suggeste
 
       </div>
 
-      {/* Shown, hidden or draft is changed by the buttons at the top of the car's page (Hide from the website, Publish), never by Save
-          changes (car-form.ts keeps a saved car's state). A new car is added or kept as a draft by its buttons. */}
-      {errors.stale && <p role="alert" className="text-body text-destructive">{errors.stale}</p>}
+      {/* A new car is added or kept as a draft by its buttons; a saved car's state is changed on its page (car-form.ts keeps it on a save). */}
       {/* Above the phone's tab bar (and the demo bar), so Save is a thumb away wherever the change was made. Bottom right with the main button
           right-most, as New post; reversed rather than reordered, so Enter in a box still presses the main button (the first in the form). */}
       <div data-sticky-save={changed || undefined} className={`flex flex-row-reverse flex-wrap gap-3 ${changed ? "sticky bottom-[calc(var(--demo-bar-h,0px)+4.5rem+env(safe-area-inset-bottom))] z-20 rounded-card border border-hairline bg-card p-3 shadow-lift lg:bottom-[calc(var(--demo-bar-h,0px)+1rem)]" : ""}`}>
-        <button type="submit" name={car ? undefined : "listing"} value={car ? undefined : "live"} disabled={pending} className={adminButton}>
-          {pending ? "Saving" : car ? "Save changes" : "Add car"}
+        <button type="submit" name="listing" value="live" disabled={pending} className={adminButton}>
+          {pending ? "Saving" : "Add car"}
         </button>
-        {!car && (
-          <button type="submit" name="listing" value="draft" disabled={pending} className={adminButtonQuiet}>
-            Save draft
-          </button>
-        )}
+        <button type="submit" name="listing" value="draft" disabled={pending} className={adminButtonQuiet}>
+          Save draft
+        </button>
         <Link href="/stock" className={adminButtonQuiet}>
           Cancel
         </Link>
@@ -241,7 +236,7 @@ export function CarForm({ car, at, cost, reg: startReg = "", photosMax, suggeste
 }
 
 // The one way to drop a price (#223): type the new price. A lower one is shown on the website as reduced from the old (ticked, untick for a
-// plain new price); the earlier price goes with the form. The suggested price for old stock fills the box, and Save changes saves it.
+// plain new price); the earlier price goes with the form. The suggested price for old stock fills the box, and Save saves it.
 function PriceDrop({ car, price, suggested, onUse }: { car: Car; price: string; suggested?: number; onUse: (n: number) => void }) {
   const [show, setShow] = useState(true);
   const typed = price.trim() === "" ? NaN : Number(price);

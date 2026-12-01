@@ -59,6 +59,8 @@ test("a car keeps its registration: on the list, found by a search however it is
   await sheet.getByRole("button", { name: "Save", exact: true }).click();
   await expect(sheet).toBeHidden();
   await expect(page.getByRole("region", { name: "About the car" })).toContainText("192-D-7");
+  await page.getByRole("main").getByRole("link", { name: "Stock", exact: true }).click(); // saved, so leaving asks nothing
+  await expect(page).toHaveURL(/\/stock$/);
   await page.goto("/stock?q=" + MAKE);
   await expect(page.getByRole("row", { name: new RegExp(MAKE) })).toContainText("192-D-7");
 });

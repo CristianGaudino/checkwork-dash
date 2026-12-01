@@ -37,6 +37,7 @@ export function CarSummary({ car, sale, held, history, synced, site, rules, canD
   const sold = Boolean(car.soldAt);
   const onListing = <span className="sr-only"> (opens in a new tab)</span>;
   const wide = "max-sm:flex-1";
+  const thumb = "aspect-[4/3] w-32 shrink-0 overflow-hidden rounded-control bg-photo-bg sm:w-44";
   const main = sold && !sale ? (
     <Link href={`/stock/${id}/sale`} className={`${adminButton} ${wide}`}><ReceiptIcon className="size-4 shrink-0" />Record sale</Link>
   ) : synced && car.takenDownAt && !sold ? (
@@ -77,9 +78,12 @@ export function CarSummary({ car, sale, held, history, synced, site, rules, canD
   return (
     <section aria-label="This car" className={`${card} flex flex-col gap-4 p-4 sm:flex-row sm:items-start sm:p-5`}>
       <div className="flex min-w-0 flex-1 flex-wrap items-start gap-4">
-        <a href="#photos" aria-label="Photos" className="aspect-[4/3] w-32 shrink-0 overflow-hidden rounded-control bg-photo-bg sm:w-44">
-          <CarThumb src={car.photos[0]?.src} />
-        </a>
+        {/* Our version goes to the photos on this page; synced stock has none here (the listing site has them). */}
+        {synced ? (
+          <div className={thumb}><CarThumb src={car.photos[0]?.src} /></div>
+        ) : (
+          <a href="#photos" aria-label="Photos" className={thumb}><CarThumb src={car.photos[0]?.src} /></a>
+        )}
         <div className="flex min-w-[min(9rem,100%)] flex-1 flex-col gap-1.5">
           <p className="font-display text-title font-semibold tabular-nums">
             {priceLabel(car)}

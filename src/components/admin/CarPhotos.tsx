@@ -54,6 +54,9 @@ function PhotoGrid({ srcs, makeMain, remove, onEdit }: { srcs: string[]; makeMai
   );
 }
 
+// A car's photos (#21): add several at once, choose the main one, remove one. Each photo is shrunk on the device to a 1,600px JPEG (which
+// also drops its location data) and sent on its own, so a slow connection loses at most one. Our version only: DoneDeal has the photos.
+// The same types as the trade-in form: with HEIC left out, an iPhone hands over a JPEG itself.
 export function CarPhotos({ carId, photos, max }: { carId: string; photos: Photo[]; max: number }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
