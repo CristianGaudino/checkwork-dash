@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { Bone, Skeleton, TabBones, TableBones } from "@/components/admin/Skeleton";
 import { Fresh } from "@/components/Tween";
 import { Badge, DataTable, EmptyState, PageHeader, Panel, SummaryTabs, TableFooter, TableToolbar, Task, TaskList, pageOf, rowButton, rowDanger, sortRows, type Column, type FilterGroup } from "@/components/admin/kit";
-import { filterAlerts, filterCustomers } from "@/lib/admin/customer-lists";
+import { filterAlerts, filterCustomers, lastPurchases, sortCustomers } from "@/lib/admin/customer-lists";
 import { ActButton } from "@/components/admin/ActButton";
 import { can } from "@/lib/permissions";
 import { ALERT_KINDS, ALERT_KIND_LABELS, alertsStore, claimOpen, claimsStore, customersStore, leadsStore, reservationsStore, salesStore, type Customer, type StockAlert } from "@/lib/admin/collections";
@@ -45,8 +45,7 @@ async function Lists({ sp, tab }: { sp: Params; tab: string }) {
   const [customers, alerts, sold, deposits, claims] = await Promise.all([customersStore.list(), alertsStore.list(), salesStore.list(), reservationsStore.list(), claimsStore.list()]);
   const synced = (await stockSource()) === "donedeal"; // deposits are our version only
   // What each customer bought last, and what is still open for them (a deposit held, a claim), at a glance in the row.
-  const lastBought = new Map<string, { car: string; on: string }>();
-  for (const s of sold) if (s.customerId && !s.returnedOn && (lastBought.get(s.customerId)?.on ?? "") < s.soldOn) lastBought.set(s.customerId, { car: s.carTitle, on: s.soldOn });
+  const lastBought = lastPurchases(sold);
   const open = new Map<string, string[]>();
   const add = (id: string | undefined, what: string) => id && open.set(id, [...new Set([...(open.get(id) ?? []), what])]);
   if (!synced) for (const r of deposits) if (r.status === "held") add(r.customerId, "Deposit held");
@@ -93,12 +92,11 @@ async function Lists({ sp, tab }: { sp: Params; tab: string }) {
     },
   ];
   // Each list searched, filtered and sorted from the URL, then in pages of 50: a dealer's customers and alerts only grow.
-  // Order (in Filters, as Leads): the latest contact first, else by name or by what they bought last (newest first, nothing bought last).
-  const bought = (c: Customer) => lastBought.get(c.id)?.on ?? "";
-  const people = { rows: filterCustomers(customers, sp).sort((a, b) => (sp.sort === "name" ? a.name.localeCompare(b.name, "en-IE", { sensitivity: "base" }) : sp.sort === "bought" ? bought(b).localeCompare(bought(a)) : b.lastContactAt - a.lastContactAt)) };
+  // The order is Filters' Order, as on Leads; the export follows it.
+  const people = sortCustomers(filterCustomers(customers, sp), sp.sort, lastBought);
   const alertList = sortRows(filterAlerts(alerts, sp), alertColumns, sp, { key: "since", dir: "desc" });
   // Each list's page, worked out once (slices: only the open tab's is shown).
-  const [peoplePage, alertPage] = [pageOf(people.rows, sp), pageOf(alertList.rows, sp)];
+  const [peoplePage, alertPage] = [pageOf(people, sp), pageOf(alertList.rows, sp)];
   // Each tab's footer, with its own CSV (the list as it is filtered now): owners and managers only.
   const canExport = await can("data");
   const footer = (p: { page: number; pageCount: number; total: number; per: number }) => <TableFooter {...p} exportHref={canExport ? `/customers/export?tab=${tab}` : undefined} />;

@@ -12,6 +12,6 @@ bought yet"); then what is open for them (Deposit held, Warranty claim, No marke
 container query) one line of five columns: name and email, the car and date, what is open, the last contact, the menu (Call, Email).
 
 **Changes.** The sortable headers go: the order is in Filters as **Order** (last contact, the default; name; bought most recently), as in
-Leads A. Marketing shows only when they have not agreed ("No marketing", the reminders' word), not "Agreed" on most rows. The email shows
+Leads A, and the download follows it. Marketing shows only when they have not agreed ("No marketing", the reminders' word), not "Agreed" on most rows. The email shows
 from a 48rem list only; on a phone Call and Email are on the customer's page, as today. Came from stays a filter (it was a column from
 1536px only). The Stock alerts tab keeps its table.
