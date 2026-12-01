@@ -1,5 +1,5 @@
 import "server-only";
-import { same } from "@/lib/cron";
+import { hex, hmacKey, same } from "@/lib/cron";
 import { appUrl, TIME_ZONE } from "@/lib/site";
 import { membershipsOf } from "@/lib/tenancy/directory";
 import { logSignIn } from "@/lib/log";
@@ -23,15 +23,13 @@ export const LOCK_MS = 24 * 60 * MIN;
 export const FAILURES_IN_A_ROW = 100;
 
 const enc = new TextEncoder();
-const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 const random = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
 
 // HMAC-SHA-256 with SIGN_IN_SECRET, hex. A missing secret fails closed: nothing can be sent or checked.
 export async function hmac(input: string): Promise<string> {
   const secret = process.env.SIGN_IN_SECRET;
   if (!secret || secret.length < 16) throw new Error("SIGN_IN_SECRET is not set");
-  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return hex(await crypto.subtle.sign("HMAC", key, enc.encode(input)));
+  return hex(await crypto.subtle.sign("HMAC", await hmacKey(secret, ["sign"]), enc.encode(input)));
 }
 
 // Six digits, every value equally likely (no modulo bias).

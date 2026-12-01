@@ -25,3 +25,18 @@ export function checkUpload(bytes: Uint8Array, seconds?: number): Checked {
   if (seconds === undefined || !Number.isFinite(seconds) || seconds <= 0 || seconds > MEDIA_LIMITS.videoSeconds) return { ok: false, error: `Videos can be up to ${MEDIA_LIMITS.videoSeconds} seconds.` };
   return { ok: true, kind: "video", ext: vid.ext, contentType: vid.contentType };
 }
+
+// One byte range from a Range header against a file of `size` bytes (RFC 9110 section 14): the part to send, "unsatisfiable" for a 416,
+// or null to send the whole file (no header, several ranges, or a header we cannot read, which the RFC lets a server ignore). Safari plays
+// a video only through ranges.
+export function byteRange(header: string | null, size: number): { offset: number; length: number } | "unsatisfiable" | null {
+  const m = header?.match(/^bytes=(\d*)-(\d*)$/i);
+  if (!m || (!m[1] && !m[2])) return null;
+  if (!m[1]) {
+    const n = Number(m[2]); // bytes=-n: the last n bytes
+    return n === 0 || size === 0 ? "unsatisfiable" : { offset: Math.max(0, size - n), length: Math.min(n, size) };
+  }
+  const [start, last] = [Number(m[1]), m[2] ? Number(m[2]) : Infinity];
+  if (last < start) return null; // b before a is not a valid range: ignored
+  return start >= size ? "unsatisfiable" : { offset: start, length: Math.min(last, size - 1) - start + 1 };
+}

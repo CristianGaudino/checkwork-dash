@@ -8,6 +8,7 @@ import { ALERT_KINDS, alertsStore, getSettings, customersStore, drivesStore, lea
 import { dublinMs } from "./format";
 import { noticeOfLead, notify } from "./notifications";
 import { MINUTE } from "@/lib/time";
+import { sha256Hex } from "@/lib/cron";
 import { alertStaffOnWhatsApp } from "@/lib/whatsapp/alerts";
 import { eventOfLead } from "@/lib/whatsapp/rules";
 import type { SpamVerdict } from "@/lib/leads/spam";
@@ -32,8 +33,7 @@ export function messageOf(row: LeadRow): string {
 
 async function customerId(row: LeadRow): Promise<string> {
   const key = (row.email ?? row.phone ?? row.name).toLowerCase().replace(/\s+/g, "");
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
-  return "real-c-" + [...new Uint8Array(hash).slice(0, 8)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return "real-c-" + (await sha256Hex(key)).slice(0, 16); // the first 8 bytes
 }
 
 

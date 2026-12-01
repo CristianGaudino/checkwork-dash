@@ -94,6 +94,10 @@ describe("the spam check on arrival (#56)", () => {
     expect(mirrorOf(row({ type: "general", sourcePath: "/warranty" }), true, 0, undefined, "spam").lead).toMatchObject({ type: "warranty", status: "new", maybeSpam: true });
     expect(mirrorOf(row({ type: "general", sourcePath: "/contact", details: { topic: "bought" } }), true, 0, undefined, "spam").lead?.status).toBe("new");
   });
+  it("files a lead under the customer id a hash of their email gives, so a returning customer is found again", async () => {
+    await mirrorLead(row({ id: "cust-1" }));
+    expect(await customersStore.get("real-c-fe9733fcc9650127")).toMatchObject({ email: "pat@example.com" }); // pinned: the first 8 bytes of SHA-256, hex
+  });
   it("keeps spam, and nothing more: no booking, no customer, no notice", async () => {
     const notices = (await noticesStore.list()).length;
     const customers = (await customersStore.list()).length;

@@ -1,3 +1,4 @@
+import { hmacKey } from "./cron";
 import { appUrl } from "./site";
 
 // Signed unsubscribe links for stock alerts (#70). No server-only and no "@/" imports: the E2E run builds a link with it too.
@@ -12,12 +13,11 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/; // also keeps "\n" out of what is signed, so
 export const validParts = (d: string, k: string, id: string) => ID.test(d) && k === "alert" && ID.test(id);
 
 const enc = new TextEncoder();
-const key = (secret: string, usage: "sign" | "verify") => crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, [usage]);
 const data = (d: string, k: string, id: string) => enc.encode(`unsubscribe\n${d}\n${k}\n${id}`);
 const b64 = (b: ArrayBuffer) => Buffer.from(b).toString("base64url");
 
 export async function signUnsub(secret: string, d: string, k: UnsubKind, id: string): Promise<string> {
-  return b64(await crypto.subtle.sign("HMAC", await key(secret, "sign"), data(d, k, id)));
+  return b64(await crypto.subtle.sign("HMAC", await hmacKey(secret, ["sign"]), data(d, k, id)));
 }
 
 // subtle.verify compares in constant time. A signature that is not base64url of 32 bytes, or any part that is not well formed, is just false.
@@ -25,7 +25,7 @@ export async function verifyUnsub(secret: string | undefined, d: string, k: stri
   if (!secret || !validParts(d, k, id) || !/^[A-Za-z0-9_-]{43}$/.test(sig)) return false;
   const raw = Buffer.from(sig, "base64url");
   if (raw.toString("base64url") !== sig) return false; // spare-bit variants of a good signature are not accepted
-  return crypto.subtle.verify("HMAC", await key(secret, "verify"), raw, data(d, k, id));
+  return crypto.subtle.verify("HMAC", await hmacKey(secret, ["verify"]), raw, data(d, k, id));
 }
 
 // The link for one alert, on this app (APP_URL). Throws with no secret: an email must never go out without a working link.

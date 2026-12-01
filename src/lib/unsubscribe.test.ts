@@ -7,7 +7,7 @@ afterEach(() => vi.unstubAllEnvs());
 describe("signed unsubscribe links", () => {
   it("verify what was signed, and nothing else", async () => {
     const sig = await signUnsub(S, "checkwork-motors", "alert", "alert-400");
-    expect(sig).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(sig).toBe("_YchlESn0E4u1JoODzE2cm-9MSDh0tFB8sUFsGW1abA"); // pinned: links already sent must keep working
     expect(await verifyUnsub(S, "checkwork-motors", "alert", "alert-400", sig)).toBe(true);
     expect(await verifyUnsub(S, "test-motors", "alert", "alert-400", sig)).toBe(false); // another dealer
     expect(await verifyUnsub(S, "checkwork-motors", "newsletter", "alert-400", sig)).toBe(false); // the newsletter's kind is gone (#149)

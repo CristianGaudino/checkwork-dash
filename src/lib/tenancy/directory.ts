@@ -2,7 +2,7 @@ import { and, asc, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { getBindings } from "@/lib/leads/bindings";
 import { dealers, members, passkeys, sessions, signInAttempts, siteKeys, staff } from "@/lib/db/directory-schema";
-import { same } from "@/lib/cron";
+import { same, sha256Hex } from "@/lib/cron";
 import type { Role } from "@/lib/permission-rules";
 import { DEMO_NAME, DEMO_PROFILE, parseProfile, type DealerProfile } from "./profile";
 
@@ -189,10 +189,7 @@ export async function patchDealer(id: string, name: string, patch: Partial<Deale
 export type SiteKey = { id: string; dealerId: string; label: string; createdAt: number; lastUsedAt: number | null; revokedAt: number | null };
 const KEY_SHAPE = /^cw_site_[A-Za-z0-9_-]{43}$/;
 const HOUR_MS = 3_600_000;
-export async function hashSiteKey(key: string): Promise<string> {
-  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
-  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
+export const hashSiteKey = sha256Hex;
 const toSiteKey = ({ id, dealerId, label, createdAt, lastUsedAt, revokedAt }: KeyRow): SiteKey => ({ id, dealerId, label, createdAt, lastUsedAt, revokedAt }); // never the hash
 const fromRow = (r: typeof siteKeys.$inferSelect): KeyRow => ({ ...r, createdAt: r.createdAt.getTime(), lastUsedAt: r.lastUsedAt?.getTime() ?? null, revokedAt: r.revokedAt?.getTime() ?? null });
 

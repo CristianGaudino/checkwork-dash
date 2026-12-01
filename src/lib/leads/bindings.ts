@@ -13,7 +13,8 @@ export interface RateLimit {
 
 export interface PhotoBucket {
   put(key: string, value: Blob | ArrayBuffer | ReadableStream, opts?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
-  get(key: string): Promise<{ body: ReadableStream; httpMetadata?: { contentType?: string } } | null>;
+  get(key: string, opts?: { range: { offset: number; length: number } }): Promise<{ body: ReadableStream; httpMetadata?: { contentType?: string } } | null>;
+  head(key: string): Promise<{ size: number } | null>;
   delete(keys: string | string[]): Promise<void>;
   list(opts: { prefix: string; cursor?: string }): Promise<{ objects: { key: string }[]; truncated: boolean; cursor?: string }>;
 }
@@ -29,4 +30,12 @@ export function getBindings(): LeadBindings {
   } catch {
     return {};
   }
+}
+
+// Work the Worker keeps alive after the answer is sent (ctx.waitUntil), read here beside the bindings. Outside the Worker there is no
+// context to extend, so the work just runs.
+export function waitUntil(work: Promise<unknown>): void {
+  try {
+    getCloudflareContext().ctx.waitUntil(work);
+  } catch {}
 }

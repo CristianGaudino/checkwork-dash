@@ -37,7 +37,11 @@ for (const [i, [d, e, r]] of people.entries()) await dir.execute({ sql: "insert 
 export const objects = new Map<string, Blob>();
 const bucket = {
   put: async (key: string, value: Blob | ArrayBuffer) => void objects.set(key, value instanceof Blob ? value : new Blob([value])),
-  get: async (key: string) => (objects.has(key) ? { body: objects.get(key)!.stream(), httpMetadata: { contentType: "image/jpeg" } } : null),
+  get: async (key: string, opts?: { range: { offset: number; length: number } }) => {
+    const b = objects.get(key);
+    return b ? { body: (opts ? b.slice(opts.range.offset, opts.range.offset + opts.range.length) : b).stream(), httpMetadata: { contentType: "image/jpeg" } } : null;
+  },
+  head: async (key: string) => (objects.has(key) ? { size: objects.get(key)!.size } : null),
   delete: async (keys: string | string[]) => void [keys].flat().forEach((k) => objects.delete(k)),
   list: async ({ prefix }: { prefix: string }) => ({ objects: [...objects.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }),
 };
