@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { demoCost, marginOf, parseCost } from "./margins";
+import { demoCost, marginOf, marginPrice, parseCost } from "./margins";
 
 describe("marginOf", () => {
   it("is the price less the cost, and the share of the price", () => {
@@ -8,6 +8,19 @@ describe("marginOf", () => {
   it("can be negative, and never divides by zero", () => {
     expect(marginOf(9_000, 9_500).eur).toBe(-500);
     expect(marginOf(0, 0)).toEqual({ eur: 0, pct: 0 });
+  });
+});
+
+describe("marginPrice", () => {
+  const sales = new Map([["1", { priceEur: 14_200 }]]);
+  it("is what a sold car sold for, not its advertised price (#234)", () => {
+    const sold = { id: "1", soldAt: "2026-11-01", priceEur: 15_000 };
+    expect(marginPrice(sold, sales)).toBe(14_200);
+    expect(marginOf(marginPrice(sold, sales), 12_000).eur).toBe(2_200);
+  });
+  it("is the advertised price for a car in stock, or a sold car with no sale recorded", () => {
+    expect(marginPrice({ id: "1", priceEur: 15_000 }, sales)).toBe(15_000);
+    expect(marginPrice({ id: "2", soldAt: "2026-11-01", priceEur: 15_000 }, sales)).toBe(15_000);
   });
 });
 
