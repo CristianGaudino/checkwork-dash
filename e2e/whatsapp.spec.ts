@@ -2,14 +2,14 @@ import { expect, test } from "@playwright/test";
 import { as } from "./open";
 
 // WhatsApp (#178) is a way alerts reach a person (#142): its column in Notifications, the live demo under it, and the dealership's
-// number and use in Connected services. The old page sends each role to where it now lives.
+// number and use in Services. The old page sends each role to where it now lives.
 const tryIt = async (page: import("@playwright/test").Page) => {
   await page.goto("/settings?section=emails");
   await page.getByText("Try WhatsApp", { exact: true }).click();
   return page.getByRole("region", { name: "Your WhatsApp" });
 };
 
-test("the old WhatsApp page sends owners to Connected services and Sales to their notifications; it is gone from the menu", async ({ page, context }) => {
+test("the old WhatsApp page sends owners to Services and Sales to their notifications; it is gone from the menu", async ({ page, context }) => {
   await page.goto("/whatsapp");
   await expect(page).toHaveURL(/section=services/);
   await expect(page.getByRole("region", { name: "WhatsApp", exact: true })).toContainText("Connected");

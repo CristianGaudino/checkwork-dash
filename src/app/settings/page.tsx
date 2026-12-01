@@ -48,8 +48,8 @@ const ACCOUNT = [
 const DEALERSHIP = [
   ["business", "Business", "Your details, opening hours and how your posts sound"],
   ["team", "Team", "Who can sign in, their role and what reaches them"],
-  ["routing", "Lead routing", "Where new leads are emailed"],
-  ["services", "Connected services", "The outside services your site uses, WhatsApp among them"],
+  ["routing", "Where leads go", "Who gets an email for each new lead"],
+  ["services", "Services", "WhatsApp and the other services we set up for you"],
   ["targets", "Timings", "How fast to reply, and how long a test drive takes"],
   ["limits", "Monthly limits", "What paid use may cost each month"],
   ["demo", "Start again", "Put the dashboard back as it started"],
@@ -170,7 +170,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
           {section === "team" && <Team team={team} me={me} owner={owner} rows={rows} waOn={waOn} />}
 
           {section === "routing" && (
-            <Panel title="Lead emails" action={<LeadEmailsEdit settings={s} />}>
+            <Panel title="Where leads go" action={<LeadEmailsEdit settings={s} />}>
               <Facts items={[["Send new leads to", s.leadEmails.length ? s.leadEmails.join(", ") : profile.leadEmail ? "The site's own address" : "Not set, so new leads cannot be sent yet", "[overflow-wrap:anywhere]"]]} />
               <TestEmail />
             </Panel>
@@ -303,7 +303,7 @@ async function Team({ team, me, owner, rows, waOn }: { team: Person[]; me: Membe
   );
 }
 
-// Dealership, Connected services: the listing site for a synced dealer, WhatsApp (#142: its business number, whether it is connected, and
+// Dealership, Services: the listing site for a synced dealer, WhatsApp (#142: its business number, whether it is connected, and
 // this month's use), then every outside service and whether it is on.
 async function Services({ synced, listingSite, listingUrl, name, profileLeadEmail, team, phones, billing }: { synced: boolean; listingSite: string; listingUrl: string; name: string; profileLeadEmail: boolean; team: number; phones: number; billing: boolean }) {
   const sync = synced ? await syncStatus() : null;
@@ -354,7 +354,7 @@ async function Services({ synced, listingSite, listingUrl, name, profileLeadEmai
           )}
         </p>
       </Panel>
-      <Panel title="Connected services" text="We connect these for you">
+      <Panel title="Services we set up">
         <DataTable
           bare
           rows={services}
@@ -377,7 +377,7 @@ async function Limits() {
   const [b, usage, allowance] = await Promise.all([billingSettings(), monthUsage(), monthAllowance()]);
   return (
     <Panel title="Monthly limits" action={<LimitsEdit scopes={PAID} caps={b.caps} ceilings={b.ceilings} />}>
-      <p className="max-w-measure text-body text-text-2">Past what your plan includes, each use is paid. At a limit the service stops for the rest of the month, and you are told.</p>
+      <p className="max-w-measure text-body text-text-2">Your plan includes some use of each service every month. After that, each use costs a little, up to the limit you set. At the limit that service stops until next month, and we tell you.</p>
       <DataTable
         bare
         rows={PAID}

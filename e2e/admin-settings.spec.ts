@@ -96,7 +96,7 @@ test("the sections are one at a time, in two groups; services say what is connec
   await expect(page.getByRole("region", { name: "Team" })).toHaveCount(0); // one section at a time
   await expect(page.getByRole("region", { name: "Your plan" })).toHaveCount(0); // in Billing now, with a link
   await expect(page.getByRole("main").getByRole("link", { name: "Billing", exact: true })).toHaveAttribute("href", "/billing");
-  await page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Connected services", exact: true }).click();
+  await page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Services", exact: true }).click();
   await expect(page).toHaveURL(/section=services/);
   const social = page.getByRole("row", { name: /Facebook and Instagram posting/ });
   // The three outward services are simulated on the demo, so they read as connected; lead email shows its true state.
@@ -114,7 +114,7 @@ test("the sections are one at a time, in two groups; services say what is connec
 
 test("on a phone the tab row opens scrolled to the open section", async ({ page }) => {
   await page.goto("/settings?section=services");
-  await expect(page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Connected services", exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Services", exact: true })).toBeInViewport({ ratio: 1 });
 });
 
 test("the plan's rules we set are in Billing", async ({ page }) => {
