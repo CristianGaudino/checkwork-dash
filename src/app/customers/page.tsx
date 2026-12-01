@@ -63,8 +63,12 @@ async function Lists({ sp, tab }: { sp: Params; tab: string }) {
       cell: (c) => (
         <span className="flex min-w-0 flex-col">
           <Link href={`/customers/${c.id}`} className="font-medium text-text after:absolute after:inset-0">{c.name}</Link>
-          {/* w-0 min-w-full: on a phone a long email is cut to the column, never widening the table past the screen. */}
-          <span className="w-0 min-w-full truncate text-meta text-text-2 sm:w-auto">{c.email || c.phone}</span>
+          {/* w-0 min-w-full: on a phone a long line is cut to the column, never widening the table past the screen. */}
+          <span className="hidden truncate text-meta text-text-2 md:block">{c.email || c.phone}</span>
+          {/* Below 768px, where Bought is hidden, the car they bought last takes the email's line. */}
+          <span className="w-0 min-w-full truncate text-meta md:hidden">{lastBought.get(c.id)?.car ?? <span className="text-text-2">Nothing bought yet</span>}</span>
+          {/* Below 640px, where In progress is hidden, its badges go under the car, only when there is one. */}
+          {open.has(c.id) && <span className="mt-1 flex flex-wrap gap-1 sm:hidden">{open.get(c.id)!.map((w) => <Badge key={w} tone="info">{w}</Badge>)}</span>}
         </span>
       ),
       className: "sm:max-w-[14rem]",
