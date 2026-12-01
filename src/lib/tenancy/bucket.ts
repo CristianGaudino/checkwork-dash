@@ -8,7 +8,8 @@ export function prefixedBucket(bucket: PhotoBucket, dealerId: string): PhotoBuck
   const pre = `dealers/${dealerId}/`;
   return {
     put: (key, value, opts) => bucket.put(pre + key, value, opts),
-    get: (key) => bucket.get(pre + key),
+    get: (key, ...opts) => bucket.get(pre + key, ...opts),
+    head: (key) => bucket.head(pre + key),
     delete: (keys) => bucket.delete(typeof keys === "string" ? pre + keys : keys.map((k) => pre + k)),
     list: async (opts) => {
       const r = await bucket.list({ ...opts, prefix: pre + opts.prefix });
