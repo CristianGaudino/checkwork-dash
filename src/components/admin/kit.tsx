@@ -39,12 +39,13 @@ export function PageHeader({ title, text, actions, back }: { title: string; text
 // A titled panel is a region named by its heading, so a screen reader can jump to it. Three kinds: the work of the page (raised, the
 // default); `quiet` for what sits beside it (details, settings of the record), flat on a tint, so the eye goes to the work first; and
 // `plain`, no frame at all, for a supporting block of a heading and a few lines (a card would make it look as important as the work).
-// `text`: one short line under the title, when the title alone cannot say what the panel is for.
-export function Panel({ title, text, count, action, children, className = "", quiet = false, plain = false }: { title?: string; text?: string; count?: number; action?: React.ReactNode; children: React.ReactNode; className?: string; quiet?: boolean; plain?: boolean }) {
+// `text`: one short line under the title, when the title alone cannot say what the panel is for. `label`: the region's name with no title
+// shown, for a panel that is the whole page under a heading that already says it (a Settings section).
+export function Panel({ title, label, text, count, action, children, className = "", quiet = false, plain = false }: { title?: string; label?: string; text?: string; count?: number; action?: React.ReactNode; children: React.ReactNode; className?: string; quiet?: boolean; plain?: boolean }) {
   const id = useId();
   const frame = plain ? "" : quiet ? "rounded-card border border-hairline bg-row-alt p-5" : `${card} p-5`;
   return (
-    <section aria-labelledby={title ? id : undefined} className={`${frame} flex min-w-0 flex-col gap-4 ${className}`}>
+    <section aria-labelledby={title ? id : undefined} aria-label={title ? undefined : label} className={`${frame} flex min-w-0 flex-col gap-4 ${className}`}>
       {(title || action) && (
         // The title keeps the width of its own line: when the action leaves no room for it, the action wraps onto a line of its own
         // under the title rather than squeezing it. The helper text takes no width of its own ([contain:inline-size]), so it never

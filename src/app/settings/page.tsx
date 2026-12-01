@@ -96,12 +96,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
     return (
       <>
         <PageHeader title="Settings" />
-        <nav aria-label="Settings" className="flex max-w-3xl flex-col gap-6">
+        <nav aria-label="Settings" className="@container flex flex-col gap-6">
           {[["Your account", ACCOUNT], ["Dealership", dealership]].map(([group, items]) =>
             (items as typeof all).length === 0 ? null : (
               <section key={group as string} className="flex flex-col gap-2">
                 <h2 className="px-1 text-meta font-semibold text-text-2">{group as string}</h2>
-                <ul className={`${card} overflow-hidden divide-y divide-hairline`}>
+                {/* Rows in two columns once the page is 48rem wide, so a desktop's width holds the list rather than a column of it. */}
+                <ul className={`${card} grid overflow-hidden *:border-t *:border-hairline [&>:first-child]:border-t-0 @3xl:grid-cols-2 @3xl:[&>:nth-child(2)]:border-t-0 @3xl:[&>:nth-child(odd)]:border-r`}>
                   {(items as typeof all).map(([k, label, line]) => (
                     <li key={k}>
                       <Link href={`/settings?section=${k}`} className="flex min-h-14 items-center gap-3 px-5 py-2.5 transition-colors hover:bg-surface">
@@ -123,15 +124,22 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
     );
   }
   const [section, title] = open;
-  const waMode = await modeOf("whatsapp");
+  const [waMode, limits] = await Promise.all([modeOf("whatsapp"), section === "limits" ? billingSettings() : null]);
+  // A section of one panel has no title of its own on it (the page's is the same) and its action is the page's, in the header.
+  // The action is one child of the header's row (in a `contents` box), as its button and dialog are two, which the row would lay out as a grid.
+  const action =
+    section === "profile" ? mine && <ProfileEdit name={mine.name} phone={mine.phone} />
+    : section === "targets" ? <TargetsEdit settings={s} />
+    : section === "routing" ? <LeadEmailsEdit settings={s} />
+    : section === "team" ? roleCan(me.role, "team") && <AddPersonEdit owner={owner} />
+    : limits ? <LimitsEdit scopes={PAID} caps={limits.caps} ceilings={limits.ceilings} />
+    : null;
   return (
     <>
-      <PageHeader title={title} back={{ href: "/settings", label: "Settings" }} />
-      <div className="flex max-w-3xl flex-col gap-6">
-        <div className="flex min-w-0 flex-col gap-6">
-
+      <PageHeader title={title} text={section === "team" ? (team.length === 1 ? "1 person" : `${team.length} people`) : undefined} actions={action ? <div className="contents">{action}</div> : undefined} back={{ href: "/settings", label: "Settings" }} />
+      <div className="flex min-w-0 max-w-3xl flex-col gap-6">
           {section === "profile" && (
-            <Panel title="Profile" action={mine && <ProfileEdit name={mine.name} phone={mine.phone} />}>
+            <Panel label="Profile">
               {mine ? (
                 <>
                   <Facts items={[["Name", mine.name], ["Mobile phone", mine.phone || "Not set"], ["Email", mine.email, "[overflow-wrap:anywhere]"], ["Role", mine.role]]} />
@@ -179,17 +187,17 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
           )}
 
           {section === "targets" && (
-            <Panel title="Timings" action={<TargetsEdit settings={s} />}>
+            <Panel label="Timings">
               <Facts items={[["Reply to a new lead within", `${s.leadSlaHours} hours`], ["Test drive slot", `${s.driveSlotMinutes} minutes`]]} />
             </Panel>
           )}
 
-          {section === "limits" && <Limits />}
+          {limits && <Limits b={limits} />}
 
           {section === "team" && <Team team={team} me={me} owner={owner} rows={rows} waOn={waOn} />}
 
           {section === "routing" && (
-            <Panel title="Where leads go" action={<LeadEmailsEdit settings={s} />}>
+            <Panel label="Where leads go">
               <Facts items={[["Send new leads to", s.leadEmails.length ? s.leadEmails.join(", ") : profile.leadEmail ? "The site's own address" : "Not set, so new leads cannot be sent yet", "[overflow-wrap:anywhere]"]]} />
               <TestEmail />
             </Panel>
@@ -198,7 +206,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
           {section === "services" && <Services synced={synced} listingSite={listingSite} listingUrl={listingUrl} name={name} profileLeadEmail={Boolean(profile.leadEmail)} team={team.length} phones={team.filter((t) => t.phone && t.role !== "Finance").length} billing={billing} />}
 
           {section === "demo" && (
-            <Panel title="Start again">
+            <Panel label="Start again">
               <p className="max-w-measure text-body">Put the leads, bookings, reviews, marketing and settings back as they started.</p>
               <FormActions>
                 <ActButton act={resetDemoAction} confirm={{ title: "Lose every change and start again?", text: "Every lead, booking, review, post and setting goes back to how it started. This cannot be undone.", yes: "Lose every change" }} className={dangerButton}>
@@ -207,7 +215,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
               </FormActions>
             </Panel>
           )}
-        </div>
       </div>
     </>
   );
@@ -272,7 +279,7 @@ async function Team({ team, me, owner, rows, waOn }: { team: Person[]; me: Membe
   // Sign out on all devices (docs/sign-in.md, section 1): only where our sign-in is on, since under Access alone there are no sessions of ours.
   const ours = signInMode() !== "access";
   return (
-    <Panel title="Team" count={team.length} action={may && <AddPersonEdit owner={owner} />}>
+    <Panel label="Team">
       <DataTable
         bare
         rows={team}
@@ -397,10 +404,10 @@ async function Services({ synced, listingSite, listingUrl, name, profileLeadEmai
 
 // Dealership, Monthly limits (#212): one limit per paid service, read first and changed in the house dialog (#141). Past what the plan
 // includes, each use is paid; our ceilings stay the most a limit can be. What is spent and billed is in Billing.
-async function Limits() {
-  const [b, usage, allowance] = await Promise.all([billingSettings(), monthUsage(), monthAllowance()]);
+async function Limits({ b }: { b: Awaited<ReturnType<typeof billingSettings>> }) {
+  const [usage, allowance] = await Promise.all([monthUsage(), monthAllowance()]);
   return (
-    <Panel title="Monthly limits" action={<LimitsEdit scopes={PAID} caps={b.caps} ceilings={b.ceilings} />}>
+    <Panel label="Monthly limits">
       <p className="max-w-measure text-body text-text-2">Your plan includes some use of each service every month. After that, each use costs a little, up to the limit you set. At the limit that service stops until next month, and we tell you.</p>
       <DataTable
         bare
