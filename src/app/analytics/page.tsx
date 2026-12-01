@@ -27,12 +27,12 @@ const shortDay = new Intl.DateTimeFormat("en-IE", { day: "numeric", month: "shor
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ month?: string; period?: string }> }) {
   const day = dublinDay();
-  const { view, months } = readView(await searchParams, day);
+  const { view, months } = readView(await searchParams, day, true);
   const w = periodWindow(view, day);
   return (
     <>
-      <PageHeader title="Website" text={"months" in view ? `The last ${view.months} months, this one included` : undefined} />
-      <PeriodSwitch base="/analytics" view={view} months={months} />
+      <PageHeader title="Website" text={"months" in view ? `The last ${view.months} months, this one included` : "week" in view ? "The last 7 days, today included" : undefined} />
+      <PeriodSwitch base="/analytics" view={view} months={months} week />
       {/* The figures stream in under the controls, so a tap on another period works from the first paint (#109). */}
       <Suspense key={JSON.stringify(view)} fallback={<Bones />}>
         <Fresh className="flex flex-col gap-6">

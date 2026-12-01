@@ -23,7 +23,7 @@ export const metadata = { title: "Leads" };
 // The time, read once a request (a plain Date.now() in the render trips the purity lint), as on Reports.
 const now = () => Date.now();
 
-type Params = { view?: string; mine?: string; status?: string; type?: string; topic?: string; q?: string; due?: string; late?: string; need?: string; with?: string; source?: string; sort?: string; page?: string; per?: string };
+type Params = { view?: string; mine?: string; status?: string; type?: string; topic?: string; q?: string; due?: string; late?: string; need?: string; with?: string; source?: string; when?: string; sort?: string; page?: string; per?: string };
 
 // One inbox (docs/design-options/leads.md, A): To answer is the list it opens on, All is every lead, and a stage (?status=) narrows All.
 // Each lead is one row with one button, the way to reply, and a menu with the rest.
@@ -46,6 +46,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
     { name: "need", label: "Needs a reply", any: "Any", options: [["due", `Follow-up due (${due})`], ["late", `Waiting too long (${late})`]] },
     { name: "with", label: "Salesperson", any: "Anyone", options: [["none", "No one yet"], ...team.map((t) => [t.name, t.name] as const)] },
     { name: "source", label: "Where it came from", any: "Any source", options: LEAD_SOURCES.map((s) => [s, s] as const) },
+    { name: "when", label: "Came in", any: "Any time", options: [["week", "In the last 7 days"]] },
     { name: "sort", label: "Order", any: "Most urgent first", options: [["when", "Oldest first"], ["name", "Name, A to Z"]] },
   ];
   // The same URL with some keys changed, always back on page 1.

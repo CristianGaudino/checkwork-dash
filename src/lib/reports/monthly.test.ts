@@ -20,6 +20,7 @@ describe("in words", () => {
 describe("periodWindow", () => {
   it("takes a past month whole, against the whole month before", () => {
     expect(periodWindow({ month: "2026-10" }, "2026-11-30")).toEqual({ from: "2026-10-01", to: "2026-10-31", beforeFrom: "2026-09-01", beforeTo: "2026-09-30" });
+    expect(periodWindow({ week: true }, "2026-12-01")).toEqual({ from: "2026-11-25", to: "2026-12-01", beforeFrom: "2026-11-18", beforeTo: "2026-11-24" }); // as the Overview's 7 days
   });
   it("takes this month so far, against the same days of the month before", () => {
     expect(periodWindow({ month: "2026-03" }, "2026-03-31")).toEqual({ from: "2026-03-01", to: "2026-03-31", beforeFrom: "2026-02-01", beforeTo: "2026-02-28" });

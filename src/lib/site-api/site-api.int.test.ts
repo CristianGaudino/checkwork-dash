@@ -155,9 +155,12 @@ describe("POST /api/site/v1/leads", () => {
     const day = driveDays(hours)[0];
     const time = driveTimes(day, hours)[0];
     const drive = (createdAt: number) => lead({ type: "test_drive", carId: "9300099", carSlug: "audi-a3-2019-9300099", carTitle: "2019 Audi A3", details: { driveDate: day, driveTime: time, channel: "Google" }, createdAt });
-    const booked = drive(Date.now()); // sent before the slot; the first try failed (a 500 or 429), so nothing is stored here
-    vi.useFakeTimers({ toFake: ["Date"], now: dublinMs(day, time) + 3_600_000 });
+    const slot = dublinMs(day, time);
+    const booked = drive(slot - 1_800_000); // sent half an hour before the slot; the first try failed (a 500 or 429), so nothing is stored here
+    vi.useFakeTimers({ toFake: ["Date"], now: slot + 600_000 });
     expect((await send(keyA, body(drive(Date.now())))).status).toBe(400); // a new booking for a slot that is over
+    // Over an hour old is no retry (the website's is seconds later): checked as sent now, so a slot that is over is refused.
+    expect((await send(keyA, body(drive(slot - 2 * 3_600_000)))).status).toBe(400);
     const res = await send(keyA, body(booked));
     expect(res.status).toBe(201);
     expect(await rowsIn("DB_CHECKWORK_MOTORS", booked.clientRef)).toMatchObject([{ name: NAME, email: EMAIL, phone: PHONE, details: { driveDate: day, driveTime: time } }]);

@@ -10,7 +10,7 @@ export function VisitsTile({ now, before }: { now: ChannelCount[]; before: Pick<
   const top = sourceTiles(now, before).slice(0, 3);
   return (
     <StatCard
-      href="/analytics"
+      href="/analytics?period=week"
       label="Visits"
       value={total}
       hint={

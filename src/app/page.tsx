@@ -64,8 +64,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
         aside={
           <>
               <StatGrid title="This week">
-                {/* This week's leads: Leads has no date filter, Results has this month's. */}
-                <StatCard lead href="/results" label="New leads" value={fmtCompact(thisWeek)} hint={`${fmtNum(o.usualWeek)} in a usual week`} tone={thisWeek > o.usualWeek ? "good" : undefined} />
+                {/* Opens the same leads: All, filtered to the last 7 days. */}
+                <StatCard lead href="/leads?view=all&when=week" label="New leads" value={fmtCompact(thisWeek)} hint={`${fmtNum(o.usualWeek)} in a usual week`} tone={thisWeek > o.usualWeek ? "good" : undefined} />
                 <StatCard href={mine ? "/leads?mine=1" : "/leads"} label="To answer" value={fmtCompact(o.answer.length)} hint={o.answer.length ? "Waiting on a first reply" : "All answered"} tone={o.answer.length ? "warn" : undefined} />
                 <StatCard href="/stock" label="Cars for sale" value={fmtCompact(cars.filter(forSale).length)} hint={o.oldStock ? `${o.oldStock} for sale ${rules.oldStockDays} days or more` : undefined} tone={o.oldStock ? "warn" : undefined} />
                 {/* Only the website's tiles wait: the two above are links in the first chunk (#109). Their bones are the grid's own tiles, so the

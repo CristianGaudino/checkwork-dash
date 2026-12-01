@@ -21,8 +21,12 @@ for (const width of [390, 1280]) {
     await expect(channels).toHaveCount(3);
     for (const c of await channels.all()) await expect(c.locator("svg").first()).toBeVisible();
     expect(await noSideways(page)).toBe(true);
+    const total = (await row.locator("span.text-heading").textContent())!;
     await row.click();
-    await expect(page).toHaveURL(/\/analytics$/);
+    // Website on the same 7 days, showing the same visits.
+    await expect(page).toHaveURL(/\/analytics\?period=week$/);
+    await expect(page.getByRole("navigation", { name: "Period" }).getByRole("link", { name: "7 days" })).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("main").getByText("Visits", { exact: true }).first().locator("..")).toContainText(total);
   });
 
   test(`website ranks the sources, with each group's networks listed under it, at ${width}px`, async ({ page }) => {

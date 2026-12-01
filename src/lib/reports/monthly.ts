@@ -132,7 +132,9 @@ export function waitWords(m: number): string {
 // The days Results covers, and the days it compares them with (#223). One month: the whole month, or this one so far against the same
 // days of the month before. Several months, this one included: up to today, against as many months before, to the same day.
 export type Window = { from: string; to: string; beforeFrom: string; beforeTo: string };
-export function periodWindow(view: { month: string } | { months: number }, today: string): Window {
+export function periodWindow(view: { month: string } | { months: number } | { week: true }, today: string): Window {
+  // The last 7 days, today included, as the Overview's Visits (visitWindows(7)).
+  if ("week" in view) return { from: addDays(today, -6), to: today, beforeFrom: addDays(today, -13), beforeTo: addDays(today, -7) };
   if ("month" in view) {
     const now = view.month === today.slice(0, 7);
     const prev = monthBefore(view.month);

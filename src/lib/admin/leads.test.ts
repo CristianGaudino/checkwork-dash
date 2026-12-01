@@ -27,6 +27,9 @@ describe("lead filters", () => {
     expect(filterLeads(leads, { q: "87 1234" }).map((l) => l.id)).toEqual(["a1"]);
     expect(filterLeads(leads, { q: "", late: true }, "", 24, 31 * H).map((l) => l.id)).toEqual(["a1"]);
     expect(parseLeadFilter({ due: "1", late: "1" })).toMatchObject({ due: true, late: undefined });
+    // The Overview's New leads: the 7 days to now.
+    const week = [lead("w1", { createdAt: 31 * H - 6 * 24 * H }), lead("w2", { createdAt: 31 * H - 8 * 24 * H })];
+    expect(filterLeads(week, parseLeadFilter({ when: "week" }), "", 24, 31 * H).map((l) => l.id)).toEqual(["w1"]);
   });
 });
 
