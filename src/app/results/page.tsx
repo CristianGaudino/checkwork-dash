@@ -21,7 +21,7 @@ import { can, currentMember } from "@/lib/permissions";
 import { roleCan } from "@/lib/permission-rules";
 import { loadReportData } from "@/lib/reports/load";
 import { advice, bounds, moreThan, periodWindow, summarise, waitWords, type Window } from "@/lib/reports/monthly";
-import { websiteFigures } from "@/lib/admin/website-figures";
+import { websiteLine } from "@/lib/admin/website-figures";
 import { dealerProfile } from "@/lib/tenancy/current";
 import { sourceText } from "@/lib/visit-rules";
 
@@ -114,7 +114,7 @@ async function Figures({ w, view, months: choices, now, name, whole }: { w: Wind
   // Where the period's leads came from, named as everywhere else (sourceText), most first, with how many were won.
   const sources = [...new Set(leadsIn.map(sourceText))].map((src) => ({ src, of: leadsIn.filter((l) => sourceText(l) === src) })).map(({ src, of }) => ({ label: src, value: of.length, note: `${of.filter((l) => l.status === "won").length} won` })).sort((x, y) => y.value - x.value);
   const types = Object.entries(s.leads.byType).sort((x, y) => y[1] - x[1]);
-  const web = await websiteFigures(w, sim, all);
+  const web = await websiteLine(w, sim, all);
 
   return (
     <>
