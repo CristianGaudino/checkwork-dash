@@ -33,8 +33,8 @@ export const inDealerScope = () => scope.getStore() !== undefined;
 // The current dealer's facts, plan, stock source and rules (profile.ts), from the same read as the dealer.
 export const dealerProfile = async () => (await currentDealer()).profile;
 
-// One of the demo bar's switches (role, plan, stock sync): its cookie counts only for a demo dealer, and only in a request (a job has no
-// cookies and acts for the dealer as it is). For any other dealer it is ignored, so a cookie never changes a real dealer's plan or role.
+// One of the demo bar's switches (role, stock sync): its cookie counts only for a demo dealer, and only in a request (a job has no
+// cookies and acts for the dealer as it is). For any other dealer it is ignored, so a cookie never changes a real dealer's stock or role.
 export async function demoCookie(name: string): Promise<string | undefined> {
   if (inDealerScope() || !(await currentDealer()).demo) return undefined;
   try {
