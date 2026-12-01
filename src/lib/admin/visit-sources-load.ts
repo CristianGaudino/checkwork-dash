@@ -7,12 +7,14 @@ import { simulating } from "@/lib/integrations";
 import { countsBetween } from "@/lib/owner-api/counters";
 import { bounds } from "@/lib/reports/monthly";
 import { counted } from "@/lib/admin/reports";
+import { dublinDay } from "@/lib/admin/format";
 
 // Each channel's visits and leads over the last `range` days and its visits over the days before, for the Overview's strip: the demo's
 // sample, or the site's own counts.
 export async function visitSources(range: Range, leads: Lead[], now = Date.now()) {
   if (await simulating()) {
-    const a = buildAnalytics({ range, cars: [], now, leadTimes: leads.filter(counted).map((l) => l.createdAt) }); // spam is no lead (#56)
+    // The Irish day (as Website's 7 days): buildAnalytics takes the UTC day, which is yesterday's from midnight to 1am in summer.
+    const a = buildAnalytics({ range, cars: [], now: Date.parse(`${dublinDay(now)}T12:00:00Z`), leadTimes: leads.filter(counted).map((l) => l.createdAt) }); // spam is no lead (#56)
     return { now: a.channels, before: a.previous.channels };
   }
   return realVisitSources(range, now, leads);

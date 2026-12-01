@@ -104,7 +104,7 @@ async function Inbox({ sp, view, tasks, all, f, today, leadSlaHours, at, me, loo
   const sorted = !order ? items : [...items].sort((a, b) => (order === "when" ? a.lead.createdAt - b.lead.createdAt : a.lead.name.localeCompare(b.lead.name, "en-IE", { sensitivity: "base" })));
   const paged = pageOf(sorted, sp);
   const canExport = await can("data");
-  const narrowed = Boolean(f.q || f.type || f.topic || f.due || f.late || f.with || f.source);
+  const narrowed = Boolean(f.q || f.type || f.topic || f.due || f.late || f.with || f.source || f.week);
   const who = (name?: string) => (!name ? "No one yet" : name === me ? "You" : name);
   const empty =
     view === "answer" && !narrowed ? (
