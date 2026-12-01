@@ -137,10 +137,10 @@ const finance = {
 
 // A booking: the car, a day and a time that are really open (from the opening hours), then contact details.
 // Checked from a day earlier, so a form opened before midnight Irish time still sends its "tomorrow" after midnight; the time must not
-// have passed, so that day's grace never books a slot that is already over.
-const testDrive = (hours: Hours) => ({
+// have passed, so that day's grace never books a slot that is already over. `bookedAt` is when the buyer sent it (now, unless given).
+const testDrive = (hours: Hours, bookedAt?: number) => ({
   carId,
-  driveDate: given(z.string({ error: BAD_DRIVE_DAY }).refine((v) => driveDays(hours).includes(v) || driveDays(hours, new Date(Date.now() - DAY)).includes(v), BAD_DRIVE_DAY)),
+  driveDate: given(z.string({ error: BAD_DRIVE_DAY }).refine((v) => { const at = bookedAt ?? Date.now(); return driveDays(hours, new Date(at)).includes(v) || driveDays(hours, new Date(at - DAY)).includes(v); }, BAD_DRIVE_DAY)),
   driveTime: given(z.string({ error: BAD_DRIVE_TIME })),
 });
 
@@ -153,8 +153,9 @@ const alert = {
   alertKind: z.enum(ALERT_KINDS, { error: "Choose an alert." }),
 };
 
-// A booking is checked against the dealer's opening hours: the site API passes their profile's (src/lib/site-api/leads.ts).
-export const leadSchemaFor = (hours: Hours) => z
+// A booking is checked against the dealer's opening hours, and its slot against when it was sent: the site API passes both
+// (src/lib/site-api/leads.ts), so a lead the website retries after its slot has passed is still taken (#235).
+export const leadSchemaFor = (hours: Hours, bookedAt?: number) => z
   .discriminatedUnion("type", [
     z.object({ type: z.literal("enquiry"), carId, ...contact }),
     // At least one of make, model and type, so there is something to look for. `when` runs it even if another field failed.
@@ -169,7 +170,7 @@ export const leadSchemaFor = (hours: Hours) => z
     z
       .object({ type: z.literal("finance"), ...contact, ...finance })
       .refine((d) => typeof d.term !== "number" || Boolean((d.product === "pcp" ? FINANCE.pcp?.terms : FINANCE.terms)?.includes(d.term)), { path: ["term"], message: "Choose a term from the list.", when: (p) => typeof p.value === "object" && p.value !== null }),
-    z.object({ type: z.literal("test_drive"), ...contact, ...testDrive(hours) }).refine((d) => driveTimes(d.driveDate ?? "", hours).includes(d.driveTime ?? "") && dublinMs(d.driveDate ?? "", d.driveTime ?? "") > Date.now(), { path: ["driveTime"], message: BAD_DRIVE_TIME, when: (p) => typeof p.value === "object" && p.value !== null }),
+    z.object({ type: z.literal("test_drive"), ...contact, ...testDrive(hours, bookedAt) }).refine((d) => driveTimes(d.driveDate ?? "", hours).includes(d.driveTime ?? "") && dublinMs(d.driveDate ?? "", d.driveTime ?? "") > (bookedAt ?? Date.now()), { path: ["driveTime"], message: BAD_DRIVE_TIME, when: (p) => typeof p.value === "object" && p.value !== null }),
     z.object({ type: z.literal("alert"), ...contact, ...alert }),
   ])
   // D-12. `when` runs it even if another field failed, so a blank form shows every error at once.
