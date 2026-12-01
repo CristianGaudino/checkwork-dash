@@ -1,6 +1,7 @@
 import "server-only";
 import { adminCar } from "@/lib/admin/stock-admin";
 import { CAR_PHOTO_KEY, CAR_PHOTO_PREFIX } from "@/lib/admin/car-photos";
+import { hmacKey } from "@/lib/cron";
 import { waitUntil } from "@/lib/leads/bindings";
 import { logSite } from "@/lib/log";
 import { appUrl } from "@/lib/site";
@@ -12,7 +13,6 @@ import { dealerById } from "@/lib/tenancy/directory";
 // photo as a public link signed for that dealer and key: HMAC-SHA256 with SITE_PHOTO_SECRET, a Worker secret per environment. With no
 // secret nothing is signed and every link answers 404, so a deploy without it never signs with a key anyone could guess.
 const enc = new TextEncoder();
-const hmacKey = (secret: string) => crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 const message = (dealerId: string, key: string) => enc.encode(`${dealerId}\n${key}`);
 const DEALER_ID = /^[a-z0-9-]+$/;
 
@@ -29,7 +29,7 @@ export async function onWebsite(): Promise<(c: Car) => boolean> {
 export async function websitePhotos(dealerId: string): Promise<(p: Photo) => Promise<Photo | null>> {
   const base = appUrl();
   const secret = process.env.SITE_PHOTO_SECRET;
-  const key = secret ? await hmacKey(secret) : null;
+  const key = secret ? await hmacKey(secret, ["sign", "verify"]) : null;
   return async (p) => {
     if (p.src.startsWith("/stock/") || p.src.startsWith("data:") || p.src.startsWith("https://")) return p;
     const k = p.src.slice(CAR_PHOTO_PREFIX.length);
@@ -54,7 +54,7 @@ export async function sitePhoto(url: string, dealerId: string, key: string, sig:
   const secret = process.env.SITE_PHOTO_SECRET;
   if (!secret || !DEALER_ID.test(dealerId) || !CAR_PHOTO_KEY.test(key) || !/^[A-Za-z0-9_-]{43}$/.test(sig) || Buffer.from(sig, "base64url").toString("base64url") !== sig) return notFound(); // not canonical: a spare-bit variant
   try {
-    if (!(await crypto.subtle.verify("HMAC", await hmacKey(secret), Buffer.from(sig, "base64url"), message(dealerId, key)))) return notFound();
+    if (!(await crypto.subtle.verify("HMAC", await hmacKey(secret, ["sign", "verify"]), Buffer.from(sig, "base64url"), message(dealerId, key)))) return notFound();
     const cache = edgeCache();
     // Keyed by what was checked, never the raw request: extra query parameters must not mint new cache entries that each read D1.
     const cacheKey = `${new URL(url).origin}/api/site/v1/photos/${dealerId}/${key}?sig=${sig}`;
