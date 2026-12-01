@@ -43,7 +43,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
     { name: "type", label: "What they want", any: "Anything", options: SALES_LEAD_TYPES.map((t) => [t, LEAD_TYPE_LABELS[t]] as const) },
     { name: "topic", label: "Topic", any: "Any topic", options: TOPICS.filter((t) => t.id !== "bought").map((t) => [t.id, t.label] as const) }, // "bought" is filed in Aftersales
     { name: "need", label: "Needs a reply", any: "Any", options: [["due", `Follow-up due (${due})`], ["late", `Waiting too long (${late})`]] },
-    { name: "with", label: "Who has it", any: "Anyone", options: [["none", "Not taken"], ...team.map((t) => [t.name, t.name] as const)] },
+    { name: "with", label: "Salesperson", any: "Anyone", options: [["none", "No one yet"], ...team.map((t) => [t.name, t.name] as const)] },
     { name: "source", label: "Where it came from", any: "Any source", options: LEAD_SOURCES.map((s) => [s, s] as const) },
     { name: "sort", label: "Order", any: "Most urgent first", options: [["when", "Oldest first"], ["name", "Name, A to Z"]] },
   ];
@@ -54,7 +54,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
     return `/leads${p.size ? `?${p}` : ""}`;
   };
 
-  // To answer, by the Overview's rule (leadsToAnswer), under the search and filters; For me as the Overview's (forPerson). Who has it wins.
+  // To answer, by the Overview's rule (leadsToAnswer), under the search and filters; For me as the Overview's (forPerson). Salesperson wins.
   const mine = sp.mine === "1" && Boolean(me.name) && !f.with;
   const open = filterLeads(all, { ...f, status: undefined }, today, leadSlaHours, at);
   const every = leadsToAnswer(open, at, today, leadSlaHours);
@@ -101,7 +101,7 @@ async function Inbox({ sp, view, tasks, all, f, today, leadSlaHours, at, me, loo
   const paged = pageOf(sorted, sp);
   const canExport = await can("data");
   const narrowed = Boolean(f.q || f.type || f.topic || f.due || f.late || f.with || f.source);
-  const who = (name?: string) => (!name ? "Not taken" : name === me ? "You" : name);
+  const who = (name?: string) => (!name ? "No one yet" : name === me ? "You" : name);
   const empty =
     view === "answer" && !narrowed ? (
       <EmptyState title="All caught up" text="No new leads and no follow-ups due." action={<Link href={lookAll} className={rowButtonStrong}>See all leads</Link>} />
@@ -153,7 +153,7 @@ function LeadRow({ lead: l, urgency, why, who, showStatus, flag, today, reply }:
             {follow && (!showStatus || followUpDue(l, today)) && <Badge tone={l.followUpOn! < today ? "bad" : "warn"}><span className="@3xl:hidden">{followUpDue(l, today) ? short : follow}</span><span className="hidden @3xl:inline">{follow}</span></Badge>}
           </span>
           <span className="text-meta text-text-2">
-            <span className="@3xl:hidden">{who === "Not taken" ? who : who.split(" ")[0]}</span>
+            <span className="@3xl:hidden">{who === "No one yet" ? who : who.split(" ")[0]}</span>
             <span className="hidden @3xl:inline">{who}</span>
             {/* Why now, in words, where there is room for it: on a phone the badges say it. */}
             {why && <span className="hidden @3xl:inline"> · {why}</span>}

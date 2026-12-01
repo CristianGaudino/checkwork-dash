@@ -41,11 +41,11 @@ test("a filter narrows the list and stays in the link", async ({ page }) => {
   await page.goto("/leads");
   // Every filter behind one button; a choice applies at once and shows as a chip that takes it off.
   await page.getByRole("button", { name: "Filters" }).click();
-  await page.getByRole("radio", { name: "Not taken" }).check();
+  await page.getByRole("radio", { name: "No one yet" }).check();
   await expect(page).toHaveURL(/with=none/);
   await page.getByRole("button", { name: "Done", exact: true }).click();
-  await expect(page.getByRole("list", { name: "Leads" }).getByRole("listitem").first()).toContainText("Not taken");
-  const chip = page.getByRole("group", { name: "Filters on" }).getByRole("link", { name: /Who has it: Not taken/ });
+  await expect(page.getByRole("list", { name: "Leads" }).getByRole("listitem").first()).toContainText("No one yet");
+  const chip = page.getByRole("group", { name: "Filters on" }).getByRole("link", { name: /Salesperson: No one yet/ });
   await expect(chip).toBeVisible();
   await chip.click();
   await expect(page).not.toHaveURL(/with=/);
@@ -59,9 +59,9 @@ test("every table pages at its foot, with its rows a page and its CSV of the lis
   await expect(page).toHaveURL(/page=2/);
   await expect(page).toHaveURL(/type=enquiry/); // the filter stays
   await expect(page.getByText(/^Showing 11 to /)).toBeVisible();
-  const csv = page.getByRole("link", { name: "Export CSV" });
+  const csv = page.getByRole("link", { name: "Download as a spreadsheet" });
   await expect(csv).toHaveAttribute("href", /^\/leads\/export\?.*type=enquiry/);
-  await expect(page.getByRole("banner").getByRole("link", { name: "Export CSV" })).toHaveCount(0); // not in the page header
+  await expect(page.getByRole("banner").getByRole("link", { name: "Download as a spreadsheet" })).toHaveCount(0); // not in the page header
   await choose(page.getByLabel("Rows"), "25");
   await expect(page).not.toHaveURL(/per=/);
 });

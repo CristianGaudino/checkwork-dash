@@ -31,16 +31,16 @@ test("open a lead, change who has it and its status, add a note", async ({ page 
   await page.goto("/leads?status=new");
   await page.getByRole("list", { name: "Leads" }).getByRole("listitem").first().getByRole("link").first().click();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  // Where it stands and Who has it are drop-downs (#135, #136); a note is written in the house dialog (#138).
+  // Where it stands and Salesperson are drop-downs (#135, #136); a note is written in the house dialog (#138).
   const stage = page.getByLabel("Where it stands");
   await stage.click();
   await page.getByRole("option", { name: "Contacted", exact: true }).click();
   await expect(stage).toHaveValue("Contacted");
   await expect(page.getByTestId("toast")).toContainText(": Contacted");
-  const who = page.getByRole("combobox", { name: "Who has it" });
+  const who = page.getByRole("combobox", { name: "Salesperson" });
   await who.click();
   await page.getByRole("listbox").getByRole("option").nth(1).click(); // the list's, not the demo bar's select
-  await expect(who).not.toHaveValue("Not taken");
+  await expect(who).not.toHaveValue("No one yet");
   await page.getByRole("button", { name: "Add note" }).click();
   const dialog = page.getByRole("dialog", { name: "Add a note" });
   await dialog.getByLabel("Note").fill("Called, will visit on Saturday.");

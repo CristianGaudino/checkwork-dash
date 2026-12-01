@@ -34,8 +34,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const synced = (await stockSource()) === "donedeal";
   const [sales, reservations, claims, leads, drives, { leadSlaHours }, me] = await Promise.all([salesStore.list(), reservationsStore.list(), claimsStore.list(), leadsStore.list(), drivesStore.list(), getSettings(), currentMember()]);
   const at = now();
-  // Whose it is, as on To do: a name, You, or Not taken.
-  const who = (name?: string) => (!name ? "Not taken" : name === me.name ? "You" : name);
+  // Whose it is, as on To do: a name, You, or No one yet.
+  const who = (name?: string) => (!name ? "No one yet" : name === me.name ? "You" : name);
   const today = dublinDay();
   const day = (d: string) => fmtDate(`${d}T12:00:00Z`);
   const qs = [c.email, c.phone].map((v) => (v ? parsePersonQuery(v) : null)).filter((q): q is PersonQuery => q !== null);

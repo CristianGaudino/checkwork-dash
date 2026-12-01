@@ -85,7 +85,7 @@ test("Sales sees only their own to-dos by default, and can switch to the whole t
   await expect(mine).not.toHaveAttribute("aria-current", "page");
 });
 
-test("Leads: Who has it wins over For me, so a colleague's waiting leads still show", async ({ page, context }) => {
+test("Leads: Salesperson wins over For me, so a colleague's waiting leads still show", async ({ page, context }) => {
   await as(context, "Sales");
   const answer = async (url: string) => {
     await page.goto(url);

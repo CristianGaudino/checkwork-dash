@@ -16,7 +16,7 @@ import { currentMember } from "@/lib/permissions";
 export const metadata = { title: "Test drives" };
 
 // Who takes a booking out, as To do and the Overview say it.
-const whoHas = (d: TestDrive, me: string) => (d.assignedTo === me ? "You" : (d.assignedTo ?? "Not taken"));
+const whoHas = (d: TestDrive, me: string) => (d.assignedTo === me ? "You" : (d.assignedTo ?? "No one yet"));
 const VIEWS = ["today", "list"] as const;
 type View = (typeof VIEWS)[number];
 type Params = { view?: string; mine?: string; q?: string; status?: string; with?: string; when?: string; car?: string; sort?: string; dir?: string; page?: string; per?: string };
@@ -164,7 +164,7 @@ function List({ drives, sp, team, gone, me }: { drives: TestDrive[]; sp: Params;
               <DriveStatusBadge status={d.status} />
             </span>
           </span>
-          {/* Taking them out is left out below 1024px, so it joins the car line. */}
+          {/* Salesperson is left out below 1024px, so it joins the car line. */}
           <span className="flex min-w-0 gap-1 text-meta text-text-2 lg:hidden">
             <span className="truncate md:hidden">{d.carTitle}</span>
             <span className="md:hidden">·</span>
@@ -174,7 +174,7 @@ function List({ drives, sp, team, gone, me }: { drives: TestDrive[]; sp: Params;
       ),
     },
     { key: "car", header: "Car", sort: (d) => d.carTitle, cell: (d) => <span className="line-clamp-2 max-w-[16rem]">{d.carTitle}</span>, hide: "md" },
-    { key: "with", header: "Taking them out", sort: (d) => d.assignedTo, cell: (d) => (d.assignedTo ? whoHas(d, me) : <span className="text-text-2">Not taken</span>), hide: "lg" },
+    { key: "with", header: "Salesperson", sort: (d) => d.assignedTo, cell: (d) => (d.assignedTo ? whoHas(d, me) : <span className="text-text-2">No one yet</span>), hide: "lg" },
     { key: "status", header: "Status", sort: (d) => DRIVE_STATUSES.indexOf(d.status), nowrap: true, cell: (d) => <DriveStatusBadge status={d.status} />, hide: "sm" },
   ];
   const { rows: sorted, sort } = sortRows(rows, columns, sp, { key: "when", dir: "desc" });
@@ -182,7 +182,7 @@ function List({ drives, sp, team, gone, me }: { drives: TestDrive[]; sp: Params;
   const filters: FilterGroup[] = [
     { name: "when", label: "When", any: "Any time", options: [["ahead", "Coming up"], ["past", "Past"]] },
     { name: "status", label: "Status", any: "Any status", options: DRIVE_STATUSES.map((s) => [s, DRIVE_STATUS_LABELS[s]] as const) },
-    { name: "with", label: "Taking them out", any: "Anyone", options: [["none", "Not taken"], ...team.map((t) => [t, t] as const)] },
+    { name: "with", label: "Salesperson", any: "Anyone", options: [["none", "No one yet"], ...team.map((t) => [t, t] as const)] },
     { name: "car", label: "Car", any: "Any car", options: [["gone", "No longer for sale"]] },
   ];
   return (
