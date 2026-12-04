@@ -302,6 +302,18 @@ describe("deposits and undoing a sale", () => {
     expect((await adminCar(car.id))?.reserved).toBeUndefined();
   });
 
+  it("never ends a reservation a sale took at the same moment (#271)", async () => {
+    const car = (await adminCars()).find((c) => !c.soldAt && !c.listing && !c.reserved)!;
+    await expect(reserveAction(car.id, undefined, form({ depositEur: "700", method: "Card", paidOn: today, until: inDays(3), name: "Una Ryan", phone: "+353 83 000 7777" }))).rejects.toThrow(/redirect/);
+    role = "Manager";
+    // The sale lands between this action's read and its write: the update sees the reservation as sold.
+    const update = reservationsStore.update.bind(reservationsStore);
+    vi.spyOn(reservationsStore, "update").mockImplementationOnce((id, fn) => update(id, (r) => fn({ ...r, status: "sold", endedOn: today })));
+    expect((await endReservationAction(car.id, undefined, form({ outcome: "kept" })))?.errors?.outcome).toMatch(/no deposit/);
+    expect((await reservationsStore.list()).filter((r) => r.carId === car.id).at(-1)).toMatchObject({ status: "sold", depositEur: 700 });
+    vi.restoreAllMocks();
+  });
+
   it("undoes a sale and keeps its record: a car brought back comes back hidden, and the reports leave the sale out", async () => {
     const sold = new Set((await salesStore.list()).flatMap((x) => [x.id, x.carId])); // a car with no sale, live or undone, before
     const car = (await adminCars()).find((c) => !c.soldAt && !c.listing && !c.reserved && !sold.has(c.id))!;
