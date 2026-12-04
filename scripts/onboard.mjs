@@ -1,5 +1,6 @@
 // Adds a new dealer to one environment: the steps of docs/new-dealer.md that a script can do, in order. Each checks whether it is done
 // and skips it if so, so it is safe to run again (after the binding is deployed, say). Dev unless --env production (dealers.mjs, target).
+// A new dealer is added paused and marked active by the run that finds its binding on the live Worker (#314).
 // Usage: node scripts/onboard.mjs <onboarding.json> --remote|--local [--env production] [--write] [--dry-run]
 //   <onboarding.json>: kept outside the repo (it is the dealer's). Its fields: docs/new-dealer.md, "The onboarding file".
 //   --write: add the dealer's binding to wrangler.jsonc when it is missing (the diff is printed). Without it the entry is printed only.
@@ -11,7 +12,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import {
   LOGO_ROUTE, LOGO_TYPES, addBinding, announce, bindingEntry, bindingOf, checkOnboarding, dealerDatabaseName, dealerSql, directoryRows,
-  isInside, logoKey, membersSql, readWrangler, runDirectorySql, sqlText as q, target, wrangler, wranglerQuiet,
+  isInside, liveHasBinding, logoKey, membersSql, readWrangler, runDirectorySql, sqlText as q, target, wrangler, wranglerQuiet,
 } from "./dealers.mjs";
 
 const t = target(process.argv.slice(2), { write: { type: "boolean" }, "dry-run": { type: "boolean" } });
@@ -82,7 +83,7 @@ if (bound) {
       process.exit(0);
     }
   }
-  left.push(`Commit wrangler.jsonc in a PR. Its merge deploys dev${t.env === "production" ? "; production gets it in the next release" : ""}. The website key and contract steps need that deploy.`);
+  left.push(`Commit wrangler.jsonc in a PR. Its merge deploys dev${t.env === "production" ? "; production gets it in the next release" : ""}. The dealer stays paused until that deploy: then run this again to mark it active.`);
 }
 
 // 3. The dealer migrations. wrangler skips the ones applied already.
@@ -118,15 +119,19 @@ else {
 step(5, "The dealer in the directory");
 const profile = JSON.stringify(logo ? { ...o.profile, logo } : o.profile);
 let sql = "";
-const there = dry ? undefined : directoryRows(`SELECT id FROM dealers WHERE id = ${q(o.id)};`, t.args).length > 0;
-if (dry) say("Would add it with its profile and status active, not a demo (or leave it as it is if it is there).");
+const [row] = dry ? [] : directoryRows(`SELECT id, status FROM dealers WHERE id = ${q(o.id)};`, t.args);
+const there = dry ? undefined : Boolean(row);
+let active = row?.status === "active";
+if (dry) say("Would add it with its profile, paused (step 7) and not a demo (or leave it as it is if it is there).");
 else if (there) {
   say(`There: its profile is left as it is${logo ? ", but for the logo's paths" : ""} (scripts/dealer-profile.mjs changes it).`);
   // The logo just uploaded is the one the file names: its paths are set, the rest of the profile stays.
   if (logo) sql += `UPDATE dealers SET profile = json_patch(profile, ${q(JSON.stringify({ logo }))}) WHERE id = ${q(o.id)};`;
 } else {
-  sql += dealerSql({ id: o.id, name: o.name, profile });
-  say("Adding, with its profile.");
+  // Paused until the live Worker has its binding (step 7), so no job runs for it and nobody opens it in between (#314). dealerSql writes
+  // it active; the UPDATE is in the same file, so it is paused before anything reads it.
+  sql += `${dealerSql({ id: o.id, name: o.name, profile })}\nUPDATE dealers SET status = 'paused' WHERE id = ${q(o.id)};`;
+  say("Adding, with its profile, paused.");
 }
 
 step(6, `First staff (${o.staff.length})`);
@@ -143,7 +148,38 @@ if (sql.trim()) {
   runDirectorySql(sql.trim(), t.args);
 }
 
-// 7 and 8. Through the owner API on this environment's own address (the Worker reads the dealer's database for both).
+// 7. Active once the live Worker has the binding: before that its pages throw and its jobs fail. wrangler dev reads this checkout's
+// wrangler.jsonc, which step 2 made sure binds it, so a local run is live at once.
+step(7, `Active once the live ${t.env} Worker has ${binding}`);
+let live = !remote;
+if (dry) say(`Would check every live version of the Worker has ${binding} (wrangler deployments status, versions view), then mark the dealer active; otherwise it stays paused until a run after the deploy.`);
+else {
+  if (remote) {
+    const json = async (...args) => {
+      const r = await wranglerQuiet(...args, t.args[1], "--json");
+      if (!r.ok) throw new Error(`wrangler ${args.slice(0, 2).join(" ")} failed:\n${r.out}`);
+      return JSON.parse(r.stdout.slice(r.stdout.search(/^[[{]/m))); // from the first line that starts the JSON, past any notice
+    };
+    try {
+      live = await liveHasBinding(await json("deployments", "status"), (id) => json("versions", "view", id), binding);
+    } catch (e) {
+      failed = true;
+      say(`Could not check the live Worker: ${e.message}`);
+    }
+  }
+  if (active) say("Active.");
+  else if (live) {
+    announce(t, "DIRECTORY");
+    runDirectorySql(`UPDATE dealers SET status = 'active' WHERE id = ${q(o.id)};`, t.args);
+    active = true;
+    say(`The live Worker has ${binding}: marked active.`);
+  } else {
+    say(`Paused until the ${t.env} Worker with ${binding} is deployed.`);
+    left.push(`Once the ${t.env} Worker with ${binding} is deployed, run this again: it marks the dealer active, then does the owner API steps.`);
+  }
+}
+
+// 8 and 9. Through the owner API on this environment's own address (the Worker reads the dealer's database for both).
 const api = t.config.vars?.APP_URL;
 const token = process.env.OWNER_API_TOKEN;
 const headers = { Authorization: `Bearer ${token}`, "CF-Access-Client-Id": process.env.CF_ACCESS_CLIENT_ID ?? "", "CF-Access-Client-Secret": process.env.CF_ACCESS_CLIENT_SECRET ?? "", "Content-Type": "application/json" };
@@ -155,7 +191,8 @@ const owner = async (method, path, body) => {
 const ownerStep = async (n, title, wanted, check, make, byHand) => {
   step(n, title);
   if (!wanted) return say("Not asked for in the file.");
-  if (dry) return say(`Would ${byHand}, unless done already.`);
+  if (dry) return say(`Would ${byHand}, unless done already (once the binding is live).`);
+  if (!live) return say("Left to do: waits for the deploy (step 7).");
   if (!remote || !token) {
     left.push(`${title}: ${byHand} (owner API, docs/owner-api.md)${remote ? "; or set OWNER_API_TOKEN and the service token and run this again" : ""}.`);
     return say(remote ? "Left to do: OWNER_API_TOKEN is not set." : "Left to do: local runs skip the owner API.");
@@ -169,11 +206,11 @@ const ownerStep = async (n, title, wanted, check, make, byHand) => {
     left.push(`${title}: run this again once the ${t.env} Worker has ${binding} (deployed).`);
   }
 };
-await ownerStep(7, "Website key", o.siteKey, async () => (await owner("GET", "site-keys")).keys.some((k) => k.revokedAt === null), async () => {
+await ownerStep(8, "Website key", o.siteKey, async () => (await owner("GET", "site-keys")).keys.some((k) => k.revokedAt === null), async () => {
   const made = await owner("POST", "site-keys", { label: o.siteKey });
   say(`Made "${made.label}". The key, shown this once: set it on their website now.\n\n   ${made.key}\n`);
 }, `make one labelled "${o.siteKey}" (POST site-keys)`);
-await ownerStep(8, "Contract", o.contract, async () => {
+await ownerStep(9, "Contract", o.contract, async () => {
   const b = await owner("GET", "billing");
   return b.term === o.contract.term && b.freeMonth === o.contract.freeMonth;
 }, async () => {
