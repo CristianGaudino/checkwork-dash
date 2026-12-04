@@ -45,7 +45,7 @@ test("the sidebar stays in place while the page scrolls, and its groups fold, re
 test("on a phone the dashboard has a tab bar: three places, the + and More, which opens the rest; each marks the page you are on", async ({ page }) => {
   await page.goto("/");
   const tabs = page.getByRole("navigation", { name: "Dealer dashboard" });
-  await expect(tabs.getByRole("link")).toHaveText(["Overview", "Leads", "Test drives"]); // Test drives, not Stock (#300)
+  await expect(tabs.getByRole("link")).toHaveText(["Overview", "Leads", "Test drives"], { useInnerText: true }); // the label as shown (Drives under 360px); Test drives, not Stock (#300)
   await tabs.getByRole("link", { name: "Leads" }).click();
   await expect(page).toHaveURL(/\/leads$/);
   await expect(tabs.getByRole("link", { name: "Leads" })).toHaveAttribute("aria-current", "page");

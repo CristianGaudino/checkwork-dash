@@ -22,7 +22,7 @@ test("on a phone the + opens the quick adds, each reaching its page, and the Ove
   const slots = tabBar(page).locator(":scope > ul > li");
   await expect(slots).toHaveCount(5);
   await expect(slots.nth(2).getByRole("button", { name: "Add" })).toBeVisible();
-  await expect(slots.locator(":scope > a, :scope > button")).toHaveText(["Overview", "Leads", "", "Test drives", "More"]);
+  await expect(slots.locator(":scope > a, :scope > button")).toHaveText(["Overview", "Leads", "", "Test drives", "More"], { useInnerText: true });
   const plus = (await add.boundingBox())!;
   const width = page.viewportSize()!.width;
   expect(Math.abs(plus.x + plus.width / 2 - width / 2)).toBeLessThanOrEqual(2);

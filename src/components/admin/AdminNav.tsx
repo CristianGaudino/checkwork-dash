@@ -128,7 +128,14 @@ function TabBar({ items, adds, label, current }: { items: NavItem[]; adds: NavIt
         <Link href={it.href} aria-current={on ? "page" : undefined} className={tab(on)}>
           <LinkPending />
           <Icon className="size-6 shrink-0" />
-          <span className="max-w-full truncate">{it.label}</span>
+          {it.short ? (
+            <>
+              <span className="max-w-full truncate min-[360px]:hidden">{it.short}</span>
+              <span className="max-w-full truncate max-[359.98px]:hidden">{it.label}</span>
+            </>
+          ) : (
+            <span className="max-w-full truncate">{it.label}</span>
+          )}
         </Link>
       </li>
     );

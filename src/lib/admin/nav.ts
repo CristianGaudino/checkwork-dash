@@ -7,13 +7,14 @@ import type { StockSource } from "@/lib/stock-source-rules";
 export type NavIcon = "home" | "inbox" | "car" | "calendar" | "users" | "megaphone" | "chart" | "percent" | "star" | "cog" | "history" | "report" | "shield" | "wrench" | "receipt" | "help" | "swap";
 // `ours`: only for a dealer whose stock is kept here (not on DoneDeal).
 // `also`: other pages that are this place in the menu (a view of it at its own address), so the menu marks it there too.
-export type NavItem = { href: string; label: string; icon: NavIcon; group?: string; permission?: Permission; ours?: true; also?: string[] };
+// `short`: the tab bar's word on the narrowest phone (under 360px), where the label does not fit its slot.
+export type NavItem = { href: string; label: string; icon: NavIcon; group?: string; permission?: Permission; ours?: true; also?: string[]; short?: string };
 
 export const DEALER_NAV: NavItem[] = [
   { href: "/", label: "Overview", icon: "home", also: ["/to-do"] },
   // The places staff use all day stand alone at the top, never folded away.
   { href: "/leads", label: "Leads", icon: "inbox" },
-  { href: "/test-drives", label: "Test drives", icon: "calendar" },
+  { href: "/test-drives", label: "Test drives", icon: "calendar", short: "Drives" },
   { href: "/stock", label: "Stock", icon: "car" },
   { href: "/marketing", label: "Marketing", icon: "megaphone" },
   { href: "/customers", label: "Customers", icon: "users", group: "Customers" },
