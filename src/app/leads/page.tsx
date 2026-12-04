@@ -203,7 +203,7 @@ function LeadRowMenu({ lead: l }: { lead: Lead }) {
           <NextStatusButton lead={l} />
           <SpamButton lead={l} to="yes" />
           {possibleSpam(l) && <SpamButton lead={l} to="no" />}
-          {canClose(l) && <CloseLead lead={l} className={rowButton} />}
+          {canClose(l) && <CloseLead lead={{ id: l.id, name: l.name, status: l.status, followUpOn: l.followUpOn }} className={rowButton} />}
         </>
       )}
     </RowMenu>

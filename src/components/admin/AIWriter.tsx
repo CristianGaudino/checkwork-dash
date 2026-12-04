@@ -93,10 +93,10 @@ export function AIWriter({ task, request, text, onText, onBusy, format }: { task
 }
 
 // A text box with the writer under it, for the places that have no state of their own (a form that posts the box by `name`). `request` is
-// the ask, or (from a client component only) a function that gets the box, so the car form can read its sibling fields. `copy` adds a Copy button (a string names it), for a draft that is sent from somewhere else.
+// the ask, or (from a client component only) a function that gets the box, so the car form can read its sibling fields. `onText`: told of each change (a lead's send buttons read it). `copy` adds a Copy button (a string names it), for a draft that is sent from somewhere else.
 // `folded`: only Write with AI until it is pressed, then the box, focused (a lead's reply, so a phone is not handed a big empty box). It
 // opens on the press, not on success, so a failed write or the AI limit still leaves a box to type in.
-export function AITextarea({ id, name, label, defaultValue = "", rows = 5, maxLength, task, request, copy = false, folded = false }: { id?: string; name?: string; label: string; defaultValue?: string; rows?: number; maxLength?: number; task: Task; request: WriteRequest | ((box: HTMLTextAreaElement | null) => WriteRequest | null); copy?: boolean | string; folded?: boolean }) {
+export function AITextarea({ id, name, label, defaultValue = "", rows = 5, maxLength, task, request, copy = false, folded = false, onText }: { onText?: (text: string) => void; id?: string; name?: string; label: string; defaultValue?: string; rows?: number; maxLength?: number; task: Task; request: WriteRequest | ((box: HTMLTextAreaElement | null) => WriteRequest | null); copy?: boolean | string; folded?: boolean }) {
   const box = useRef<HTMLTextAreaElement>(null);
   const own = useId();
   id ??= own;
@@ -117,10 +117,10 @@ export function AITextarea({ id, name, label, defaultValue = "", rows = 5, maxLe
       {open && (
         <>
           <label className="sr-only" htmlFor={id}>{label}</label>
-          <textarea ref={box} id={id} name={name} rows={rows} maxLength={maxLength} autoFocus={folded} readOnly={busy} aria-busy={busy || undefined} value={text} onChange={(e) => { setText(e.target.value); setCopied(false); setCopyError(""); }} className={`${adminInput} h-auto py-2 ${WRITING}`} />
+          <textarea ref={box} id={id} name={name} rows={rows} maxLength={maxLength} autoFocus={folded} readOnly={busy} aria-busy={busy || undefined} value={text} onChange={(e) => { setText(e.target.value); onText?.(e.target.value); setCopied(false); setCopyError(""); }} className={`${adminInput} h-auto py-2 ${WRITING}`} />
         </>
       )}
-      <AIWriter task={task} text={text} request={() => (typeof request === "function" ? request(box.current) : request)} onBusy={(b) => { setBusy(b); if (b) setOpen(true); }} onText={(t) => { setText(t); setCopied(false); setCopyError(""); }} />
+      <AIWriter task={task} text={text} request={() => (typeof request === "function" ? request(box.current) : request)} onBusy={(b) => { setBusy(b); if (b) setOpen(true); }} onText={(t) => { setText(t); onText?.(t); setCopied(false); setCopyError(""); }} />
       {copy && text.trim() && (
         <>
           <button type="button" onClick={copyText} className={`${adminButtonQuiet} self-start`}>

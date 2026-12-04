@@ -7,7 +7,7 @@ import { notFound } from "next/navigation";
 import { ActButton, ChoiceAct } from "@/components/admin/ActButton";
 import { stopWhatsAppAction } from "@/app/whatsapp/actions";
 import { LeadStatusBadge } from "@/components/admin/badges";
-import { AITextarea } from "@/components/admin/AIWriter";
+import { LeadDraftProvider, LeadReplyBox, SendDraft } from "@/components/admin/LeadDraft";
 import { Badge, Facts, PageHeader, Panel, adminButton, adminButtonQuiet, rowButton } from "@/components/admin/kit";
 import { LOST_REASONS, canClose, drivesStore, getSettings, leadStatusLabel, leadStatusSteps, leadsStore, salesStore, statusBack } from "@/lib/admin/collections";
 import { stockSource } from "@/lib/stock-source";
@@ -72,10 +72,12 @@ export async function LeadView({ id }: { id: string }) {
   const staged = lead.type === "warranty" ? lead.status !== "spam" && lead.status !== "closed" : isOpenLead(lead);
   // Record sale for the car they asked about, from Close lead: while it can be recorded here (a DoneDeal car once its ad is down) and has none.
   const sale = car && canClose(lead) && isOpenLead(lead) && (source !== "donedeal" || isSold(car) || car.takenDownAt) && !(await salesStore.get(car.id)) ? `/stock/${car.id}/sale?lead=${lead.id}` : undefined;
+  // The first reply: filled into the header's Email and WhatsApp while the lead is new, and its subject line for a draft sent by email.
+  const first = firstReply({ name: lead.name, from: replyFrom(me), dealer, title: lead.carTitle, car, siteUrl });
   const followUpBack: Record<string, string> | undefined = !lead.followUpOn ? { clear: "1" } : lead.followUpOn >= today ? { on: lead.followUpOn } : undefined;
 
   return (
-    <>
+    <LeadDraftProvider subject={first.subject}>
       <PageHeader
         title={lead.name}
         text={
@@ -93,7 +95,7 @@ export async function LeadView({ id }: { id: string }) {
         // phone as on a laptop. One child, so the header keeps the buttons' own sizes.
         actions={
           <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:*:grow">
-          <ContactButtons phone={lead.phone} email={lead.email} main={main === "reply" ? replyVia(lead) : undefined} whatsapp={lead.whatsappOptIn !== false} reply={lead.status === "new" ? firstReply({ name: lead.name, from: replyFrom(me), dealer, title: lead.carTitle, car, siteUrl }) : undefined} />
+          <ContactButtons phone={lead.phone} email={lead.email} main={main === "reply" ? replyVia(lead) : undefined} whatsapp={lead.whatsappOptIn !== false} reply={lead.status === "new" ? first : undefined} />
           {/* Booking a drive from the lead carries their car, name and number into the form. */}
           {lead.type !== "warranty" && isOpenLead(lead) &&
             (drive ? (
@@ -178,7 +180,7 @@ export async function LeadView({ id }: { id: string }) {
                     />
                   </div>
                   <span className="flex items-center gap-2">
-                    {canClose(lead) && <CloseLead lead={lead} sale={sale} className={adminButtonQuiet} />}
+                    {canClose(lead) && <CloseLead lead={{ id: lead.id, name: lead.name, status: lead.status, followUpOn: lead.followUpOn }} sale={sale} className={adminButtonQuiet} />}
                     {!possibleSpam(lead) && <LeadMenu lead={lead} />}
                   </span>
                 </div>
@@ -246,11 +248,12 @@ export async function LeadView({ id }: { id: string }) {
                 </ActButton>
               </div>
             )}
-            {/* A reply to copy into email or WhatsApp: written from their message and the car, never from their phone or email. Only the
-                button until it is used, so a phone is not handed a big empty box. */}
+            {/* A reply written from their message and the car, never from their phone or email, sent from here on WhatsApp or by email
+                (#298) or copied. Only the button until it is used, so a phone is not handed a big empty box. */}
             <div className="flex flex-col gap-1">
               <h3 className="text-meta font-semibold">Draft a reply</h3>
-              <AITextarea label="Reply draft" task="leadReply" rows={6} copy folded request={{ task: "leadReply", leadId: lead.id }} />
+              <LeadReplyBox leadId={lead.id} />
+              <SendDraft lead={{ id: lead.id, name: lead.name, status: lead.status }} phone={lead.whatsappOptIn !== false ? lead.phone : undefined} email={lead.email} />
             </div>
           </Panel>
           <Notes notes={lead.notes} action={addNoteAction.bind(null, lead.id)} me={me.name} />
@@ -266,6 +269,6 @@ export async function LeadView({ id }: { id: string }) {
           </div>
         )}
       </div>
-    </>
+    </LeadDraftProvider>
   );
 }
