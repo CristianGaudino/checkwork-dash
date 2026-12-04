@@ -17,4 +17,16 @@ describe("a job's lease", () => {
     await releaseLease("sync", next); // too late: it is another run's now, and stays theirs
     expect(await takeLease("sync", 2_000, 500)).toBe(0);
   });
+
+  it("goes to one of two runs taking it at once, even at the job's first run", async () => {
+    await jobState.reset();
+    const got = await Promise.all([takeLease("sync", 1_000, 500), takeLease("sync", 1_000, 500)]);
+    expect(got.filter(Boolean)).toEqual([1_500]);
+    // The other order of the same race: a run that looked before the first one wrote the record must not undo its lease.
+    await jobState.reset();
+    expect(await takeLease("cron", 1_000, 500)).toBe(1_500);
+    const stale = vi.spyOn(jobState, "get").mockResolvedValue(undefined);
+    expect(await takeLease("cron", 1_000, 500)).toBe(0);
+    stale.mockRestore();
+  });
 });
