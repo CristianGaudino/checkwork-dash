@@ -148,3 +148,21 @@ describe("editing and deleting a note (#298)", () => {
     expect((await activityFor("lead", lead.id)).slice(0, 2).map((e) => e.summary)).toEqual(["Deleted a note", "Edited a note"]); // the lead's History
   });
 });
+
+describe("a follow-up with a time (#298)", () => {
+  it("keeps an optional time with a quick choice or a day typed in, refuses a bad one, and Clear takes both", async () => {
+    const { setFollowUpAction } = await import("./actions");
+    const { addDays, dublinDay } = await import("@/lib/admin/format");
+    const lead = await pick((l) => l.status === "contacted" && l.type !== "warranty");
+    await setFollowUpAction(lead.id, form({ in: "3", at: "10:30" }));
+    expect(await leadsStore.get(lead.id)).toMatchObject({ followUpOn: addDays(dublinDay(), 3), followUpAt: "10:30" });
+    expect(await logged(lead.id)).toMatch(/^Set a follow-up for .+ at 10:30$/);
+    const day = addDays(dublinDay(), 5);
+    await setFollowUpAction(lead.id, form({ on: day, at: "25:00" }));
+    expect(await leadsStore.get(lead.id)).toMatchObject({ followUpOn: day, followUpAt: undefined });
+    await setFollowUpAction(lead.id, form({ on: day, at: "09:00" })); // the same day, a time added
+    expect((await leadsStore.get(lead.id))!.followUpAt).toBe("09:00");
+    await setFollowUpAction(lead.id, form({ clear: "1", at: "09:00" }));
+    expect(await leadsStore.get(lead.id)).toMatchObject({ followUpOn: undefined, followUpAt: undefined });
+  });
+});

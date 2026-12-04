@@ -88,6 +88,7 @@ export type Lead = {
   journey?: Journey; // a website lead: what they did on the site this visit, when they chose to send it (#34, src/lib/leads/journey.ts)
   assignedTo?: string;
   followUpOn?: string; // YYYY-MM-DD, the Irish day to get back to them; cleared once the lead is won or lost
+  followUpAt?: string; // HH:MM, Irish time, on followUpOn: an optional time to get back to them (#298); read only with followUpOn
   lostReason?: LostReason; // only on a lost lead
   closedReason?: CloseReason; // only on a closed lead
   statusBefore?: LeadStatus; // on a closed or spam lead: the status Reopen or Not spam puts back

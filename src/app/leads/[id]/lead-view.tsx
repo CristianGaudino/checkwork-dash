@@ -80,7 +80,7 @@ export async function LeadView({ id }: { id: string }) {
   const sale = car && canClose(lead) && isOpenLead(lead) && (source !== "donedeal" || isSold(car) || car.takenDownAt) && !(await salesStore.get(car.id)) ? `/stock/${car.id}/sale?lead=${lead.id}` : undefined;
   // The first reply: filled into the header's Email and WhatsApp while the lead is new, and its subject line for a draft sent by email.
   const first = firstReply({ name: lead.name, from: replyFrom(me), dealer, title: lead.carTitle, car, siteUrl });
-  const followUpBack: Record<string, string> | undefined = !lead.followUpOn ? { clear: "1" } : lead.followUpOn >= today ? { on: lead.followUpOn } : undefined;
+  const followUpBack: Record<string, string> | undefined = !lead.followUpOn ? { clear: "1" } : lead.followUpOn >= today ? { on: lead.followUpOn, ...(lead.followUpAt && { at: lead.followUpAt }) } : undefined;
 
   return (
     <LeadDraftProvider subject={first.subject}>
@@ -238,7 +238,7 @@ export async function LeadView({ id }: { id: string }) {
               </label>
               <PersonPicker id="lead-owner" team={settings.team.map((t) => t.name)} value={lead.assignedTo} me={me.name} action={assignLeadAction.bind(null, lead.id)} />
             </div>
-            {isOpenLead(lead) && <FollowUp action={setFollowUpAction.bind(null, lead.id)} on={lead.followUpOn} today={today} due={followUpDue(lead, today)} back={followUpBack} />}
+            {isOpenLead(lead) && <FollowUp action={setFollowUpAction.bind(null, lead.id)} on={lead.followUpOn} at={lead.followUpOn ? lead.followUpAt : undefined} today={today} due={followUpDue(lead, today)} back={followUpBack} />}
             {/* They ticked the WhatsApp box on the form: the site's messages reach them there until someone stops it. */}
             {lead.whatsappOptIn === false && (
               <p className="text-meta text-text-2">WhatsApp updates: off</p>
