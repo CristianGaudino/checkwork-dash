@@ -95,6 +95,25 @@ describe("the DoneDeal sync", () => {
     expect(log).toEqual(expect.arrayContaining(["Added from DoneDeal", "Hidden: the ad came down on DoneDeal", expect.stringMatching(/^Changed the price from/)]));
   });
 
+  it("shows a synced price drop as reduced under the 30-day rule, and never counts DoneDeal's earlier price as a change", async () => {
+    const [a] = await forSale();
+    const drop: Car = { ...a, id: "dd-drop", slug: "ford-focus-dd-drop", priceEur: 20000, wasPriceEur: undefined, priceHistory: [{ on: "2020-01-01", eur: 20000 }] };
+    await saveCar(drop);
+    const listed = async (car: Partial<Car>) => [...(await forSale()).filter((c) => c.id !== drop.id), { ...drop, priceHistory: undefined, ...car }];
+    const cars = await listed({ priceEur: 19000 });
+    feed = async () => ({ ok: true, listings: cars });
+    expect((await runSync()).result?.changed).toBe(1);
+    expect((await adminCars()).find((c) => c.id === drop.id)).toMatchObject({ priceEur: 19000, wasPriceEur: 20000 });
+    expect((await listActivity({ actor: syncActor("DoneDeal") }, 1, 1)).rows[0].summary).not.toMatch(/earlier price/);
+    for (const wasPriceEur of [undefined, 25000]) {
+      const same = await listed({ priceEur: 19000, wasPriceEur });
+      feed = async () => ({ ok: true, listings: same });
+      expect((await runSync()).result).toEqual({ added: 0, changed: 0, takenDown: 0 });
+    }
+    expect((await adminCars()).find((c) => c.id === drop.id)?.wasPriceEur).toBe(20000);
+    await removeCar(drop.id);
+  });
+
   it("leaves a car alone that was changed here after it planned, and says nothing changed (#15)", async () => {
     const [a, ...rest] = await forSale();
     feed = async () => ({ ok: true, listings: [{ ...a, priceEur: a.priceEur - 700 }, ...rest] });

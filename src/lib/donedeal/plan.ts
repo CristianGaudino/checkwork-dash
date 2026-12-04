@@ -15,7 +15,9 @@ const HOLD_SHARE = 0.5;
 const HOLD_MIN_GONE = 3;
 // Fields only the site keeps: never overwritten by DoneDeal's copy, and never a difference.
 const OURS = ["soldAt", "listedAt", "listing", "takenDownAt", "reg", "priceHistory"] as const; // reg: typed in the dashboard, DoneDeal never sends one; priceHistory: kept here (#281)
-const comparable = (c: Car) => JSON.stringify({ ...c, soldAt: undefined, listedAt: undefined, listing: undefined, takenDownAt: undefined, reg: undefined, priceHistory: undefined });
+// The earlier price shown is never DoneDeal's either: the 30-day rule decides it on every write (price-history.ts), so it is never a difference
+// and every synced car asks the rule for one (any price does; "on request", 0, asks for none).
+const comparable = (c: Car) => JSON.stringify({ ...c, soldAt: undefined, listedAt: undefined, listing: undefined, takenDownAt: undefined, reg: undefined, priceHistory: undefined, wasPriceEur: undefined });
 
 // `site`: the dealer's listing site, as its messages name it.
 export function planSync(current: Car[], listings: Car[], today: string, { force = false, site }: { force?: boolean; site: string }): Plan {
@@ -25,10 +27,10 @@ export function planSync(current: Car[], listings: Car[], today: string, { force
   const changed: Change[] = [];
   for (const l of listings) {
     const was = byId.get(l.id);
-    if (!was) added.push({ ...l, listedAt: l.listedAt ?? today });
+    if (!was) added.push({ ...l, wasPriceEur: l.priceEur, listedAt: l.listedAt ?? today });
     else if (!forSale(was) || comparable(was) !== comparable(l)) {
       const keep = Object.fromEntries(OURS.map((k) => [k, was[k]]));
-      changed.push({ before: was, after: { ...l, ...keep, soldAt: undefined, listing: undefined, takenDownAt: undefined, listedAt: l.listedAt ?? was.listedAt } });
+      changed.push({ before: was, after: { ...l, ...keep, wasPriceEur: l.priceEur, soldAt: undefined, listing: undefined, takenDownAt: undefined, listedAt: l.listedAt ?? was.listedAt } });
     }
   }
   const onSite = current.filter(forSale);

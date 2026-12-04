@@ -9,16 +9,14 @@ export const jobState = defineCollection<JobState>("job-state", () => []);
 
 // Takes the job's lease for `ms` unless another run holds one that has not run out. Returns the lease's end, to hand back to releaseLease,
 // or 0 when another run has it. update() writes only if nobody wrote the record since it read it, so of two runs at once one gets it; a
-// second clash means the other run is taking it.
-// shortcut: the record's very first write is a plain put, so two runs at the job's first ever moment could both get it; harmless once.
+// second clash means the other run is taking it. A job's first run makes the record from a blank, under the same rule.
 export async function takeLease(id: string, now: number, ms: number): Promise<number> {
-  if (!(await jobState.get(id))) await jobState.put({ id, until: 0 });
   let got = 0;
   try {
     await jobState.update(id, (cur) => {
       got = (cur.until ?? 0) > now ? 0 : now + ms;
       return got ? { ...cur, until: got } : cur;
-    });
+    }, { id, until: 0 });
   } catch {
     got = 0;
   }

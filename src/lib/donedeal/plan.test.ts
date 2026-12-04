@@ -23,6 +23,14 @@ describe("planSync", () => {
     expect(planSync(stock, [car("1", { priceEur: 9500 })], TODAY, { site: "DoneDeal" }).changed[0].after.priceHistory).toEqual(stock[0].priceHistory);
   });
 
+  it("leaves the earlier price to the 30-day rule: never a change, and every synced car asks the rule for one", () => {
+    const stock = [car("1", { wasPriceEur: 11000 })]; // as the rule set it on the last write
+    expect(planSync(stock, [car("1")], TODAY, { site: "DoneDeal" })).toEqual({ added: [], changed: [], gone: [] });
+    expect(planSync(stock, [car("1", { wasPriceEur: 12500 })], TODAY, { site: "DoneDeal" })).toEqual({ added: [], changed: [], gone: [] });
+    expect(planSync(stock, [car("1", { priceEur: 9500 })], TODAY, { site: "DoneDeal" }).changed[0].after.wasPriceEur).toBeTruthy();
+    expect(planSync([], [car("2", { wasPriceEur: 99999 })], TODAY, { site: "DoneDeal" }).added[0].wasPriceEur).toBe(10000); // the feed's own is never kept
+  });
+
   it("adds a new listing, dated today unless DoneDeal dates it", () => {
     const p = planSync([car("1")], [car("1"), car("2", { listedAt: undefined }), car("3", { listedAt: "2026-11-09" })], TODAY, { site: "DoneDeal" });
     expect(p.added.map((c) => [c.id, c.listedAt])).toEqual([["2", TODAY], ["3", "2026-11-09"]]);
