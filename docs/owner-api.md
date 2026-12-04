@@ -6,11 +6,24 @@ For the owner's own program (#62): how each dealer uses the app, and, since #80,
 
 - Worker secret `OWNER_API_TOKEN`: a long random string. Without it the routes answer 404 to everyone.
 - Optional Worker secret `OWNER_API_MONEY=1`: adds sale values. It is one switch for the whole app until each dealer's own settings exist (#5): set it only when every dealer's contract allows.
-- The routes are under `/api/owner/`. The staff Cloudflare Access application covers the whole host, so give `/api/owner/*` its own application with a Bypass policy on each host (`www.dash.checkwork.ie`, and `dev.dash.checkwork.ie` on dev), or the owner's program is turned away by Access.
+- The routes are under `/api/owner/`. The staff Cloudflare Access application covers the whole host, so give `/api/owner/*` its own application on each host (`www.dash.checkwork.ie`, and `dev.dash.checkwork.ie` on dev) with a **Service Auth** policy, never Bypass: Zero Trust, Access, Service credentials, make a service token (one for dev, one for production), then on the application add a policy with the action Service Auth that includes that token. The owner's program then sends the token's `CF-Access-Client-Id` and `CF-Access-Client-Secret` headers on every call as well as the bearer token, so a leaked bearer token alone gets nowhere: Access turns the call away before it reaches the Worker.
+- Each client address gets 120 calls a minute (the `OWNER_LIMITER` binding, `wrangler.jsonc`), counted before the token is checked. Past it: `429` with no body; wait a minute.
+
+## Rotating the tokens
+
+Rotate both after anyone who had them leaves, after a token may have been seen (a log, a screenshot, a lost laptop), and once a year anyway. One environment at a time, dev first.
+
+1. Make a new long random string: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.
+2. Set it: `npx wrangler secret put OWNER_API_TOKEN` (dev) or `npx wrangler secret put OWNER_API_TOKEN --env production`. It applies at once, so the old one stops working now.
+3. Put the new string in the owner's program and check one call answers (`GET /api/owner/v1/dealers`).
+4. In Zero Trust, Access, Service credentials: refresh the service token (or make a new one, add it to the Service Auth policy, then delete the old one), and put the new `CF-Access-Client-Id` and `CF-Access-Client-Secret` in the program.
+5. Check a call with the old bearer token answers `404` and one with the old service token is refused by Access.
+
+The token is never written to a file in the repo, a commit, an issue or a CI log.
 
 ## Calls
 
-Send `Authorization: Bearer <OWNER_API_TOKEN>`. No token or a wrong one: `404`, as the closed dashboard answers. The token is compared in constant time.
+Send `Authorization: Bearer <OWNER_API_TOKEN>`, and the service token's `CF-Access-Client-Id` and `CF-Access-Client-Secret` (Access checks those; the examples below leave them out for short). No token or a wrong one: `404`, as the closed dashboard answers. The token is compared in constant time.
 
 - `GET /api/owner/v1/dealers`: every dealer the app serves, `{"version": 1, "dealers": [{"id", "name", "status", "demo"}]}`. Ids and names only.
 - `GET /api/owner/v1/summary?dealer=<id>&from=YYYY-MM-DD&to=YYYY-MM-DD`

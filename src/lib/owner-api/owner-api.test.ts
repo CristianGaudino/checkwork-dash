@@ -1,29 +1,39 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+const limit = vi.fn<(o: { key: string }) => Promise<{ success: boolean }>>(async () => ({ success: true }));
+let bound = false;
+vi.mock("@/lib/leads/bindings", () => ({ getBindings: () => (bound ? { OWNER_LIMITER: { limit } } : {}) }));
 import { ownerAuth } from "./auth";
 import { DASH_EVENTS, countId, isCountEvent, isDashArea } from "./counter-rules";
 
-const req = (auth?: string) => new Request("https://x.test/api/owner/v1/summary", { headers: auth ? { authorization: auth } : {} });
+const req = (auth?: string) => new Request("https://x.test/api/owner/v1/summary", { headers: { "cf-connecting-ip": "203.0.113.9", ...(auth ? { authorization: auth } : {}) } });
 afterEach(() => {
+  bound = false;
+  limit.mockClear();
   delete process.env.OWNER_API_TOKEN;
   delete process.env.OWNER_API_MONEY;
 });
 
 describe("ownerAuth", () => {
-  it("refuses with no secret set, no token or a wrong one", () => {
-    expect(ownerAuth(req("Bearer anything")).ok).toBe(false);
+  it("refuses with no secret set, no token or a wrong one", async () => {
+    expect(await ownerAuth(req("Bearer anything"))).toEqual({ ok: false, status: 404 });
     process.env.OWNER_API_TOKEN = "s3cret";
-    expect(ownerAuth(req()).ok).toBe(false);
-    expect(ownerAuth(req("Bearer s3cre")).ok).toBe(false);
-    expect(ownerAuth(req("Bearer s3cret2")).ok).toBe(false);
-    expect(ownerAuth(req("s3cret")).ok).toBe(false);
+    for (const a of [undefined, "Bearer s3cre", "Bearer s3cret2", "s3cret"]) expect(await ownerAuth(req(a))).toEqual({ ok: false, status: 404 });
   });
-  it("accepts the token, and money only with the second secret", () => {
+  it("accepts the token, and money only with the second secret", async () => {
     process.env.OWNER_API_TOKEN = "s3cret";
-    expect(ownerAuth(req("Bearer s3cret"))).toEqual({ ok: true, money: false });
+    expect(await ownerAuth(req("Bearer s3cret"))).toEqual({ ok: true, money: false });
     process.env.OWNER_API_MONEY = "1";
-    expect(ownerAuth(req("Bearer s3cret"))).toEqual({ ok: true, money: true });
+    expect(await ownerAuth(req("Bearer s3cret"))).toEqual({ ok: true, money: true });
+  });
+  it("counts each call against the caller's address, and refuses past the limit even with the right token", async () => {
+    process.env.OWNER_API_TOKEN = "s3cret";
+    bound = true;
+    expect(await ownerAuth(req("Bearer s3cret"))).toEqual({ ok: true, money: false });
+    expect(limit).toHaveBeenLastCalledWith({ key: "owner:203.0.113.9" });
+    limit.mockResolvedValueOnce({ success: false });
+    expect(await ownerAuth(req("Bearer s3cret"))).toEqual({ ok: false, status: 429 });
   });
 });
 

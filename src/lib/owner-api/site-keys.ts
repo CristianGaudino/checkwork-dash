@@ -8,7 +8,8 @@ import { HEADERS, ownerAuth, readJson, say } from "./auth";
 // them. A new key is in the one answer that makes it, never again (only its hash is kept); the log and history name the key's label only.
 
 export async function ownerSiteKeys(req: Request, dealerId: string, keyId?: string): Promise<Response> {
-  if (!ownerAuth(req).ok) return say(404);
+  const auth = await ownerAuth(req);
+  if (!auth.ok) return say(auth.status);
   const dealer = await dealerById(dealerId);
   if (!dealer) return say(404, "No dealer with that id");
   const log = (outcome: string) => console.log(JSON.stringify({ job: "owner-site-keys", dealer: dealerId, method: req.method, outcome }));

@@ -659,8 +659,8 @@ Between the two halves of the right order the app is stricter, never looser: wit
 3. PR: dev's `SIGN_IN` to `both`. Deploy. Each of us signs in through Access, then through our sign-in (email code; a passkey once step 5 is built) on
    a laptop, an iPhone (the browser and the home screen app) and an Android phone.
 4. PR: dev's `SIGN_IN` to `own`. Deploy. Then the owner: on dev's Access application, add a policy **Bypass, Everyone** at the top (Access
-   then stops checking, and the application and its other policies stay for rollback). Do the same on dev's two Bypass applications for
-   `/api/owner/*` and `/api/site/*` (nothing changes for them).
+   then stops checking, and the application and its other policies stay for rollback). Leave dev's applications for
+   `/api/owner/*` (Service Auth) and `/api/site/*` (Bypass) as they are.
 5. Run for a week: sign in and out on each device, a lost phone drill (sign out everywhere from a laptop), a removal from a team, the
    lockout, and a push notification tap while signed out (it must reach sign-in and then the lead).
 
@@ -670,7 +670,7 @@ Between the two halves of the right order the app is stricter, never looser: wit
 7. PR: production's `SIGN_IN` to `both`. Every real person signs in once through our sign-in (and adds a passkey once step 5 is built) while Access still guards
    the app. We check in the directory that each has one.
 8. PR: production's `SIGN_IN` to `own`. Deploy, then the owner adds Bypass, Everyone on production's Access application.
-9. Two weeks later, if nothing went wrong: the owner deletes the Access applications (dev and production, and the four Bypass ones), and a
+9. Two weeks later, if nothing went wrong: the owner deletes the Access applications (dev and production, and the two Bypass ones for `/api/site/*`; keep the Service Auth ones for `/api/owner/*`), and a
    last PR removes `src/lib/access.ts`, the `CF_ACCESS_*` vars, the `access` and `both` modes, and the Access sections of
    `docs/dealer-admin.md` and `docs/new-dealer.md` (step 5 there becomes "they get an invitation email"). From then on an unset or
    unknown `SIGN_IN` has no Access to fall back to, so that PR makes it refuse everyone instead.
