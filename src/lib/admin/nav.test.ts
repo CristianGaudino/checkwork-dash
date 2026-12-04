@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEALER_NAV, DEFAULT_OPEN, QUICK_ADDS, menuItems, navGroups, openGroupsCookie, parseOpenGroups, shownTo } from "./nav";
+import { DEALER_NAV, DEFAULT_OPEN, QUICK_ADDS, menuItems, navGroups, openGroupsCookie, parseOpenGroups, shownTo, tabSplit } from "./nav";
 import { ROLES } from "@/lib/permission-rules";
 
 describe("the sidebar's groups", () => {
@@ -52,5 +52,14 @@ describe("who sees what", () => {
     expect(shownTo("Sales", "checkwork")(margins)).toBe(false);
     expect(shownTo("Finance", "checkwork")(margins)).toBe(true);
     expect(shownTo(null, "checkwork")(margins)).toBe(false);
+  });
+});
+
+describe("the tab bar on a phone (#300)", () => {
+  it("has Overview, Leads and Test drives, with Stock in More, the same for every dealer", () => {
+    const { tabs, more } = tabSplit(DEALER_NAV);
+    expect(tabs.map((i) => i.label)).toEqual(["Overview", "Leads", "Test drives"]);
+    expect(more.map((i) => i.label).slice(0, 2)).toEqual(["Stock", "Marketing"]);
+    expect(tabs.length + more.length).toBe(DEALER_NAV.length);
   });
 });

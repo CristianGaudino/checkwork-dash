@@ -203,3 +203,22 @@ test("what waits on you is at the top with its next step in the row; the list be
   await page.getByRole("button", { name: "Change car" }).click();
   await expect(page.getByRole("heading", { name: /Step 1 of 4/ })).toBeVisible();
 });
+
+// #300: a phone (the default device) shows every step's name, and the post before the last step, behind Preview.
+test("on a phone the composer names its steps and shows the post behind Preview before the last step", async ({ page }) => {
+  await startPost(page);
+  const steps = page.getByRole("list", { name: "Progress" });
+  for (const name of ["Choose a car", "Where to post", "Words and photos", "Check and post"]) await expect(steps.getByText(name, { exact: true })).toBeVisible();
+  await expect(page.getByRole("figure", { name: "Preview" })).toBeHidden(); // beside the steps only on a wide screen
+  await next(page);
+  await page.getByLabel("Text").fill("Seen before it goes.");
+  await page.getByRole("button", { name: "Preview" }).click();
+  const sheet = page.getByRole("dialog", { name: "Preview" });
+  await expect(sheet).toContainText("Seen before it goes.");
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(sheet).toBeHidden();
+  // The last step shows it on the page, so Preview is not needed there.
+  await next(page);
+  await expect(page.getByRole("figure", { name: "Preview" })).toContainText("Seen before it goes.");
+  await expect(page.getByRole("button", { name: "Preview" })).toHaveCount(0);
+});

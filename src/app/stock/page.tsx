@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { NoticeToast } from "@/components/admin/NoticeToast";
 import { DataTable, EmptyState, FormActions, Notice, PageHeader, Panel, SummaryTabs, TableFooter, TableToolbar, Task, TaskList, adminButton, adminButtonQuiet, pageOf, rowButton, rowButtonStrong, sortRows, type Column, type FilterGroup } from "@/components/admin/kit";
-import { CarFlags, ListingButton, PostToSocial, ViewOnSite, daysInStock } from "@/components/admin/CarActions";
+import { CarFlags, ListingButton, PostToSocial, ViewOnSite, daysInStock, isOld } from "@/components/admin/CarActions";
 import { ActButton } from "@/components/admin/ActButton";
 import { RowMenu } from "@/components/admin/RowMenu";
 import { CameraIcon, CheckIcon, ExternalIcon, HistoryIcon, PencilIcon, PlusIcon, ReceiptIcon } from "@/components/stock/icons";
@@ -166,11 +166,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sto
           </ul>
         </Panel>
       )}
-      {/* Hidden and Drafts only show when they hold a car (or are open), so a dealer who never uses them never sees them. Need photos and
-          the old stock view are reached from To do, so they show only while open. */}
+      {/* Hidden, Drafts and the old stock view only show when they hold a car (or are open), so a dealer who never uses them never sees
+          them; old stock whenever there is some (#301), not only after To do's See them. Need photos is reached from To do, so it shows only while open. */}
       <SummaryTabs label="Stock views" items={(Object.keys(STOCK_VIEWS) as StockView[])
           .map((v) => [v, all.filter(STOCK_VIEWS[v].test).length] as const)
-          .filter(([v, count]) => view === v || (!["photos", "old"].includes(v) && (count > 0 || !["hidden", "drafts", "reserved"].includes(v))))
+          .filter(([v, count]) => view === v || (v === "old" ? count > 0 : v !== "photos" && (count > 0 || !["hidden", "drafts", "reserved"].includes(v))))
           .map(([v, count]) => ({ label: STOCK_VIEWS[v].label, count, href: href(v), active: view === v, lead: v === "for-sale" }))} />
       {/* Under the views, so they stay put when one is picked. On the plain list only, as on Leads: its counts are of the whole stock, a search is looking for something else. */}
       {todo.length > 0 && view === "for-sale" && !q && !make && !fuel && !gearbox && (!sp.page || sp.page === "1") && (
@@ -257,13 +257,13 @@ async function StockTable({ sp, matching, sales, view, q, synced, canUndo, siteU
               {c.reg && <span className="block whitespace-nowrap text-meta text-text-2">{c.reg}</span>}
               <span title={[c.year, c.variant].filter(Boolean).join(" · ")} className="line-clamp-2 text-meta text-text-2">
                 {c.year}
-                {/* The days in stock have their own column from 1024px. */}
-                {c.listedAt && !isSold(c) && <span className="lg:hidden"> · <span className="whitespace-nowrap">{daysInStock(c.listedAt)}</span></span>}
+                {/* The days in stock have their own column from 1024px. Said once (#301): amber on an old car, with no In stock badge. */}
+                {c.listedAt && !isSold(c) && <span className="lg:hidden"> · <Days car={c} oldDays={OLD_DAYS} /></span>}
                 {c.variant && ` · ${c.variant}`}
               </span>
             </span>
             {/* Photo warnings only in Need photos: elsewhere To do counts them already. */}
-            <CarFlags car={c} status={view === "all"} photos={view === "photos"} />
+            <CarFlags car={c} status={view === "all"} photos={view === "photos"} old={false} />
           </div>
         </div>
       ),
@@ -310,7 +310,7 @@ async function StockTable({ sp, matching, sales, view, q, synced, canUndo, siteU
             <span className="hidden 2xl:contents">
               <AgeBar days={daysSince(c.listedAt)} late={forSale(c) ? OLD_DAYS : Infinity} oldDays={OLD_DAYS} />
             </span>
-            <span>{daysInStock(c.listedAt)}</span>
+            <Days car={c} oldDays={OLD_DAYS} />
           </span>
         ) : (
           <span className="text-text-2">-</span>
@@ -396,6 +396,10 @@ async function StockTable({ sp, matching, sales, view, q, synced, canUndo, siteU
     </>
   );
 }
+
+// A car's days in stock, amber and in words for a screen reader on one the old stock view counts (#301: the badge said it twice).
+const Days = ({ car, oldDays }: { car: Car; oldDays: number }) =>
+  isOld(car, oldDays) ? <span className="whitespace-nowrap font-medium text-warn" title={`${oldDays} days or more`}>{daysInStock(car.listedAt!)}<span className="sr-only">, {oldDays} days or more</span></span> : <span className="whitespace-nowrap">{daysInStock(car.listedAt!)}</span>;
 
 // A loss is red, as on Margins.
 const MarginCell = ({ eur }: { eur: number }) => <span className={eur < 0 ? "text-bad" : undefined}>{fmtEur(eur)}</span>;

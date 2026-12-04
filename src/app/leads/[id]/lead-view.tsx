@@ -38,6 +38,7 @@ import { asksTradeIn, isCarLabel, theirCar } from "./car";
 import { VisitPanel } from "@/components/admin/VisitPanel";
 import { askedCar } from "@/lib/leads/journey";
 import { ContactButtons } from "@/components/admin/ContactButtons";
+import { ContactBar } from "@/components/admin/ContactBar";
 import { firstReply, replyFrom } from "@/lib/leads/first-reply";
 import { LeadKind, LeadTags, canBookDrive, leadChips } from "@/components/admin/LeadKind";
 import { LeadMenu, SpamButton } from "@/components/admin/LeadActions";
@@ -101,8 +102,9 @@ export async function LeadView({ id }: { id: string }) {
         back={lead.type === "warranty" ? { href: "/aftersales?view=requests", label: "Warranty" } : { href: "/leads", label: "Leads" }}
         // Reaching them is the first job (#213): Call, Email, WhatsApp and the test drive sit in the header, where the eye starts, on a
         // phone as on a laptop. One child, so the header keeps the buttons' own sizes.
+        // Once they scroll away, Call and WhatsApp stay in reach in a strip over the tab bar (ContactBar, #300): Email when there is no phone.
         actions={
-          <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:*:grow">
+          <ContactBar className="flex flex-wrap gap-2 max-sm:w-full max-sm:*:grow" bar={<ContactButtons phone={lead.phone} email={lead.phone ? undefined : lead.email} main={main === "reply" ? replyVia(lead) : undefined} whatsapp={lead.whatsappOptIn !== false} reply={lead.status === "new" ? first : undefined} />}>
           <ContactButtons phone={lead.phone} email={lead.email} main={main === "reply" ? replyVia(lead) : undefined} whatsapp={lead.whatsappOptIn !== false} reply={lead.status === "new" ? first : undefined} />
           {/* Booking a drive from the lead carries their car, name and number into the form. */}
           {canBookDrive(lead.type, lead.topic) && isOpenLead(lead) &&
@@ -118,7 +120,7 @@ export async function LeadView({ id }: { id: string }) {
                 Book a test drive
               </Link>
             ))}
-          </div>
+          </ContactBar>
         }
       />
       {/* One page in two columns from 1280px (#213): on the left what they asked and what they did, read before a call; on the right the
