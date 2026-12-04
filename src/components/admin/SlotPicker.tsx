@@ -23,7 +23,9 @@ export function SlotPicker({ days, taken, windowMin, now, date, time, onChange, 
   const go = (d: string, t: string) => (setWeek(Math.max(0, Math.floor(days.indexOf(d) / 7))), onChange(d, t));
   return (
     <div className="flex flex-col gap-5">
-      <input type="hidden" name="date" value={date} />
+      {/* A day with no time yet is not a choice: the form holds it once a time is picked, so tapping through the days is no change to ask
+          about on Cancel (Dialog). */}
+      <input type="hidden" name="date" value={time ? date : ""} />
       <input type="hidden" name="time" value={time} />
       <fieldset className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">

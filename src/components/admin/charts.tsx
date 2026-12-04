@@ -75,10 +75,11 @@ export function BarList({ items, of, format = fmtCompact }: { items: { label: st
         <li key={i.label} className="flex flex-col gap-1">
           {/* The figure wraps under the label, on the right, only when both cannot share a line (large text). */}
           <div className="flex flex-wrap items-center justify-between gap-x-3 text-body">
-            <span className="inline-flex min-w-0 flex-1 basis-[min(6rem,100%)] items-center gap-1.5">{marks ? <span className="inline-flex min-w-4 shrink-0"><BrandIcon name={i.label} /></span> : null}{i.label}</span>
+            <span className="inline-flex min-w-0 flex-1 basis-[min(6rem,100%)] items-center gap-1.5">{marks ? <span className="inline-flex min-w-4 shrink-0"><BrandIcon name={i.label} /></span> : null}{i.label}<span className="sr-only">:</span></span>
             <span className="ml-auto max-w-full shrink-0 text-right font-semibold tabular-nums">
               {format(i.value)}
-              {i.note && <span className="ml-2 text-meta font-normal text-text-2">{i.note}</span>}
+              {/* The comma for a screen reader, so "75, 32 won" is never heard as one number. */}
+              {i.note && <span className="ml-2 text-meta font-normal text-text-2"><span className="sr-only">, </span>{i.note}</span>}
             </span>
           </div>
           <Meter value={i.value} max={full} lead={index === 0} />

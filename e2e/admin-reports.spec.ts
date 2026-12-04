@@ -100,6 +100,7 @@ test("prep costs: margins roles add, change and remove a line on a car, in the h
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
   await expect(line).toHaveCount(0);
+  await expect(panel).not.toContainText("€300"); // the total too, with no reload (#297)
   await as(context, "Sales");
   await page.reload();
   await expect(page.getByRole("region", { name: "Prep costs" })).toHaveCount(0);

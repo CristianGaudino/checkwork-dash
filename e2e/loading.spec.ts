@@ -71,3 +71,20 @@ test("a new period on /results lands without moving the page", async ({ page, co
   expect(Math.abs(seen.bone!.width - box.width)).toBeLessThan(2);
   expect(Math.abs(seen.bone!.height - box.height)).toBeLessThan(2);
 });
+
+// A row's menu pressed before the page is ready opens through the browser alone: it waits, hidden, and is then put by its button, never
+// left in the top corner of the screen (#297). The scripts are slowed so the press lands before them.
+test("a row's menu pressed before the page is ready opens by its row", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Network.enable");
+  await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 400, downloadThroughput: 200_000, uploadThroughput: 100_000 });
+  await page.goto("/customers", { waitUntil: "commit" });
+  const more = page.getByRole("button", { name: /^More for/ }).first();
+  await more.click();
+  const menu = page.locator("[popover]:popover-open");
+  await expect(menu).toBeVisible({ timeout: 30_000 });
+  const [m, b] = [await menu.boundingBox(), await more.boundingBox()];
+  expect(Math.abs(m!.x + m!.width - (b!.x + b!.width))).toBeLessThan(2); // right edges level
+});

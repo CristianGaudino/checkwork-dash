@@ -19,6 +19,7 @@ import { currentMember } from "@/lib/permissions";
 import { stockSource } from "@/lib/stock-source";
 import { dealerAccess } from "@/lib/tenancy/membership";
 import { pageGate, staffIdentity } from "@/lib/staff";
+import { loadNotices } from "@/app/notifications/actions";
 import "./globals.css";
 
 const signedInEmail = async () => {
@@ -87,6 +88,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const shown = shownTo(role, source);
   const nav = menuItems(DEALER_NAV.filter(shown), access.choices.length);
   const { dealer } = access;
+  // The bell's first load, so its badge is in the first paint. Started here, it runs alongside the page's own reads.
+  const notices = loadNotices().catch(() => null);
   return (
     <html lang="en-IE" className={`${sora.variable} ${inter.variable}`} suppressHydrationWarning>
       <head>
@@ -101,7 +104,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         </Suspense>
         <DealerFactsProvider value={factsOf(dealer.name, dealer.profile)}>
           <DemoBar demo={dealer.demo} donedeal={source === "donedeal"} />
-          <AdminShell title={dealer.name} profile={dealer.profile} subtitle="Dealer dashboard" nav={nav} adds={QUICK_ADDS.filter(shown)} navLabel="Dealer dashboard" openGroups={parseOpenGroups(jar.get(NAV_COOKIE)?.value)}>
+          <AdminShell title={dealer.name} profile={dealer.profile} subtitle="Dealer dashboard" nav={nav} adds={QUICK_ADDS.filter(shown)} navLabel="Dealer dashboard" openGroups={parseOpenGroups(jar.get(NAV_COOKIE)?.value)} notices={notices}>
             <DealerStamp id={dealer.id} />
             <DashboardBeacon />
             <ServiceWorker />
