@@ -6,7 +6,7 @@ import type { Journey } from "@/lib/leads/journey";
 import { clashes } from "./drives";
 import { ALERT_KINDS, alertsStore, getSettings, customersStore, drivesStore, leadsStore, type AlertKind, type Customer, type Lead, type LeadType, type StockAlert, type TestDrive } from "./collections";
 import { dublinMs } from "./format";
-import { MIN_PHONE_DIGITS, phoneKey } from "./person-match";
+import { MIN_PHONE_DIGITS, phoneKey, recordKeys } from "./person-match";
 import { leadLine, noticeOfLead, notify } from "./notifications";
 import { logActivity } from "./activity";
 import { newId } from "./ids";
@@ -48,8 +48,11 @@ async function customerId(p: Person): Promise<string> {
 
 // One customer per person, however the lead came: the same email (else phone, else name) is the same customer, from the website or the desk
 // (#294). A new one is made with where they came from; a known one has their last contact moved on. Returns the customer's id.
+// A customer whose email or phone staff have edited keeps their old id, so they are found by what they hold now first (by email, else phone).
 export async function keepCustomer(p: Person, source: string, at: number): Promise<string> {
-  const id = await customerId(p);
+  const [key] = recordKeys(p);
+  const known = key && (await customersStore.list()).find((c) => recordKeys(c).includes(key));
+  const id = known ? known.id : await customerId(p);
   const blank: Customer = { id, name: p.name, email: p.email ?? "", phone: p.phone ?? "", source, marketingConsent: false, createdAt: at, lastContactAt: 0 };
   // On the customer as they are now, so a staff edit at the same moment (marketing consent) is kept.
   await customersStore.update(id, (c) => ({ ...c, lastContactAt: at }), blank);

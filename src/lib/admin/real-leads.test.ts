@@ -113,6 +113,13 @@ describe("the spam check on arrival (#56)", () => {
     expect((await customersStore.list()).filter((c) => c.name === "Ronan").map((c) => c.id)).toEqual([old]);
     expect((await customersStore.get(old))?.lastContactAt).toBeGreaterThan(0);
   });
+  it("finds a customer by the email staff changed it to, so a lead from it lands on the same customer", async () => {
+    await mirrorLead(row({ id: "ed-1", name: "Orla", email: "orla@old.ie" }));
+    const [orla] = (await customersStore.list()).filter((c) => c.name === "Orla");
+    await customersStore.update(orla.id, (c) => ({ ...c, email: "orla@new.ie" }));
+    await mirrorLead(row({ id: "ed-2", name: "Orla", email: "ORLA@new.ie" }));
+    expect((await customersStore.list()).filter((c) => c.name === "Orla").map((c) => c.id)).toEqual([orla.id]);
+  });
   it("keeps spam, and nothing more: no booking, no customer, no notice", async () => {
     const notices = (await noticesStore.list()).length;
     const customers = (await customersStore.list()).length;
