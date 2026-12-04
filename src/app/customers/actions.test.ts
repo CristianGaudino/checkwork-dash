@@ -8,7 +8,7 @@ beforeEach(() => {
   vi.stubEnv("APP_ENV", "demo");
   vi.stubEnv("UNSUBSCRIBE_SECRET", "unit-secret");
 });
-const { addCustomerNoteAction, saveCustomerAction, stopContactAction } = await import("./actions");
+const { addCustomerNoteAction, deleteCustomerNoteAction, editCustomerNoteAction, saveCustomerAction, stopContactAction } = await import("./actions");
 const { customersStore } = await import("@/lib/admin/collections");
 const { listActivity } = await import("@/lib/admin/activity");
 
@@ -68,5 +68,14 @@ describe("notes on a customer (#302)", () => {
     await addCustomerNoteAction("cust-note-1", form({ note: "   " })); // an empty note adds nothing
     await addCustomerNoteAction("cust-missing", form({ note: "x" })); // nor a note on nobody
     expect((await customersStore.get("cust-note-1"))?.notes).toHaveLength(1);
+    // Edited and deleted as a lead's are (#298), logged without the text.
+    const at = String(notes[0].at);
+    await editCustomerNoteAction("cust-note-1", form({ at, note: "Wants a 7 seater by April" }));
+    expect((await customersStore.get("cust-note-1"))?.notes?.[0]).toMatchObject({ text: "Wants a 7 seater by April", edited: expect.any(Number) });
+    expect((await lastLines(1))[0][0]).toBe("Edited a note on the customer");
+    await deleteCustomerNoteAction("cust-note-1", form({ at }));
+    expect((await customersStore.get("cust-note-1"))?.notes).toEqual([]);
+    expect((await lastLines(1))[0][0]).toBe("Deleted a note on the customer");
+    expect(await editCustomerNoteAction("cust-edit-1", form({ at, note: "x" }))).toEqual({ error: "That note can't be changed." }); // a record with no notes
   });
 });
