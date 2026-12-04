@@ -75,5 +75,5 @@ export async function proxy(req: NextRequest) {
 // worker with its offline screen: gated, a worker installing without a session cached the sign-in page as the offline screen). Only the
 // photo files: the stock pages under /stock are gated like any other, and so are our sign-in's pages (SIGN_IN_PAGES above).
 export const config = {
-  matcher: ["/((?!api/|car-photos/|media-files/|_next/|stock/[^/]+/[^/]+\\.webp|brand/|brands/|icon\\.|favicon\\.ico|offline\\.html|sw\\.js).*)"],
+  matcher: ["/((?!api/|car-photos/|media-files/|logo-files/|_next/|stock/[^/]+/[^/]+\\.webp|brand/|brands/|icon\\.|favicon\\.ico|offline\\.html|sw\\.js).*)"],
 };

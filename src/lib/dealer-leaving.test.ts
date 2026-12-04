@@ -45,6 +45,8 @@ INSERT INTO admin_docs VALUES('media','m1','{"src":"/media-files/media/9a-b.png"
 INSERT INTO admin_docs VALUES('help','h1','{"screenshot":"help/help-77.webp","again":"/car-photos/cars/4710001/5f0c-a1.jpg","x":"scars/1/a.jpg"}');`;
     expect(photoKeysIn(sql)).toEqual(["cars/4710001/5f0c-a1.jpg", "help/help-77.webp", "media/9a-b.png"]);
     expect(photoKeysIn("")).toEqual([]);
+    // The logo its directory profile names (the export passes the profile too); a make's logo (/brands/) is not the dealer's
+    expect(photoKeysIn('{"logo":{"onLight":"/logo-files/brand/logo-on-light-0123456789abcdef.svg"},"x":"/brands/bmw.svg"}')).toEqual(["brand/logo-on-light-0123456789abcdef.svg"]);
   });
   it("asks for words that name the dealer and the environment", () => {
     expect(deleteWords("example-motors", "production")).toBe("delete example-motors from production");
