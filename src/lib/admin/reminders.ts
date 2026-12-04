@@ -8,6 +8,7 @@ import { firstName } from "@/lib/whatsapp/rules";
 import { customersStore, leadsStore, salesStore, type Customer, type Lead, type Sale, type SentReminder } from "./collections";
 import { addDays, addMonths, dublinDay, fmtDate, fmtDay } from "./format";
 import { adminCars } from "./stock-admin";
+import { doNotContactCheck } from "./do-not-contact";
 import { leadsIndex, messageBuyer, reviewReach, type Reach } from "./review-ask";
 
 // Reminding past buyers when their car's NCT or service is due (#171), so the customer list brings repeat business. A daily job
@@ -105,17 +106,17 @@ export async function sendReminders(now = Date.now()): Promise<{ sent: number; f
   if (!due.length) return { sent: 0, failed: 0 };
   const byId = new Map(customers.map((c) => [c.id, c]));
   const theirLeads = leadsIndex(leads);
-  const whatsapp = await reminderByWhatsApp();
+  const [whatsapp, stopped] = await Promise.all([reminderByWhatsApp(), doNotContactCheck()]);
   let [sent, failed] = [0, 0];
   for (const { s, due: list } of due) {
     const c = byId.get(s.customerId!);
     const reach = c && reminderReach(c, theirLeads(c), whatsapp);
-    if (!c || !reach) continue;
+    if (!c || !reach || (await stopped([c, ...theirLeads(c)]))) continue; // never someone on the do-not-contact list (#280)
     for (const { kind, due: on } of list) {
       try {
         const text = reminderText(kind, firstName(c.name), s.carTitle, on, dealer, profile.phone);
         // Past the WhatsApp cap mid-run, it goes by email instead.
-        const via = await messageBuyer(reach, c.email, { text, subject: `${dealer}: your ${kind === "nct" ? "NCT" : "service"} is due`, ref: s.id }, "marketing");
+        const via = await messageBuyer(reach, c, { text, subject: `${dealer}: your ${kind === "nct" ? "NCT" : "service"} is due`, ref: s.id }, "marketing");
         if (!via) continue;
         // shortcut: sent, then recorded, so a send that goes but then fails to record is sent (and billed) again the next morning; fine
         // while writes rarely fail, claim the reminder on the sale before sending (cleared on a failed send) if it ever happens.

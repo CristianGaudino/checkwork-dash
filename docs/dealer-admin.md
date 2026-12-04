@@ -144,6 +144,14 @@ code path reaches another dealer's (#3, #4, #6; `src/lib/tenancy/`).
   the alert and says "You won't get these emails again". The newsletter's `k=newsletter` went with it (#149): such a link is now invalid. Done twice is fine. A bad, tampered,
   other-dealer or unknown link is the same plain page with a 404 and no reason. 60 a minute per visitor address on `SITE_LIMITER` (the binding's limit). The activity log
   gets one line by "The subscriber", with the record's kind and id and never the email. Changing the secret ends every link already sent.
+  A buyer's link (`k=buyer`, the customer's id: review asks and NCT and service reminders, #280) shows "Stop these messages?"; POST puts
+  them on the do-not-contact list below, turns their marketing consent off and stops their stock alerts.
+- **Do not contact** (#280, `src/lib/admin/do-not-contact.ts`): each dealer's list of people who asked for no more marketing, written by a
+  buyer's unsubscribe link or by staff ("Do not contact" on the customer, which then says "Asked not to be contacted"). One row per email
+  and phone, its id the HMAC-SHA256 with `UNSUBSCRIBE_SECRET` of the normalised value, so it holds nothing readable and erasure leaves it:
+  an erased or re-added person stays stopped. Review asks and reminders check it (the customer and their leads) before sending, by email
+  or WhatsApp. An empty list needs no secret; a list with rows and no secret sends nothing. Changing the secret empties it in effect.
+  Nothing in the dashboard takes anyone off it.
 - **A demo dealer** (the directory's `demo` flag) behaves as the demo on any deploy, the one shared production deploy included: its
   made-up records are seeded (`demoRecordsFor` in `src/lib/admin/docs.ts`), its outward services are simulated (`src/lib/integrations.ts`),
   its reviews are the made-up ones, its lead emails say DEMO, and the morning cron and Settings put it back to its seed. A dealer that is
@@ -249,7 +257,7 @@ with no D1). The actor is the signed-in person (`currentMember`), or a named one
 - **Ask for a review** (#22, `src/lib/admin/review-ask.ts`): Mark sold and Record sale (not Change the sale) have "Ask them for a Google
   review", shown only when the profile has a `placeId` (a demo dealer without one uses a made-up place, `DEMO_PLACE_ID`), and on by default for a buyer with an email, or a lead that opted in to WhatsApp while a WhatsApp message would really go (`reviewByWhatsApp`, the channel `sendWhatsApp` picks).
   Once the sale is saved the buyer gets one message with Google's write-a-review link: WhatsApp if opted in (counted, by email past the
-  cap, the email sent before their conversation says so), else email. The email ends with a way out ("reply and say so") and its replies go to the dealer's
+  cap, the email sent before their conversation says so), else email. The email ends with a signed one-click unsubscribe link ("To stop these messages", `k=buyer`, with the `List-Unsubscribe` headers; no email goes without `UNSUBSCRIBE_SECRET`) and its replies go to the dealer's
   first lead email. Once per sale (`reviewAskedOn`), never for a sale undone, never to a buyer who stopped WhatsApp on any lead, and a demo
   dealer sends nothing outside. A failed ask never stops the sale: it logs the car's id and `review-ask-failed` (never the buyer) and Stock
   says "The review request did not go". The car's page and the customer show the day it was asked; Activity records it against the car.

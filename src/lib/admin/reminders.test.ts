@@ -11,6 +11,7 @@ const db = vi.hoisted(() => ({
   wa: [] as { d: Record<string, unknown>; kind: string }[],
   mail: [] as { to: string[]; subject: string; text: string; replyTo?: string }[],
   bounce: false, // the next email fails
+  stopped: [] as string[], // emails on the do-not-contact list
 }));
 vi.mock("./collections", () => ({
   salesStore: {
@@ -23,15 +24,19 @@ vi.mock("./collections", () => ({
 vi.mock("./activity", () => ({ logActivity: async () => {} }));
 vi.mock("@/lib/history", () => ({ carHistoryStore: { list: async () => db.histories } }));
 vi.mock("./stock-admin", () => ({ adminCars: async () => [{ id: "car-1", reg: "191-D-1" }] }));
-vi.mock("@/lib/tenancy/current", () => ({ currentDealer: async () => ({ name: "Byrne Motors", demo: db.demo, profile: { phone: "01 234 5678", rules: { serviceMonths: 12 } } }) }));
+vi.mock("@/lib/tenancy/current", () => ({ currentDealer: async () => ({ id: "byrne-motors", name: "Byrne Motors", demo: db.demo, profile: { phone: "01 234 5678", rules: { serviceMonths: 12 } } }) }));
 vi.mock("@/lib/integrations", () => ({ simulating: async () => db.demo }));
 vi.mock("@/lib/leads/mail", () => ({
   leadRecipients: async () => ["sales@byrne.ie"],
-  sendTo: async (to: string[], m: { subject: string; text: string; replyTo?: string }) => {
+  sendTo: async (to: string[], { headers, ...m }: { subject: string; text: string; replyTo?: string; headers?: Record<string, string> }) => {
     if (db.bounce) throw ((db.bounce = false), new Error(`${to[0]} bounced`));
+    if (!headers?.["List-Unsubscribe"]) throw new Error("no List-Unsubscribe");
     db.mail.push({ to, ...m });
   },
 }));
+vi.mock("./do-not-contact", () => ({ doNotContactCheck: async () => async (recs: { email?: string }[]) => recs.some((r) => db.stopped.includes(r.email ?? "")) }));
+vi.stubEnv("UNSUBSCRIBE_SECRET", "test-secret");
+vi.stubEnv("APP_URL", "https://dash.test");
 // As the real one with canEmail false: WhatsApp when it can go (recorded in the conversation; simulated on a demo), else nothing.
 vi.mock("@/lib/whatsapp/send", () => ({
   whatsappChannel: async () => db.channel,
@@ -47,6 +52,7 @@ beforeEach(() => {
   db.sales.set("car-1", sale());
   db.customers = [{ id: "cust-1", name: "Pat Byrne", email: "pat@mail.ie", phone: "+353 83 000 1234", marketingConsent: true }];
   db.leads = [];
+  db.stopped = [];
   db.histories = [];
   db.demo = false;
   db.channel = "whatsapp";
@@ -153,7 +159,7 @@ describe("the daily job", () => {
     db.leads = [{ id: "lead-1", email: "pat@mail.ie", phone: "+353 83 000 1234", whatsappOptIn: true }];
     db.channel = "none"; // past the cap: a marketing message is not sent by WhatsApp
     expect(await sendReminders(NOW)).toEqual({ sent: 1, failed: 0 });
-    expect(db.mail).toEqual([{ to: ["pat@mail.ie"], subject: "Byrne Motors: your service is due", text: expect.stringContaining("reply and say so"), replyTo: "sales@byrne.ie" }]);
+    expect(db.mail).toEqual([{ to: ["pat@mail.ie"], subject: "Byrne Motors: your service is due", text: expect.stringContaining("To stop these messages: https://dash.test/api/site/unsubscribe?d=byrne-motors&k=buyer&id=cust-1&sig="), replyTo: "sales@byrne.ie" }]);
     expect(db.sales.get("car-1")!.reminders).toMatchObject([{ via: "email" }]);
   });
   it("sends nothing to a buyer without consent, who stopped, with no way to reach, or for a sale undone", async () => {
@@ -168,6 +174,10 @@ describe("the daily job", () => {
     db.customers[0].email = "pat@mail.ie";
     db.sales.set("car-1", sale({ returnedOn: "2025-11-30" }));
     expect(await sendReminders(NOW)).toEqual({ sent: 0, failed: 0 });
+    db.sales.set("car-1", sale());
+    db.stopped = ["pat@mail.ie"]; // on the do-not-contact list (#280), consent or not
+    expect(await sendReminders(NOW)).toEqual({ sent: 0, failed: 0 });
+    db.stopped = [];
     expect([db.wa, db.mail]).toEqual([[], []]);
   });
   it("on a demo dealer sends nothing outside, and still records it", async () => {

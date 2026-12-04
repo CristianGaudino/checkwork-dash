@@ -4,7 +4,8 @@ import type { AnyD1Database } from "drizzle-orm/d1";
 // Hand-written subsets of the Cloudflare binding types (RESEARCH Pattern 5): @cloudflare/workers-types clashes with the DOM lib.
 // Message shape: developers.cloudflare.com/email-service/api/send-emails/workers-api/
 export interface SendEmail {
-  send(msg: { to: string; from: string; subject: string; text: string; replyTo?: string }): Promise<{ messageId: string }>;
+  // headers: allowlisted ones only (List-Unsubscribe and List-Unsubscribe-Post are), developers.cloudflare.com/email-service/reference/headers/
+  send(msg: { to: string; from: string; subject: string; text: string; replyTo?: string; headers?: Record<string, string> }): Promise<{ messageId: string }>;
 }
 
 export interface RateLimit {

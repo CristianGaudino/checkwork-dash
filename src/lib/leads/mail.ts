@@ -24,12 +24,12 @@ export async function sendToDealer({ subject, text, replyTo }: { subject: string
 const madeUp = (e: string) => /[@.]example\.com$/i.test(e);
 
 // The same to a given list (the DoneDeal sync warning goes to owners and managers). Fails when none went.
-export async function sendTo(given: string[], { subject, text, replyTo }: { subject: string; text: string; replyTo?: string }): Promise<void> {
+export async function sendTo(given: string[], { subject, text, replyTo, headers }: { subject: string; text: string; replyTo?: string; headers?: Record<string, string> }): Promise<void> {
   const email = getBindings().EMAIL;
   if (!email) throw new Error("Missing binding EMAIL");
   const inbox = given.some(madeUp) ? await leadRecipients() : [];
   const to = [...new Set(given.flatMap((t) => (madeUp(t) ? inbox : [t])))];
   if (!to.length) throw new Error("No one to send to");
-  const sent = await Promise.allSettled(to.map((t) => email.send({ to: t, from: LEAD_FROM_EMAIL, subject, text, ...(replyTo && { replyTo }) })));
+  const sent = await Promise.allSettled(to.map((t) => email.send({ to: t, from: LEAD_FROM_EMAIL, subject, text, ...(replyTo && { replyTo }), ...(headers && { headers }) })));
   if (!sent.some((r) => r.status === "fulfilled")) throw new Error("No lead email went out");
 }

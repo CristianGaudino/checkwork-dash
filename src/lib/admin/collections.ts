@@ -306,6 +306,9 @@ function seedAlerts(): StockAlert[] {
   });
 }
 export const alertsStore = defineCollection<StockAlert>("alerts", seedAlerts);
+// The do-not-contact list (#280, src/lib/admin/do-not-contact.ts): hashes only, never seeded.
+export type DoNotContact = { id: string; at: number; by: "person" | "staff" };
+export const doNotContactStore = defineCollection<DoNotContact>("do-not-contact", () => []);
 
 // ---- Reviews ----
 export type AdminReview = { id: string; author: string; rating: 1 | 2 | 3 | 4 | 5; text: string; createdAt: number; reply?: string; repliedAt?: number };
@@ -713,4 +716,4 @@ function seedPrep(): CarPrep[] {
 export const prepStore = defineCollection<CarPrep>("car-prep", seedPrep);
 
 // Every dealer collection, so "Reset demo data" puts the whole demo back to its seed.
-export const DEALER_COLLECTIONS = [leadsStore, drivesStore, customersStore, alertsStore, reviewsStore, settingsStore, postsStore, adsStore, mediaStore, costsStore, salesStore, prepStore, reservationsStore, claimsStore, ordersStore];
+export const DEALER_COLLECTIONS = [leadsStore, drivesStore, customersStore, alertsStore, reviewsStore, settingsStore, postsStore, adsStore, mediaStore, costsStore, salesStore, prepStore, reservationsStore, claimsStore, ordersStore, doNotContactStore];
