@@ -207,7 +207,7 @@ test("a confirmed drive still to come has no Mark done; a booking that is over i
 
 test("Change time asks before Cancel only once a time is picked: tapping through the days is no change (#297)", async ({ page }) => {
   await page.goto("/test-drives");
-  await page.getByRole("region", { name: /^Still to confirm/ }).getByRole("listitem").filter({ has: page.locator('a[href*="/test-drives/drive-"]') }).last().locator("[data-name]").click();
+  await page.getByRole("region", { name: /^To confirm after today/ }).getByRole("listitem").filter({ has: page.locator('a[href*="/test-drives/drive-"]') }).last().locator("[data-name]").click();
   await expect(page).toHaveURL(/\/test-drives\/drive-/);
   let asked = 0;
   page.on("dialog", (d) => {
