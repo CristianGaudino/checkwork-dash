@@ -74,7 +74,7 @@ export async function addCustomerNoteAction(id: string, data: FormData) {
   revalidatePath(`/customers/${id}`);
 }
 
-// A note on the customer changed or deleted (#298's rule): by who wrote it, or an owner or manager (changeNote). Logged without the note.
+// A note on the customer changed or deleted (#298's rule): by anyone on the team, a note the site wrote only by an owner or manager (changeNote). Logged without the note.
 export async function editCustomerNoteAction(id: string, data: FormData) {
   await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
   if (!(await changeNote(customersStore, id, data))) return { error: "That note can't be changed." };
