@@ -1,10 +1,10 @@
 import { FUEL_LABELS, GEARBOX_LABELS, forSale, isSold, type Car, type Fuel, type Gearbox } from "@/lib/stock/types";
 import { readLead } from "@/lib/leads/lead-text";
-import { askedCar, closestCars, readVisit, wantOf } from "@/lib/leads/journey";
-import { leadChips } from "@/components/admin/LeadKind";
+import { askedCar, closestCars, readVisit, visitCars, wantOf } from "@/lib/leads/journey";
+import { leadChips, leadKind } from "@/components/admin/LeadKind";
 import { carFacts } from "@/lib/admin/marketing";
 import { adminCars } from "@/lib/admin/stock-admin";
-import { getSettings, leadsStore, LEAD_TYPE_LABELS, reviewsStore, type Lead } from "@/lib/admin/collections";
+import { getSettings, leadsStore, reviewsStore, type Lead } from "@/lib/admin/collections";
 import { noContacts, type CarFacts, type FactsOf, type VisitFacts, type WriteRequest } from "./tasks";
 import { firstName } from "@/lib/whatsapp/rules";
 import { replyLink, replyPrice } from "@/lib/leads/first-reply";
@@ -56,7 +56,10 @@ export async function buildFacts(req: WriteRequest, dealer: string, siteUrl: str
       const car = askedCar(await adminCars(), lead.carSlug);
       const price = car && replyPrice(car);
       const carDetails = car && { ...carFacts(car, siteUrl), price, ...(!price && { was: undefined }), link: replyLink(car, siteUrl), forSale: forSale(car), ...(car.reserved && !isSold(car) && { reserved: true as const }) };
-      return { task: "leadReply", facts: { dealer, firstName: firstName(lead.name, ""), kind: LEAD_TYPE_LABELS[lead.type], type: lead.type, ...said(lead), car: lead.carTitle, carDetails } };
+      // A guided form often has no words, only taps (#298): its tags and the cars they opened this visit say what they want, as in the brief.
+      const viewed = lead.journey ? visitCars(lead.journey, await adminCars(), lead).flatMap((v) => (v.name && !v.asked ? [v.name] : [])) : [];
+      const tags = leadChips(lead.type, lead.topic, lead.answers);
+      return { task: "leadReply", facts: { dealer, firstName: firstName(lead.name, ""), kind: leadKind(lead.type, lead.topic).label, type: lead.type, ...(tags.length > 0 && { tags }), ...said(lead), car: lead.carTitle, carDetails, ...(viewed.length > 0 && { viewed }) } };
     }
     case "leadBrief": {
       const lead = await leadsStore.get(req.leadId);
@@ -79,7 +82,7 @@ export async function buildFacts(req: WriteRequest, dealer: string, siteUrl: str
       const brief = (c: Car): CarFacts => (({ name, year, mileageKm, fuel, gearbox, body, price }) => ({ name, year, mileageKm, fuel, gearbox, body, price }))(carFacts(c, siteUrl));
       return {
         task: "leadBrief",
-        facts: { dealer, kind: LEAD_TYPE_LABELS[lead.type], type: lead.type, tags: leadChips(lead.type, lead.topic, lead.answers), ...said(lead), car: lead.carTitle, ...(asked && { carForSale: forSale(asked) }), visit, closest: closest.map(brief) },
+        facts: { dealer, kind: leadKind(lead.type, lead.topic).label, type: lead.type, tags: leadChips(lead.type, lead.topic, lead.answers), ...said(lead), car: lead.carTitle, ...(asked && { carForSale: forSale(asked) }), visit, closest: closest.map(brief) },
       };
     }
     case "reviewReply": {

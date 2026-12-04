@@ -5,7 +5,7 @@ import { SparkleIcon } from "@/components/stock/icons";
 import { press } from "@/components/ui";
 import { writeAction } from "@/lib/ai/actions";
 import { DEALER_SWITCHED, switchedDealer } from "@/lib/tenancy/drawn-for";
-import { ADJUSTS, adjustsFor, type Adjust, type Task, type WriteRequest } from "@/lib/ai/tasks";
+import { ADJUSTS, adjustsFor, briefParts, type Adjust, type Task, type WriteRequest } from "@/lib/ai/tasks";
 import type { PostFormat } from "@/lib/admin/networks";
 import { adminButtonQuiet, adminInput, rowButton } from "./kit";
 import { BUSY } from "./ActButton";
@@ -167,10 +167,18 @@ export function AIBrief({ leadId }: { leadId: string }) {
           </span>
         )}
       </div>
-      {/* A line a paragraph, so the parts (what they want, the cars, the opening line) read apart on a phone. */}
+      {/* A line a paragraph, so the parts (what they want, the cars, the opening line) read apart on a phone; the cars ("- " lines) a list. */}
       {brief && (
         <div aria-label="Brief" role="group" aria-busy={pending || undefined} className={`flex max-w-measure flex-col gap-2 rounded-control bg-row-alt px-4 py-3 text-body ${WRITING}`}>
-          {brief.split("\n").filter((l) => l.trim()).map((l, i) => <p key={i}>{l}</p>)}
+          {briefParts(brief).map((p, i) =>
+            typeof p === "string" ? (
+              <p key={i} className={i === 0 ? "font-semibold" : undefined}>{p}</p>
+            ) : (
+              <ul key={i} className="-mt-1 flex list-disc flex-col gap-0.5 pl-5">
+                {p.map((c) => <li key={c}>{c}</li>)}
+              </ul>
+            ),
+          )}
         </div>
       )}
       <p aria-live="polite" className="-mt-3 text-meta text-text-2 [&:not(:empty)]:mt-0">{said}</p>
