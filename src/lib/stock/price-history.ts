@@ -37,7 +37,7 @@ const historyAfter = (prev: Pick<Car, "priceEur" | "priceHistory"> | undefined, 
 
 // A car as it is written: its price list from `prev` (a sync rebuilds the car from the feed without one) with the new price. The earlier
 // price shown is the rule's, and only while the write asks for one (`wasPriceEur` set: the form's "Show as reduced" tick, the suggested
-// drop); never a higher one than the rule allows.
+// drop, every DoneDeal sync's write, src/lib/donedeal/plan.ts); never a higher one than the rule allows, and never the value asked with.
 export function withPriceHistory(prev: Pick<Car, "priceEur" | "priceHistory"> | undefined, next: Car, today: string): Car {
   const priceHistory = historyAfter(prev ?? (next.priceHistory ? next : undefined), next.priceEur, today);
   const was = next.wasPriceEur ? priorPrice(priceHistory) : undefined;

@@ -109,7 +109,8 @@ async function syncOnce(force: boolean, now: number): Promise<SyncStatus> {
   const result = { added: 0, changed: 0, takenDown: 0 };
   for (const c of plan.added) if (await apply(c, `Added from ${site}`)) result.added++;
   for (const { before, after } of plan.changed) {
-    if (!(await apply(after, before.soldAt ? `Back on sale on ${site}` : before.listing ? `Back on ${site}` : carEditSummary(before, after), before))) continue;
+    // The earlier price is the rule's to work out on the write (plan.ts), not something DoneDeal changed.
+    if (!(await apply(after, before.soldAt ? `Back on sale on ${site}` : before.listing ? `Back on ${site}` : carEditSummary(before, { ...after, wasPriceEur: before.wasPriceEur }), before))) continue;
     result.changed++;
     // Back on sale: the sale fell through. Kept as a cancelled sale, as in our version, so the history still has it.
     const sale = before.soldAt ? await salesStore.get(after.id) : undefined;
