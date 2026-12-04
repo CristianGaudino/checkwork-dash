@@ -44,7 +44,8 @@ export async function findPerson(q: PersonQuery): Promise<Held> {
     formLeads: await formLeadsOf(qs),
     leads: theirs,
     messages: messages.filter((m) => m.leadId && leadIds.has(m.leadId)),
-    drives: drives.filter((d) => matchesAny(d, qs)),
+    // A desk booking also by the customer or lead it was made with (#299), as its own email or phone may be one they no longer hold.
+    drives: drives.filter((d) => matchesAny(d, qs) || (d.customerId && ids.has(d.customerId)) || (d.leadId && leadIds.has(d.leadId))),
     alerts: alerts.filter((a) => matchesAny(a, qs)),
     customers: mine,
     sales: sales.filter((s) => s.customerId && ids.has(s.customerId)),
