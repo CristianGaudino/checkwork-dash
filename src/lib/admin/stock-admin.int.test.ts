@@ -20,7 +20,9 @@ describe("stock admin (D1 path, on SQLite)", () => {
     await saveCar(car("11", 6000));
     expect((await adminCars()).map((c) => c.id).sort()).toEqual(["10", "11"]);
     await saveCar({ ...car("10", 4500), wasPriceEur: 5000 });
-    expect(await adminCar("10")).toMatchObject({ priceEur: 4500, wasPriceEur: 5000 });
+    // Its prices are kept; a drop the same day shows no earlier price, as the list does not reach back 30 days (#281).
+    expect(await adminCar("10")).toMatchObject({ priceEur: 4500, priceHistory: [{ eur: 5000 }, { eur: 4500 }] });
+    expect((await adminCar("10"))!.wasPriceEur).toBeUndefined();
     expect(await adminCars()).toHaveLength(2);
     await removeCar("10");
     expect(await adminCar("10")).toBeUndefined();

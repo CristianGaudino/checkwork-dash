@@ -1,10 +1,11 @@
 import "server-only";
-import { alertsStore } from "@/lib/admin/collections";
+import { alertsStore, customersStore } from "@/lib/admin/collections";
 import { pauseAlert } from "@/lib/admin/customers-stop";
+import { stopContact } from "@/lib/admin/do-not-contact";
 import { getBindings } from "@/lib/leads/bindings";
 import { runAsDealerRow } from "@/lib/tenancy/current";
 import { dealerById } from "@/lib/tenancy/directory";
-import { verifyUnsub } from "@/lib/unsubscribe";
+import { verifyUnsub, type UnsubKind } from "@/lib/unsubscribe";
 
 // The public unsubscribe (#70): /api/site/unsubscribe, no sign-in. Under /api/ the proxy never runs, and /api/site/ is the path Cloudflare Access
 // leaves open, so the signed link is the only check. GET shows a button and changes nothing (a mail scanner opens links); POST, from the button
@@ -19,13 +20,13 @@ const page = (status: number, title: string, body: string) =>
   );
 export const invalid = () => page(404, "This link isn't valid any more", "");
 
-type Found = { dealerName: string; run: <T>(fn: () => Promise<T>) => Promise<T>; id: string; dealerId: string };
+type Found = { dealerName: string; run: <T>(fn: () => Promise<T>) => Promise<T>; kind: UnsubKind; id: string; dealerId: string };
 async function open(url: URL): Promise<Found | null> {
   const [d, k, id, sig] = ["d", "k", "id", "sig"].map((n) => url.searchParams.get(n) ?? "");
   if (!(await verifyUnsub(process.env.UNSUBSCRIBE_SECRET, d, k, id, sig))) return null;
   const dealer = await dealerById(d);
   if (!dealer) return null;
-  return { dealerName: dealer.name, dealerId: d, id, run: (fn) => runAsDealerRow(dealer, fn) };
+  return { dealerName: dealer.name, dealerId: d, kind: k as UnsubKind, id, run: (fn) => runAsDealerRow(dealer, fn) };
 }
 
 // The change (POST) only, since GET checks the signature before any read, changes nothing, and mail scanners open many links from one address: 60 a minute per visitor address, SITE_LIMITER's own limit (its keys here start "unsub:", so never meet a website key's count). No binding (next dev, the E2E run): no limit.
@@ -42,8 +43,10 @@ const error500 = () => {
 export async function showUnsubscribe(req: Request): Promise<Response> {
   try {
     const f = await open(new URL(req.url));
-    if (!f || !(await f.run(() => alertsStore.get(f.id)))) return invalid();
-    return page(200, "Stop these stock alerts?", `<p>You will not get any more stock alerts from ${escape(f.dealerName)}.</p><form method="post"><button type="submit">Stop these stock alerts</button></form>`);
+    if (!f || !(await f.run<unknown>(() => (f.kind === "buyer" ? customersStore : alertsStore).get(f.id)))) return invalid();
+    // A buyer's link (a review ask, a reminder, #280) stops every offer and reminder from the dealer, not one alert.
+    const [title, what] = f.kind === "buyer" ? ["Stop these messages?", "offers or reminders"] : ["Stop these stock alerts?", "stock alerts"];
+    return page(200, title, `<p>You will not get any more ${what} from ${escape(f.dealerName)}.</p><form method="post"><button type="submit">${f.kind === "buyer" ? "Stop these messages" : "Stop these stock alerts"}</button></form>`);
   } catch {
     return error500();
   }
@@ -54,7 +57,7 @@ export async function doUnsubscribe(req: Request): Promise<Response> {
   try {
     const f = await open(new URL(req.url));
     if (!f) return invalid();
-    const found = await f.run(() => pauseAlert(f.id, "The subscriber"));
+    const found = await f.run(() => (f.kind === "buyer" ? stopContact(f.id, "person", "The customer") : pauseAlert(f.id, "The subscriber")));
     return found ? page(200, "You won't get these emails again", "") : invalid();
   } catch {
     return error500();

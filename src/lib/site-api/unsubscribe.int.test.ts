@@ -11,7 +11,9 @@ vi.mock("@opennextjs/cloudflare", async () => {
 const { env } = await import("@/test/sqlite-d1");
 const { GET, POST } = await import("@/app/api/site/unsubscribe/route");
 const { runAsDealer } = await import("@/lib/tenancy/current");
-const { alertsStore } = await import("@/lib/admin/collections");
+const { alertsStore, customersStore, doNotContactStore } = await import("@/lib/admin/collections");
+const { doNotContactCheck, stopContact } = await import("@/lib/admin/do-not-contact");
+const { erasePerson } = await import("@/lib/admin/data-requests");
 const { listActivity } = await import("@/lib/admin/activity");
 const { unsubscribeLink, listUnsubscribeHeaders, ONE_CLICK } = await import("@/lib/unsubscribe");
 const { readdirSync } = await import("node:fs");
@@ -124,6 +126,44 @@ describe("/api/site/unsubscribe", () => {
     expect((await post(link)).status).toBe(500);
     down.mockRestore();
     expect((await get(link)).status).toBe(200);
+  });
+
+  it("a buyer's link (#280) puts them on the do-not-contact list, ends consent and stops their alerts, and erasure keeps the list", async () => {
+    const c = { id: "cust-dnc", name: "Pat Byrne", email: "pat.dnc@mail.ie", phone: "087 555 1234", source: "Walk-in", marketingConsent: true, createdAt: 1, lastContactAt: 1 };
+    await runAsDealer(A, async () => {
+      await customersStore.put(c);
+      await alertsStore.put({ id: "alert-dnc", email: "PAT.dnc@mail.ie", kind: "new-arrival", criteria: "Any car", active: true, createdAt: 1 });
+    });
+    const link = await unsubscribeLink(A, "buyer", c.id);
+    const shown = await get(link);
+    expect(shown.status).toBe(200);
+    const html = await shown.text();
+    expect(html).toContain("Stop these messages?");
+    expect(html).not.toContain(c.email);
+    expect(await runAsDealer(A, async () => (await (await doNotContactCheck())([c])))).toBe(false); // GET changes nothing
+    expect((await post(link, ONE_CLICK)).status).toBe(200);
+    expect((await post(link)).status).toBe(200); // twice is fine
+    await runAsDealer(A, async () => {
+      expect((await customersStore.get(c.id))?.marketingConsent).toBe(false);
+      expect((await alertsStore.get("alert-dnc"))?.active).toBe(false);
+      const rows = await doNotContactStore.list();
+      expect(rows).toHaveLength(2); // the email and the phone, once each
+      for (const r of rows) expect(JSON.stringify(r)).not.toMatch(/pat|555|@/i);
+      const check = await doNotContactCheck();
+      expect(await check([{ email: " PAT.DNC@mail.ie " }])).toBe(true);
+      expect(await check([{ phone: "+353 87 555 1234" }])).toBe(true);
+      expect(await check([{ email: "someone@else.ie", phone: "083 000 0000" }])).toBe(false);
+      await erasePerson({ email: c.email });
+      expect(await customersStore.get(c.id)).toBeUndefined();
+      expect(await (await doNotContactCheck())([{ email: c.email }])).toBe(true); // re-added later, still stopped
+      // Staff can record it too, without a second row for the same person.
+      await customersStore.put({ ...c, id: "cust-dnc2" });
+      expect(await stopContact("cust-dnc2", "staff")).toBe(true);
+      expect(await doNotContactStore.list()).toHaveLength(2);
+      expect(await stopContact("cust-nope", "staff")).toBe(false);
+    });
+    expect(await runAsDealer(B, async () => (await (await doNotContactCheck())([c])))).toBe(false); // each dealer's own list
+    expect((await post(await unsubscribeLink(A, "buyer", "cust-gone"))).status).toBe(404);
   });
 
   it("is the only route under /api/site besides v1 (whose routes need a website key)", () => {

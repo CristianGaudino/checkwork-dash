@@ -14,6 +14,9 @@ import { reminderFacts } from "@/lib/admin/reminders";
 import { adminCar } from "@/lib/admin/stock-admin";
 import { carHistoryStore } from "@/lib/history";
 import { currentDealer } from "@/lib/tenancy/current";
+import { ActButton } from "@/components/admin/ActButton";
+import { doNotContactCheck } from "@/lib/admin/do-not-contact";
+import { stopContactAction } from "../actions";
 
 export const metadata = { title: "Customer" };
 
@@ -59,6 +62,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const openClaims = theirClaims.filter((k) => claimOpen(k.status));
   const held = synced ? [] : deposits.filter((r) => r.status === "held");
   const openFirst = <T,>(all: T[], open: T[]) => [...open, ...all.filter((x) => !open.includes(x))];
+  // On the do-not-contact list (#280): by their email or phone, so a list from before they were re-added still counts.
+  const stopped = await (await doNotContactCheck())([c]);
 
   return (
     <>
@@ -114,8 +119,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           )}
         </div>
         <div className="flex min-w-0 flex-col gap-6">
-          <Panel title="Details" quiet>
-            <Facts items={[...(c.email ? [["Email", c.email] as const] : []), ...(c.phone ? [["Phone", c.phone] as const] : []), ["Marketing", c.marketingConsent ? "Agreed" : "No offers"]]} />
+          <Panel title="Details" quiet action={!stopped && <ActButton act={stopContactAction.bind(null, c.id)} confirm={{ title: "Do not contact them?", text: "No more offers, reminders or review requests go to them. Only they can agree to them again.", yes: "Do not contact" }} className={rowButton}>Do not contact</ActButton>}>
+            <Facts items={[...(c.email ? [["Email", c.email] as const] : []), ...(c.phone ? [["Phone", c.phone] as const] : []), ["Marketing", stopped ? "Asked not to be contacted" : c.marketingConsent ? "Agreed" : "No offers"]]} />
           </Panel>
           <Panel title="Leads" quiet>
             {theirLeads.length === 0

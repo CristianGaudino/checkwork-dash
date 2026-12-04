@@ -57,9 +57,3 @@ export const carFields = (car: object): Record<string, string> =>
     return [name, v === undefined || v === null ? "" : String(v).slice(0, 4000)];
   }));
 
-// The earlier price to show for a price typed on a saved car (#223): the price it was (or the earlier price it already shows, whichever is
-// higher, as a suggested drop keeps it), while the new one is lower and not on request. Otherwise none: the price is not a drop.
-export const reducedFrom = (saved: { priceEur: number; wasPriceEur?: number }, typed: number): number | undefined => {
-  const was = Math.max(saved.wasPriceEur ?? 0, saved.priceEur);
-  return Number.isFinite(typed) && typed > 0 && typed < was ? was : undefined;
-};

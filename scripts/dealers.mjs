@@ -2,7 +2,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -147,3 +147,40 @@ export function bookmarkOf(stdout) {
     return undefined;
   }
 }
+
+// ---- A dealer leaving (#282): scripts/dealer-export.mjs, then scripts/dealer-delete.mjs, docs/new-dealer.md "A dealer leaving" ----
+// The delete refuses until the export it is given is at least this old: the dealer has time to check what they were sent.
+export const DELETE_AFTER_DAYS = 30;
+export const EXPORT_KIND = "checkwork-dealer-export";
+export const exportName = (env, id, at = new Date()) => `checkwork-${env}-${id}-${at.toISOString().slice(0, 10)}.json`;
+
+// The photo keys the dealer's records name (under dealers/<id>/ in the bucket): car photos (/car-photos/cars/...), library photos
+// (/media-files/media/...) and help screenshots (help/...). shortcut: a photo no record names any more is not listed, so the delete leaves
+// it; docs/new-dealer.md says how to clear the rest of the prefix by hand. List the bucket from a Worker if that is ever a real amount.
+export function photoKeysIn(sql) {
+  const keys = sql.match(/(?<![A-Za-z0-9_-])(?:cars|media|help)\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*\.(?:jpe?g|png|webp|gif)\b/g) ?? [];
+  return [...new Set(keys)].sort();
+}
+
+// Whether `path` is inside `dir` (the repo): an export holds a dealer's records and personal data and never goes there.
+export const isInside = (path, dir) => {
+  const rel = relative(resolve(dir), resolve(path));
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+};
+
+// Why the delete must not run with this export (`exp`, the parsed file), or null when it may: the same dealer and environment (and
+// --local or not), a complete export, and at least DELETE_AFTER_DAYS old.
+export function deleteRefusal(exp, { id, env, local, now = Date.now() }) {
+  if (!exp || exp.kind !== EXPORT_KIND) return "That is not a dealer export file (scripts/dealer-export.mjs)";
+  if (exp.dealer !== id) return `That export is of ${exp.dealer}, not ${id}`;
+  if (exp.env !== env || Boolean(exp.local) !== Boolean(local)) return `That export is of ${exp.env}${exp.local ? " (local)" : ""}, not ${env}${local ? " (local)" : ""}`;
+  if (typeof exp.sql !== "string" || !exp.sql.length || !Array.isArray(exp.photos)) return "That export is not complete: export again";
+  const at = Date.parse(exp.exportedAt);
+  if (!Number.isFinite(at) || at > now) return "That export has no valid date";
+  const days = Math.floor((now - at) / 86_400_000);
+  if (days < DELETE_AFTER_DAYS) return `That export is ${days} days old: the delete waits until it is ${DELETE_AFTER_DAYS} days old (${new Date(at + DELETE_AFTER_DAYS * 86_400_000).toISOString().slice(0, 10)})`;
+  return null;
+}
+
+// The words typed to confirm a delete.
+export const deleteWords = (id, env) => `delete ${id} from ${env}`;

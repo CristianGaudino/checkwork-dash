@@ -385,7 +385,9 @@ describe("several cars at once", () => {
     const sold = (await adminCars()).find((c) => c.soldAt)!;
     expect(await bulkStockAction(form([a.id, b.id, sold.id, "999999"], "price", { amount: "500", unit: "eur" }))).toEqual({ changed: 2, skipped: 2 });
     expect((await adminCar(a.id))!.priceEur).toBe(a.priceEur - 500);
-    expect((await adminCar(a.id))!.wasPriceEur).toBe(Math.max(a.wasPriceEur ?? 0, a.priceEur));
+    // Recorded in its price list; no earlier price shown, as its list does not reach back 30 days yet (#281).
+    expect((await adminCar(a.id))!.wasPriceEur).toBeUndefined();
+    expect((await adminCar(a.id))!.priceHistory?.at(-1)?.eur).toBe(a.priceEur - 500);
     expect((await adminCar(sold.id))!.priceEur).toBe(sold.priceEur);
     expect(await bulkStockAction(form([a.id], "price", { amount: "80", unit: "pct" }))).toEqual({ error: expect.any(String) });
   });
@@ -438,14 +440,17 @@ describe("the suggested price drop on old stock", () => {
     role = "Manager";
     expect(await dropPriceAction(car.id, car.priceEur + 1)).toEqual({ error: expect.any(String) }); // the price changed since the page
     expect(await dropPriceAction(car.id, car.priceEur)).toBeUndefined();
-    expect((await adminCar(car.id))!).toMatchObject({ priceEur: to, wasPriceEur: Math.max(car.wasPriceEur ?? 0, car.priceEur) });
+    // Recorded; shown as a plain price, as the car's price list does not reach back 30 days yet (#281).
+    expect((await adminCar(car.id))!).toMatchObject({ priceEur: to, priceHistory: [expect.objectContaining({ eur: car.priceEur }), expect.objectContaining({ eur: to })] });
+    expect((await adminCar(car.id))!.wasPriceEur).toBeUndefined();
     expect(await dropPriceAction(car.id, car.priceEur)).toEqual({ error: expect.any(String) }); // never taken twice
-    expect(suggestedDrop((await adminCar(car.id))!, DEMO_PROFILE.rules)).toBeNull(); // and not offered again once reduced
+    expect(suggestedDrop((await adminCar(car.id))!, DEMO_PROFILE.rules)).toBeNull(); // and not offered again straight after
     role = "Sales";
     expect(await undoDropAction(car.id, car.priceEur, car.wasPriceEur ?? 0, to)).toEqual({ error: expect.any(String) });
     role = "Owner";
     expect(await undoDropAction(car.id, car.priceEur, car.wasPriceEur ?? 0, to)).toBeUndefined();
-    expect((await adminCar(car.id))!).toMatchObject({ priceEur: car.priceEur, wasPriceEur: car.wasPriceEur });
+    expect((await adminCar(car.id))!.priceEur).toBe(car.priceEur);
+    expect((await adminCar(car.id))!.wasPriceEur).toBe(car.wasPriceEur);
   });
 
   it("is never applied to synced stock: the price changes on DoneDeal", async () => {
