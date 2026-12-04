@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import type { LeadType } from "@/lib/leads/schema";
 import type { Car } from "../stock/types";
@@ -58,7 +59,17 @@ export const adminDocs = sqliteTable(
       .notNull()
       .$defaultFn(() => new Date()),
   },
-  (t) => [primaryKey({ columns: [t.collection, t.id] })],
+  // The fields read most often in part (#276, src/lib/admin/docs-query.ts), indexed per collection: a lead's status, when it came in and who
+  // has it; a notice's (or message's, or cache entry's) time; a customer's last contact. The expression must be written exactly as the
+  // queries write it, or SQLite does not use the index.
+  (t) => [
+    primaryKey({ columns: [t.collection, t.id] }),
+    index("admin_docs_status_idx").on(t.collection, sql`json_extract(data, '$.status')`),
+    index("admin_docs_created_at_idx").on(t.collection, sql`json_extract(data, '$.createdAt')`),
+    index("admin_docs_assigned_to_idx").on(t.collection, sql`json_extract(data, '$.assignedTo')`),
+    index("admin_docs_at_idx").on(t.collection, sql`json_extract(data, '$.at')`),
+    index("admin_docs_last_contact_at_idx").on(t.collection, sql`json_extract(data, '$.lastContactAt')`),
+  ],
 );
 
 // The dashboard's activity history (src/lib/admin/activity.ts): one row per change a person (or the stock sync) made. Never what a customer

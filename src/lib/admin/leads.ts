@@ -4,6 +4,7 @@ import { LIMITS } from "@/lib/leads/constants";
 import { followUpDue, leadsToAnswer, pastReplyTarget } from "./follow-ups";
 import { intlDigits, waHref } from "@/lib/phone";
 import { DAY } from "@/lib/time";
+import type { Cond } from "./docs-query";
 export { answerNow, followUpDue, forPerson, isHotLead, isOpenLead, leadFlag, leadsToAnswer, possibleSpam, type LeadTask } from "./follow-ups";
 
 // A warranty message from the website is aftersales work, not a sale: it is listed in Aftersales as a request, and left out of Leads, its
@@ -58,6 +59,19 @@ export function filterLeads(leads: Lead[], f: LeadFilter, today = "", slaHours =
     .filter((l) => !f.source || l.source === f.source)
     .filter((l) => !f.q || `${l.name} ${l.email} ${l.carTitle ?? ""} ${l.message} ${Object.values(l.details ?? {}).join(" ")}`.toLowerCase().includes(f.q) || (qDigits !== "" && digits(l.phone).includes(qDigits)))
     .sort((a, b) => b.createdAt - a.createdAt);
+}
+
+// The part of filterLeads (and onLeadsList) a read of the store can do (#276): everything but the search, the follow-ups due and the late
+// ones, which filterLeads then does on what comes back. Tested against filterLeads (leads.test.ts) and on SQLite (lead-reads.int.test.ts).
+export function leadWhere(f: LeadFilter, now = Date.now()): Cond[] {
+  const where: Cond[] = [f.status ? ["status", "=", f.status] : ["status", "!=", "spam"]];
+  if (f.status !== "spam") where.push(["type", "!=", "warranty"]); // a warranty request is on the list only as spam (onLeadsList)
+  if (f.type) where.push(["type", "=", f.type]);
+  if (f.topic) where.push(["topic", "=", f.topic]);
+  if (f.with) where.push(f.with === "none" ? { or: [[["assignedTo", "=", null]], [["assignedTo", "=", ""]]] } : ["assignedTo", "=", f.with]);
+  if (f.source) where.push(["source", "=", f.source]);
+  if (f.week) where.push(["createdAt", ">", now - 7 * DAY]);
+  return where;
 }
 
 // All's order (#293): the leads waiting on someone first, in To answer's order (leadsToAnswer), then the rest as they came.

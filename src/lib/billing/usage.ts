@@ -22,7 +22,7 @@ export const billingSettings = async (): Promise<BillingSettings> => withBilling
 export const currentPlan = async (): Promise<PlanId> => (await currentDealer()).profile.plan;
 export const monthAllowance = async () => PLANS[await currentPlan()].allowance;
 export async function monthCounts(month = monthOf()): Promise<UsageCount[]> {
-  return (await usageStore.list()).filter((c) => c.month === month);
+  return usageStore.find({ where: [["month", "=", month]] });
 }
 export async function monthUsage(month = monthOf()) {
   return usageCosts(await monthCounts(month), await monthAllowance());

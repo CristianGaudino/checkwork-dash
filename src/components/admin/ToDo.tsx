@@ -5,7 +5,7 @@ import { CallButton, ReachButton } from "@/components/admin/LeadActions";
 import { firstReplies } from "@/lib/leads/first-replies";
 import { DriveSteps } from "@/components/admin/DriveSteps";
 import { carCosts } from "@/lib/admin/costs";
-import { claimsStore, drivesStore, getSettings, leadsStore, reservationsStore, reviewsStore, salesStore, salesTeam, type Lead } from "@/lib/admin/collections";
+import { claimsStore, drivesStore, getSettings, reservationsStore, reviewsStore, salesStore, salesTeam, type Lead } from "@/lib/admin/collections";
 import { can, currentMember } from "@/lib/permissions";
 import { dublinDay, fmtAgoOn, fmtDateTime, fmtDay, plural } from "@/lib/admin/format";
 import { overview } from "@/lib/admin/overview";
@@ -14,6 +14,7 @@ import { syncStatus } from "@/lib/donedeal/sync";
 import { listing, stockSource } from "@/lib/stock-source";
 import { dealerProfile } from "@/lib/tenancy/current";
 import { isSalesLead, openWarrantyRequests } from "@/lib/admin/leads";
+import { openWarrantyLeads, overviewLeads } from "@/lib/admin/lead-reads";
 import { readLead } from "@/lib/leads/lead-text";
 
 // To do, for the Overview (its top rows) and the To do page (every row): the records loaded once, and each to-do as a row with the button
@@ -51,14 +52,16 @@ export const WhoseToggle = ({ path, mine }: { path: string; mine: boolean }) => 
 
 // `mine`: the page's ?mine; For me is on by default for Sales (their report counts their own follow-ups).
 export async function loadToDo(mineParam: string | undefined, fit: Fit = EVERY) {
-  const [leads, drives, reviews, all, settings, source, sales, reservations, claims, me, { site: listingSite }, { rules }] = await Promise.all([leadsStore.list(), drivesStore.list(), reviewsStore.list(), adminCars(), getSettings(), stockSource(), salesStore.list(), reservationsStore.list(), claimsStore.list(), currentMember(), listing(), dealerProfile()]);
+  // The leads waiting and the last 8 weeks', not every lead (#276): what the overview counts (overviewLeads).
+  const now = Date.now();
+  const [leads, warranty, drives, reviews, all, settings, source, sales, reservations, claims, me, { site: listingSite }, { rules }] = await Promise.all([overviewLeads(dublinDay(now), now), openWarrantyLeads(), drivesStore.list(), reviewsStore.list(), adminCars(), getSettings(), stockSource(), salesStore.list(), reservationsStore.list(), claimsStore.list(), currentMember(), listing(), dealerProfile()]);
   const reply = await firstReplies(all);
   const mine = Boolean(me.name) && (mineParam ? mineParam === "1" : me.role === "Sales");
   const synced = source === "donedeal";
   const sync = synced ? await syncStatus() : null;
   // Only for staff with the margins permission: the costs are not read without it.
   const costs = (await can("margins")) ? new Set((await carCosts()).keys()) : undefined;
-  const o = overview({ leads: leads.filter(isSalesLead), drives, reviews, rules, listingSite, cars: all, costs, sales: new Set(sales.map((s) => s.id)), reservations, warrantyRequests: openWarrantyRequests(leads, claims).length, syncProblem: Boolean(sync?.problem), slaHours: settings.leadSlaHours, mine: mine ? me.name : undefined, drops: await can("settings") });
+  const o = overview({ leads: leads.filter(isSalesLead), drives, reviews, rules, listingSite, cars: all, costs, sales: new Set(sales.map((s) => s.id)), reservations, warrantyRequests: openWarrantyRequests(warranty, claims).length, syncProblem: Boolean(sync?.problem), slaHours: settings.leadSlaHours, now, mine: mine ? me.name : undefined, drops: await can("settings") });
   // Deposits are our version only: with DoneDeal stock their page is not there, so their to-dos go too.
   const attention = o.attention.filter((a) => !(synced && a.key === "deposits"));
   const today = dublinDay();

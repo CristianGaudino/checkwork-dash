@@ -4,9 +4,10 @@ import { gets } from "@/lib/notify-rules";
 import { people } from "@/lib/people";
 import { appUrl } from "@/lib/site";
 import { currentDealer } from "@/lib/tenancy/current";
-import { getSettings, leaderEmails, leadsStore, LEAD_TYPE_LABELS, type Lead, type TeamMember } from "./collections";
+import { getSettings, leaderEmails, LEAD_TYPE_LABELS, type Lead, type TeamMember } from "./collections";
 import { followUpDue } from "./follow-ups";
 import { jobState } from "./job-state";
+import { leadsWaiting } from "./lead-reads";
 import { dublinDay, fmtDate } from "./format";
 
 // The morning email (each person's Notifications, "Your follow-ups due"): each salesperson gets the follow-ups due on their leads, today and
@@ -35,7 +36,7 @@ export async function sendFollowUpDigest(now = Date.now()): Promise<{ sent: numb
   const got = new Set(mark?.done === today ? mark.to : []);
   const { name } = await currentDealer();
   let [sent, failed] = [0, 0];
-  for (const [email, leads] of digestGroups(await leadsStore.list(), team, today, (e) => on.has(e.toLowerCase()) && !got.has(e.toLowerCase()))) {
+  for (const [email, leads] of digestGroups(await leadsWaiting(today), team, today, (e) => on.has(e.toLowerCase()) && !got.has(e.toLowerCase()))) {
     const lines = leads
       .sort((a, b) => a.followUpOn!.localeCompare(b.followUpOn!))
       .map((l) => `- ${l.name}, ${LEAD_TYPE_LABELS[l.type]}${l.carTitle ? `, ${l.carTitle}` : ""}${l.followUpOn! < today ? ` (due ${fmtDate(`${l.followUpOn}T12:00:00Z`)})` : ""}\n  ${appUrl()}/leads/${l.id}`);

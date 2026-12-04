@@ -50,6 +50,13 @@
       "when": 1795647803013,
       "tag": "0006_new_cars_to_used",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796427115743,
+      "tag": "0007_admin_docs_indexes",
+      "breakpoints": true
     }
   ]
 }

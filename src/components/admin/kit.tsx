@@ -3,7 +3,7 @@ import { Children, isValidElement, useId } from "react";
 import { card, press } from "@/components/ui";
 import { Tween } from "@/components/Tween";
 import { AppliedFilters, Filters, LiveSearch, SortHeader, type FilterGroup } from "./TableTools";
-import { PER_PAGE_DEFAULT, perPage } from "@/lib/admin/paging";
+import { PER_PAGE_DEFAULT, pageAt, perPage } from "@/lib/admin/paging";
 import { fmtNum } from "@/lib/admin/format";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/stock/icons";
 import { TabRow } from "./TabRow";
@@ -340,12 +340,11 @@ export function TableToolbar({ search, filters, action }: { search?: { placehold
   );
 }
 
-// Long lists in pages, so a dealer with a big stock or a busy year of leads gets a page that loads fast and reads well. `page` is
-// 1-based and clamped, so a stale link past the end shows the last page, never an empty one. `per` is the footer's Rows (?per=).
+// Long lists in pages, so a dealer with a big stock or a busy year of leads gets a page that loads fast and reads well (pageAt). `per` is
+// the footer's Rows (?per=).
 export function paginate<T>(rows: T[], asked: string | undefined, size = PER_PAGE_DEFAULT) {
-  const pageCount = Math.max(1, Math.ceil(rows.length / size));
-  const page = Math.min(pageCount, Math.max(1, Number.parseInt(asked ?? "1", 10) || 1));
-  return { rows: rows.slice((page - 1) * size, page * size), page, pageCount, total: rows.length, per: size };
+  const { page, pageCount, offset } = pageAt(rows.length, asked, size);
+  return { rows: rows.slice(offset, offset + size), page, pageCount, total: rows.length, per: size };
 }
 // A table's page from the URL (?page=, ?per=), ready for its footer: <TableFooter {...pageOf(rows, sp)} />.
 export const pageOf = <T,>(rows: T[], sp: { page?: string; per?: string }) => paginate(rows, sp.page, perPage(sp.per));

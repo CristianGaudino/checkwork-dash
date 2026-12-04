@@ -13,9 +13,11 @@ import { RowMenu } from "@/components/admin/RowMenu";
 import { HeldTasks, RowActions } from "@/components/admin/HeldTasks";
 import { card } from "@/components/ui";
 import { can, currentMember } from "@/lib/permissions";
-import { LEAD_SOURCES, LEAD_STATUSES, LEAD_STATUS_LABELS, LEAD_TYPE_LABELS, canClose, getSettings, leadsStore, type Lead, salesTeam } from "@/lib/admin/collections";
+import { LEAD_SOURCES, LEAD_STATUSES, LEAD_STATUS_LABELS, LEAD_TYPE_LABELS, canClose, getSettings, type Lead, salesTeam } from "@/lib/admin/collections";
 import { dublinDay, fmtAgo, fmtDate, fmtDay } from "@/lib/admin/format";
-import { SALES_LEAD_TYPES, answerNow, filterLeads, followUpDue, forPerson, isOpenLead, onLeadsList, leadFlag, leadsToAnswer, parseLeadFilter, possibleSpam, urgentFirst, type LeadTask } from "@/lib/admin/leads";
+import { SALES_LEAD_TYPES, answerNow, filterLeads, followUpDue, forPerson, isOpenLead, onLeadsList, leadFlag, leadsToAnswer, parseLeadFilter, possibleSpam, type LeadTask } from "@/lib/admin/leads";
+import { allLeadsPage, countLeads, leadsWaiting } from "@/lib/admin/lead-reads";
+import { perPage } from "@/lib/admin/paging";
 import { TOPICS, leadTags } from "@/lib/leads/contact-topics";
 import { LeadKind } from "@/components/admin/LeadKind";
 import { readLead } from "@/lib/leads/lead-text";
@@ -32,13 +34,14 @@ type Params = { view?: string; mine?: string; status?: string; type?: string; to
 export default async function Page({ searchParams }: { searchParams: Promise<Params> }) {
   const sp = await searchParams;
   const f = parseLeadFilter(sp);
-  const [everyLead, { leadSlaHours, team }] = await Promise.all([leadsStore.list(), getSettings()]);
-  const all = everyLead.filter(onLeadsList);
   const today = dublinDay();
   const at = now(); // one clock for the badges, the pinning and To answer, so they agree
+  // Only the leads waiting on someone are read whole (#276): To answer and its counts come from them, All reads its count and its page.
+  const [waitingOnes, { leadSlaHours, team }] = await Promise.all([leadsWaiting(today), getSettings()]);
+  const onList = waitingOnes.filter(onLeadsList);
   const view = sp.view === "all" ? "all" : "answer";
-  const due = all.filter((l) => followUpDue(l, today)).length;
-  const late = filterLeads(all, { q: "", late: true }, today, leadSlaHours, at).length;
+  const due = onList.filter((l) => followUpDue(l, today)).length;
+  const late = filterLeads(onList, { q: "", late: true }, today, leadSlaHours, at).length;
   const me = await currentMember();
   // Every filter in one panel. The stage is one of them: on its own it is a view of All.
   const filters: FilterGroup[] = [
@@ -62,8 +65,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
 
   // To answer, by the Overview's rule (leadsToAnswer), under the search and filters; For me as the Overview's (forPerson). Salesperson wins.
   const mine = sp.mine === "1" && Boolean(me.name) && !f.with;
-  const open = filterLeads(all, { ...f, status: undefined }, today, leadSlaHours, at);
-  const every = leadsToAnswer(open, at, today, leadSlaHours);
+  const every = leadsToAnswer(filterLeads(onList, { ...f, status: undefined }, today, leadSlaHours, at), at, today, leadSlaHours);
+  const openCount = await countLeads({ ...f, status: undefined }, today, leadSlaHours, at, waitingOnes);
   const tasks = mine ? forPerson(every, me.name) : every;
   const whose = me.name && !f.with && view === "answer" && <WhoseSwitch label="Whose leads" everyone={hrefWith({ mine: undefined })} forMe={hrefWith({ mine: "1" })} mine={mine} />;
 
@@ -88,7 +91,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
           label="Leads view"
           items={[
             { label: "To answer", count: tasks.length, href: hrefWith({ view: undefined, status: undefined }), active: view === "answer" },
-            { label: "All", count: open.length, href: hrefWith({ view: "all", status: undefined, mine: undefined }), active: view === "all" },
+            { label: "All", count: openCount, href: hrefWith({ view: "all", status: undefined, mine: undefined }), active: view === "all" },
           ]}
         />
         <TableToolbar search={{ placeholder: "Search", label: "Search leads" }} filters={filters} />
@@ -96,7 +99,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
       {/* The rows stream in under the views and the search, so a tap on a view works from the first paint (#109). */}
       <Suspense key={`${view}${f.status ?? ""}`} fallback={<Skeleton><TableBones /></Skeleton>}>
         <Fresh className="flex flex-col gap-6">
-          <Inbox sp={sp} view={view} tasks={tasks} all={all} f={f} today={today} leadSlaHours={leadSlaHours} at={at} me={me.name} lookAll={hrefWith({ view: "all", mine: undefined })} />
+          <Inbox sp={sp} view={view} tasks={tasks} waitingOnes={waitingOnes} f={f} today={today} leadSlaHours={leadSlaHours} at={at} me={me.name} lookAll={hrefWith({ view: "all", mine: undefined })} />
         </Fresh>
       </Suspense>
     </>
@@ -105,19 +108,19 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
 
 type Item = { lead: Lead; urgency?: TaskUrgency; why?: string };
 
-async function Inbox({ sp, view, tasks, all, f, today, leadSlaHours, at, me, lookAll }: { sp: Params; view: "answer" | "all"; tasks: LeadTask[]; all: Lead[]; f: ReturnType<typeof parseLeadFilter>; today: string; leadSlaHours: number; at: number; me: string; lookAll: string }) {
+async function Inbox({ sp, view, tasks, waitingOnes, f, today, leadSlaHours, at, me, lookAll }: { sp: Params; view: "answer" | "all"; tasks: LeadTask[]; waitingOnes: Lead[]; f: ReturnType<typeof parseLeadFilter>; today: string; leadSlaHours: number; at: number; me: string; lookAll: string }) {
   const reply = await firstReplies();
   const why = ({ lead: l, kind, flag }: LeadTask) =>
     // The badge and the time column say the rest: only what they cannot.
     kind === "follow" ? (l.followUpOn! < today ? `Was due ${fmtDay(l.followUpOn!, "dayMonth")}` : undefined) : flag === "late" ? "Past your reply time" : flag === "urgent" ? `In a hurry: ${leadTags(l.topic!, l.answers ?? {}).join(", ")}` : undefined;
-  const items: Item[] =
-    view === "answer"
-      ? tasks.map((t) => ({ lead: t.lead, urgency: t.urgency, why: why(t) }))
-      : urgentFirst(filterLeads(all, f, today, leadSlaHours, at), at, today, leadSlaHours).map((l) => ({ lead: l, urgency: answerNow(l, at, today, leadSlaHours) ? "now" : undefined }));
-  // Order: the most urgent first unless asked (?sort=when, oldest first; ?sort=name).
+  // Order: the most urgent first unless asked (?sort=when, oldest first; ?sort=name). All reads only its page (allLeadsPage).
   const order = sp.sort === "when" || sp.sort === "name" ? sp.sort : undefined;
-  const sorted = !order ? items : [...items].sort((a, b) => (order === "when" ? a.lead.createdAt - b.lead.createdAt : a.lead.name.localeCompare(b.lead.name, "en-IE", { sensitivity: "base" })));
-  const paged = pageOf(sorted, sp);
+  const all = view === "all" ? await allLeadsPage(f, order, sp.page, perPage(sp.per), today, leadSlaHours, at, waitingOnes) : undefined;
+  const items: Item[] = all
+    ? all.rows.map((l) => ({ lead: l, urgency: answerNow(l, at, today, leadSlaHours) ? "now" : undefined }))
+    : tasks.map((t) => ({ lead: t.lead, urgency: t.urgency, why: why(t) }));
+  const sorted = !order || all ? items : [...items].sort((a, b) => (order === "when" ? a.lead.createdAt - b.lead.createdAt : a.lead.name.localeCompare(b.lead.name, "en-IE", { sensitivity: "base" })));
+  const paged = all ? { ...all, rows: items, per: perPage(sp.per) } : pageOf(sorted, sp);
   const canExport = await can("data");
   const narrowed = Boolean(f.q || f.type || f.topic || f.due || f.late || f.with || f.source || f.week);
   const who = (name?: string) => (!name ? "No one yet" : name === me ? "You" : name);
