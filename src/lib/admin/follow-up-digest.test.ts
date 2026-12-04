@@ -72,4 +72,19 @@ describe("sendFollowUpDigest", () => {
     expect(sendTo.mock.calls.map((c) => c[0])).toEqual([missed]);
     expect(await sendFollowUpDigest()).toEqual({ sent: 0 });
   });
+  it("a run that dies part way, then retried from the jobs queue (#273), never emails twice whoever it marked", async () => {
+    await jobState.reset();
+    sendTo.mockClear();
+    const put = jobState.put.bind(jobState);
+    let n = 0;
+    const spy = vi.spyOn(jobState, "put").mockImplementation(async (r) => (++n === 2 ? Promise.reject(new Error("D1 down")) : put(r)));
+    await expect(sendFollowUpDigest()).rejects.toThrow("D1 down");
+    spy.mockRestore();
+    const [first, second] = sendTo.mock.calls.map((c) => c[0][0]);
+    sendTo.mockClear();
+    await sendFollowUpDigest();
+    const again = sendTo.mock.calls.map((c) => c[0][0]);
+    expect(again).not.toContain(first);
+    expect(again).toContain(second); // it went, but was not marked: sent again
+  });
 });

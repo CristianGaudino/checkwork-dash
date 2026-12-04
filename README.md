@@ -39,6 +39,7 @@ Settings are listed in `.env.example`. How the dashboard works: `docs/dealer-adm
 | Worker | `checkwork-dash-dev` | `checkwork-dash` |
 | Databases | `checkwork-dev-directory`, `checkwork-dev-dealer-<id>` | `checkwork-directory`, `checkwork-dealer-<id>` |
 | Photos (R2, EU) | `checkwork-dash-dev-files` | `checkwork-dash-files` |
+| Jobs queue, dead letters | `checkwork-dev-jobs`, `checkwork-dev-jobs-dlq` | `checkwork-jobs`, `checkwork-jobs-dlq` |
 | In `wrangler.jsonc` | the top level | `env.production` |
 
 Nothing is shared: not a database, bucket, rate limit counter, secret or Access application. Plain `wrangler`, every npm script and
@@ -109,6 +110,8 @@ Owner checklist, once (Settings of the repo on GitHub):
   `wrangler.jsonc` or as a secret (never both), and `npx wrangler secret put VAPID_PRIVATE_KEY` (add `--env production`). Until both are set,
   Settings says notifications are not set up yet and nothing is sent.
 - [ ] The GitHub secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` for the deploy workflow (checklist above).
+- [ ] The jobs queues, before the first deploy that has them in `wrangler.jsonc` (a deploy fails on a queue that does not exist; see
+  "Monitoring", "The jobs queue").
 - [ ] The first deploy and migrations of each: `npm run deploy`, then `npm run deploy:prod`.
 - [ ] Backups: the two backup buckets, their 90-day rule, a test restore on dev, then `BACKUPS` = `on` (`docs/backups.md`).
 - [ ] The demo dealer in each directory: `node scripts/add-dealer.mjs checkwork-motors "Checkwork Motors" <owner email> --remote --demo`
@@ -138,6 +141,34 @@ a dead-man's switch at the end of every scheduled run, and an outside check watc
 At the end of each run the Worker posts to `<HEARTBEAT_URL>/<slug>`, or `<HEARTBEAT_URL>/<slug>/fail` when any job failed, with the
 number that failed as the body. A missing `CRON_KEY` and an email that did not go count as failures. A run that never reports is late,
 and healthchecks.io emails then too. The ping waits 5 seconds at most and never fails the run. With no `HEARTBEAT_URL` nothing is sent.
+
+**The jobs queue (#273).** The app jobs (every cron but the nightly purges) do not run inside the scheduled run: it sends one message per
+dealer and job to the `JOBS` queue, and the Worker's `queue()` runs each message on its own, so one dealer's job never shares another's
+limits on D1 queries, CPU and time. So the heartbeat changes meaning for those crons:
+
+- The scheduled run pings `<slug>` once the messages are queued, or `<slug>/fail` when it could not queue them (no `CRON_KEY`, the
+  directory or the queue down).
+- A dealer's job that fails is logged (`{"job","dealer","error":"failed","attempt"}`) and retried 3 times, 30 seconds, 1 and 2 minutes
+  apart. Its first failure pings `<slug>/fail` at once, with the job and dealer id as the body, so the check is down until the cron's next
+  run, as before.
+- A job whose retries ran out, or whose invocation died, goes to the dead letter queue. The Worker reads it too: it logs
+  `{"job","dealer","error":"gave up"}`, pings `<slug>/fail` again, and drops the message. Nothing in it is personal data.
+
+The sent markers keep a retry from sending twice: the morning digest marks each person it reached, the monthly report its month, the
+reminders each sale's due date, the WhatsApp alerts each car and review, and the DoneDeal sync holds a lease.
+
+Make the queues once in each environment, before the first deploy that has them in `wrangler.jsonc` (a deploy fails on a queue that does
+not exist):
+
+```sh
+npx wrangler queues create checkwork-dev-jobs
+npx wrangler queues create checkwork-dev-jobs-dlq
+npx wrangler queues create checkwork-jobs        # production
+npx wrangler queues create checkwork-jobs-dlq    # production
+```
+
+Queue names are account-wide, not per environment, so these four take no `--env`. Without the `JOBS` binding (local, the tests) the jobs
+run inside the scheduled run, as before.
 
 **The site (uptime).** An outside check (healthchecks.io does not do this; UptimeRobot or Better Stack free plans do) on
 `https://www.dash.checkwork.ie/` every 5 minutes, emailing the owner when it is down. Cloudflare Access answers before the app, so expect a

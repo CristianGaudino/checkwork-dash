@@ -41,13 +41,15 @@ export async function sendFollowUpDigest(now = Date.now()): Promise<{ sent: numb
       .map((l) => `- ${l.name}, ${LEAD_TYPE_LABELS[l.type]}${l.carTitle ? `, ${l.carTitle}` : ""}${l.followUpOn! < today ? ` (due ${fmtDate(`${l.followUpOn}T12:00:00Z`)})` : ""}\n  ${appUrl()}/leads/${l.id}`);
     try {
       await sendTo([email], { subject: `${name}: ${leads.length === 1 ? "1 follow-up" : `${leads.length} follow-ups`} today`, text: `Due today or overdue:\n\n${lines.join("\n")}\n` });
-      sent++;
-      got.add(email.toLowerCase());
     } catch {
       failed++;
       console.error(JSON.stringify({ job: "follow-up-digest", error: "an email did not go" }));
+      continue;
     }
+    sent++;
+    got.add(email.toLowerCase());
+    // Marked after each email, so a run that dies part way (retried from the jobs queue, #273) sends only to those it did not reach.
+    await jobState.put({ id: "follow-up-digest", done: today, to: [...got] });
   }
-  if (sent) await jobState.put({ id: "follow-up-digest", done: today, to: [...got] });
   return { sent, ...(failed && { notSent: failed }) };
 }

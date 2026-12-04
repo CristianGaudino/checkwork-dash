@@ -97,6 +97,10 @@ describe("wrangler.jsonc keeps dev and production apart", () => {
     expect(dealerBindings(prod).map((b: string) => `checkwork-dealer-${b.slice(3).toLowerCase().replaceAll("_", "-")}`)).toEqual(dealerBindings(prod).map((b: string) => dbName(prod, b)));
     expect(list(cfg, "r2_buckets", "bucket_name")).toEqual(["checkwork-dash-dev-files"]);
     expect(list(prod, "r2_buckets", "bucket_name")).toEqual(["checkwork-dash-files"]);
+    // The jobs queue and its dead letter queue (#273): each environment's own, and the binding the same name in both.
+    const queues = (c: typeof cfg) => ({ producers: c.queues.producers, consumers: c.queues.consumers.map((q: Record<string, unknown>) => [q.queue, q.dead_letter_queue]) });
+    expect(queues(cfg)).toEqual({ producers: [{ binding: "JOBS", queue: "checkwork-dev-jobs" }], consumers: [["checkwork-dev-jobs", "checkwork-dev-jobs-dlq"], ["checkwork-dev-jobs-dlq", undefined]] });
+    expect(queues(prod)).toEqual({ producers: [{ binding: "JOBS", queue: "checkwork-jobs" }], consumers: [["checkwork-jobs", "checkwork-jobs-dlq"], ["checkwork-jobs-dlq", undefined]] });
   });
 
   it("reaches production from npm only through a :prod script", () => {
