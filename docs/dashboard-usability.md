@@ -10,7 +10,7 @@ a page to do one of a few jobs. They should know within five seconds what needs 
 
 ## Rules
 1. **Start with what needs doing.** A page that has work waiting opens with it, as a task list (`TaskList` and `Task` in the kit): what it is,
-   why now, and the button that does it in the row (Reply, Call, Confirm, Record sale). Never a count that only links somewhere else.
+   why now, and the button that does it in the row (Reply, Call, Confirm, Add sale details). Never a count that only links somewhere else.
 2. **One main job, obvious.** One filled accent button per page, for the job people come for (Add a car, Book a test drive, New post). Other
    actions are quiet buttons. On the Overview, the main jobs are the page header's actions (`docs/dashboard-polish.md` rule 12): an icon and a verb each.
 3. **Actions where the thing is.** A row shows only its next step, as a labelled button, and a menu (`RowMenu`: three dots, named "More

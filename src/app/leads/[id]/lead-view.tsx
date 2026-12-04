@@ -82,7 +82,7 @@ export async function LeadView({ id }: { id: string }) {
           </span>
         }
         // A warranty request is aftersales work: it is listed there, so the way back is there.
-        back={lead.type === "warranty" ? { href: "/aftersales?view=requests", label: "Warranty claims" } : { href: "/leads", label: "Leads" }}
+        back={lead.type === "warranty" ? { href: "/aftersales?view=requests", label: "Warranty" } : { href: "/leads", label: "Leads" }}
         // Reaching them is the first job (#213): Call, Email, WhatsApp and the test drive sit in the header, where the eye starts, on a
         // phone as on a laptop. One child, so the header keeps the buttons' own sizes.
         actions={

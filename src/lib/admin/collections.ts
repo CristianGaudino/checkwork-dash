@@ -309,6 +309,7 @@ function seedAlerts(): StockAlert[] {
   });
 }
 export const alertsStore = defineCollection<StockAlert>("alerts", seedAlerts);
+export const demoAlerts = seedAlerts; // for the demo's Activity seed (activity.ts), so it tells of the same alerts
 
 // ---- Reviews ----
 export type AdminReview = { id: string; author: string; rating: 1 | 2 | 3 | 4 | 5; text: string; createdAt: number; reply?: string; repliedAt?: number };
@@ -416,6 +417,7 @@ function seedPosts(): SocialPost[] {
   });
 }
 export const postsStore = defineCollection<SocialPost>("posts", seedPosts);
+export const demoPosts = seedPosts; // for the demo's Activity seed (activity.ts), so it tells of the same posts
 
 // The dealer's media library (#177): photos and videos from their own devices, kept in R2 (src/lib/admin/media.ts), optionally tagged to a car.
 export type MediaItem = { id: string; kind: "image" | "video"; src: string; name: string; bytes: number; width?: number; height?: number; durationSec?: number; carSlug?: string; carTitle?: string; createdAt: number };

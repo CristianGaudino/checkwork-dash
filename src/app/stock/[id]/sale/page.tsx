@@ -12,15 +12,15 @@ import { currentDealer } from "@/lib/tenancy/current";
 import { carName, priceLabel } from "@/lib/stock/format";
 import { isSold } from "@/lib/stock/types";
 
-// One name for the action on its button, heading and tab: Mark sold, Record sale (a sold car with none), Change the sale.
-const titleOf = (was: unknown, sold: boolean) => (was ? "Change the sale" : sold ? "Record sale" : "Mark sold");
+// One name for the action on its button, heading and tab: Mark sold, Add sale details (a sold car with none), Change the sale.
+const titleOf = (was: unknown, sold: boolean) => (was ? "Change the sale" : sold ? "Add sale details" : "Mark sold");
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const [car, was] = await Promise.all([adminCar(id), salesStore.get(id)]);
   return { title: titleOf(was, Boolean(car && isSold(car))) };
 }
 
-// Mark sold in our version (the car is marked sold on the sale's day) and for a DoneDeal car whose ad came down, Record sale for a sold car
+// Mark sold in our version (the car is marked sold on the sale's day) and for a DoneDeal car whose ad came down, Add sale details for a sold car
 // with none, and Change the sale for one already recorded. A DoneDeal car still for sale is sold on DoneDeal first: the ad coming down is what asks.
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -44,7 +44,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         <SaleForm
           carId={car.id}
           today={today}
-          submit={was ? "Save the sale" : isSold(car) ? "Record sale" : "Mark sold"}
+          submit={was ? "Save the sale" : isSold(car) ? "Add sale details" : "Mark sold"}
           askable={askable}
           serviceMonths={(await currentDealer()).profile.rules.serviceMonths}
           team={team.map((t) => t.name)}

@@ -17,7 +17,7 @@ export const DEALER_NAV: NavItem[] = [
   { href: "/stock", label: "Stock", icon: "car" },
   { href: "/marketing", label: "Marketing", icon: "megaphone" },
   { href: "/customers", label: "Customers", icon: "users", group: "Customers" },
-  { href: "/aftersales", label: "Warranty claims", icon: "wrench", group: "Customers" },
+  { href: "/aftersales", label: "Warranty", icon: "wrench", group: "Customers" },
   { href: "/reviews", label: "Reviews", icon: "star", group: "Customers" },
   // Results (#223, #250): Reports and the monthly report were folded into it, and their old addresses open it. Website keeps its address.
   { href: "/results", label: "Results", icon: "report", group: "Results", permission: "reports", also: ["/reports", "/monthly-report"] },

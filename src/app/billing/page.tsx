@@ -3,11 +3,11 @@ import { DetailsEdit } from "@/components/admin/BillingForms";
 import { Badge, DataTable, Facts, PageHeader, Panel, adminButtonQuiet, tapArea } from "@/components/admin/kit";
 import { listing, stockSource } from "@/lib/stock-source";
 import { currentDealer } from "@/lib/tenancy/current";
-import { dublinDay, fmtDay, fmtNum, plural } from "@/lib/admin/format";
+import { dublinDay, fmtDay } from "@/lib/admin/format";
 import { can, currentMember } from "@/lib/permissions";
 import { billingDetails, listBills } from "@/lib/billing/bills";
-import { INCLUDED, eur, fmtMonth, itemise, nextBillDate, type Bill, type BillingDetails } from "@/lib/billing/bills-rules";
-import { PAID, PLANS, SERVICE_LABELS, VAT_PCT, capOf, planLines, round2, usageEstimate, withVat, type BillingSettings, type PlanId, type Scope } from "@/lib/billing/rules";
+import { eur, fmtMonth, itemise, nextBillDate, usedLine, type Bill, type BillingDetails } from "@/lib/billing/bills-rules";
+import { PAID, PLANS, SERVICE_LABELS, VAT_PCT, capOf, planLines, round2, spentSoFar, usageEstimate, withVat, type BillingSettings, type PlanId } from "@/lib/billing/rules";
 import { billingSettings, currentPlan, monthCounts, monthUsage } from "@/lib/billing/usage";
 import { NotForRole } from "@/components/admin/NotForRole";
 
@@ -19,7 +19,6 @@ const INCLUDES: Record<PlanId, string> = {
   dashboard: "The dashboard and every part of it, social and ads among them, are included.",
   both: "Your website and the dashboard, with every part of both, social and ads among them, are included.",
 };
-const USE_WORD: Record<Scope, [string, string]> = { lookup: ["lookup", "lookups"], history: ["check", "checks"], whatsapp: ["message", "messages"] };
 
 // Owners and managers only (the "billing" permission): without it the page is not there, whatever the menu showed.
 // One page (#147): this month's bill with the dealer's plan (#212), what is paid as you go, and the bills. The limits are in Settings.
@@ -34,7 +33,8 @@ export default async function Page() {
   const planEur = round2(plan.reduce((n, l) => n + l.eur, 0));
   const estimate = usageEstimate(counts, allowance, b, today);
   const total = withVat(round2(planEur + estimate));
-  const lines: [string, number][] = [...plan.map((l) => [l.label, l.eur] as [string, number]), ["Pay as you go, by month end", estimate], [`VAT at ${VAT_PCT}%`, round2(total - planEur - estimate)]];
+  // Pay as you go is an estimate at this month's pace, said as one, with what is spent so far under it (Settings says the same, #296).
+  const lines: [string, number, string?][] = [...plan.map((l) => [l.label, l.eur] as [string, number]), ["Pay as you go, estimate by month end", estimate, `${eur(spentSoFar(usage))} spent so far`], [`VAT at ${VAT_PCT}%`, round2(total - planEur - estimate)]];
   // This month first, as it stands: its bill is issued on the 1st of next month.
   const rows: { id: string; bill?: Bill }[] = [{ id: month }, ...bills.map((bill) => ({ id: bill.id, bill }))];
   return (
@@ -59,9 +59,12 @@ export default async function Page() {
               <p className="mt-2 text-meta text-text-2">Estimate with {VAT_PCT}% VAT. Next bill on {nextBillDate(now)}</p>
             </div>
             <dl className="flex flex-col divide-y divide-hairline text-body">
-              {lines.map(([label, n]) => (
+              {lines.map(([label, n, note]) => (
                 <div key={label} className="flex justify-between gap-4 py-2">
-                  <dt className="min-w-0 [overflow-wrap:anywhere]">{label}</dt>
+                  <dt className="min-w-0 [overflow-wrap:anywhere]">
+                    {label}
+                    {note && <span className="block text-meta text-text-2">{note}</span>}
+                  </dt>
                   <dd className="whitespace-nowrap tabular-nums">{n < 0 ? `-${eur(-n)}` : eur(n)}</dd>
                 </div>
               ))}
@@ -97,14 +100,11 @@ export default async function Page() {
               cell: (s) => (
                 <span className="flex flex-col">
                   <span className="font-medium">{SERVICE_LABELS[s]}</span>
-                  <span className="text-meta text-text-2">
-                    {plural(usage[s].count, USE_WORD[s][0], USE_WORD[s][1])}
-                    {allowance[s] ? `, ${fmtNum(allowance[s])} ${INCLUDED[s]} included a month` : ""}
-                  </span>
+                  <span className="text-meta text-text-2">{usedLine(s, usage[s], allowance[s])}</span>
                 </span>
               ),
             },
-            { key: "spent", header: "Spent", align: "right", cell: (s) => eur(usage[s].costEur) },
+            { key: "spent", header: "Spent so far", align: "right", cell: (s) => eur(usage[s].costEur) },
             {
               key: "cap",
               header: "Limit",

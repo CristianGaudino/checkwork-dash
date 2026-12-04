@@ -153,9 +153,12 @@ async function Marketing({ sp, tab }: { sp: Params; tab: string }) {
   const since = today() - 30 * DAY;
   // What really went out: a post held until the network approves us (TikTok) has not gone out, so it is not counted.
   const recent = posts.filter((p) => p.status === "posted" && !prepared(p) && (p.postedAt ?? p.createdAt) >= since);
-  const seen = recent.reduce((n, p) => n + (p.reach ?? 0), 0);
-  const clicks = recent.reduce((n, p) => n + (p.clicks ?? 0), 0);
-  const adLeads = ads.filter((a) => (a.startedAt ?? a.createdAt) >= since).reduce((n, a) => n + a.leads, 0);
+  // The ads that ran in the period, with the posts: each figure is the sum of the rows' own "saw it" and "clicks", so no single post or ad
+  // ever shows more than the total (#296).
+  const recentAds = ads.filter((a) => a.status !== "draft" && (a.startedAt ?? a.createdAt) >= since);
+  const seen = recent.reduce((n, p) => n + (p.reach ?? 0), 0) + recentAds.reduce((n, a) => n + a.impressions, 0);
+  const clicks = recent.reduce((n, p) => n + (p.clicks ?? 0), 0) + recentAds.reduce((n, a) => n + a.clicks, 0);
+  const adLeads = recentAds.reduce((n, a) => n + a.leads, 0);
 
   return (
     <>
@@ -229,11 +232,11 @@ async function Marketing({ sp, tab }: { sp: Params; tab: string }) {
           {/* How the posts did, after what needs doing: the few numbers a dealer asks about. One plain row of figures on a laptop, not tiles
               that look like the filters; on a phone one line, so the list is not pushed a screen down. */}
           <p className="text-meta text-text-2 sm:hidden">
-            Last 30 days: {fmtCompact(recent.length)} posted, {fmtCompact(seen)} saw them, {fmtCompact(clicks)} {clicks === 1 ? "click" : "clicks"}, {fmtCompact(adLeads)} {adLeads === 1 ? "lead" : "leads"} from ads
+            Last 30 days: {fmtCompact(recent.length)} posted, {fmtCompact(seen)} saw your posts and ads, {fmtCompact(clicks)} {clicks === 1 ? "click" : "clicks"}, {fmtCompact(adLeads)} {adLeads === 1 ? "lead" : "leads"} from ads
           </p>
           <Panel plain title="Last 30 days" className="max-sm:hidden">
             <dl className="flex flex-wrap gap-x-10 gap-y-3">
-              {([[recent.length, "Posted"], [seen, "Saw them"], [clicks, "Clicks to your site"], [adLeads, "Leads from ads"]] as const).map(([n, label]) => (
+              {([[recent.length, "Posted"], [seen, "Saw your posts and ads"], [clicks, "Clicks to your site"], [adLeads, "Leads from ads"]] as const).map(([n, label]) => (
                 <div key={label} className="flex flex-col">
                   <dt className="order-2 text-meta text-text-2">{label}</dt>
                   <dd className="text-heading font-semibold tabular-nums">{fmtCompact(n)}</dd>
@@ -243,9 +246,9 @@ async function Marketing({ sp, tab }: { sp: Params; tab: string }) {
           </Panel>
 
           <TableToolbar filters={filters} />
-          {/* What went out and how it did. Drafts and scheduled posts are in Waiting on you, unless the filter asks for them. No title: the
-              tab above already says Posts and ads. */}
-          <Panel>
+          {/* What went out and how it did. Drafts and scheduled posts are in Waiting on you, unless the filter asks for them. Its count and
+              Waiting on you's add up to the tab's Posts and ads (#241); a status filter may ask for drafts, so then it has no title. */}
+          <Panel title={sp.status ? undefined : "Went out"} count={sp.status ? undefined : paged.total}>
             {paged.total === 0 ? (
               <EmptyState
                 title={sp.show || sp.status ? "Nothing matches" : "Nothing posted yet"}

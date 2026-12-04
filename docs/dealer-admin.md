@@ -208,7 +208,7 @@ with no D1). The actor is the signed-in person (`currentMember`), or a named one
 - **Several cars at once** (#104): tick cars on Stock, then drop their price (euros or up to 50%), mark them sold, or delete them
   (owners and managers). One confirm for the lot; each car is recorded in Activity as if changed on its own. Sold cars keep their
   price, and a car with a deposit held is neither sold nor deleted until its reservation is ended. Marked sold this way, each car keeps
-  its Record sale button.
+  its Add sale details button.
 - **A suggested price on old stock** (#172): each car for sale at or past the dealer's `oldStockDays` gets a suggested new price, its
   price less `slowDropEur` (`suggestedDrop` in `src/lib/admin/overview.ts`, the same rule the WhatsApp slow-stock alert uses). Never
   on a car on request, reserved, sold or hidden, and never down to €0. Owners and managers only (the settings permission, as for
@@ -232,7 +232,7 @@ with no D1). The actor is the signed-in person (`currentMember`), or a named one
 
 - **A sale** (`salesStore`, one per car): the price it sold for, the day, who sold it and the buyer, a customer on file or a new one made
   on the form. In our version Mark sold opens the form and marks the car sold on the sale's day. In the DoneDeal version the dealer
-  answers for a car whose ad came down, and the Sold view on Stock (Record sale) asks for a sold car with none. Margins use the sale price
+  answers for a car whose ad came down, and the Sold view on Stock (Add sale details) asks for a sold car with none. Margins use the sale price
   for a sold car. After six years the daily job removes the buyer from sales, deposits, warranty claims and older factory orders (a claim or order
   also loses its lead, notes and fault text, as an erasure does) (`src/lib/admin/sales-purge.ts`,
   `{"job":"anonymise-sales"}`); the figures stay. /privacy says so.
@@ -248,7 +248,7 @@ with no D1). The actor is the signed-in person (`currentMember`), or a named one
   Back on sale stays only for a sold car with no sale recorded.
 - **More on a sale:** the warranty (12 months included, or 24 or 36 with extended cover), a trade-in (its reg and allowance; Stock then
   offers to add it, starting the car form from the reg), and the lead it came from (one on that car, marked won).
-- **Ask for a review** (#22, `src/lib/admin/review-ask.ts`): Mark sold and Record sale (not Change the sale) have "Ask them for a Google
+- **Ask for a review** (#22, `src/lib/admin/review-ask.ts`): Mark sold and Add sale details (not Change the sale) have "Ask them for a Google
   review", shown only when the profile has a `placeId` (a demo dealer without one uses a made-up place, `DEMO_PLACE_ID`), and on by default for a buyer with an email, or a lead that opted in to WhatsApp while a WhatsApp message would really go (`reviewByWhatsApp`, the channel `sendWhatsApp` picks).
   Once the sale is saved the buyer gets one message with Google's write-a-review link: WhatsApp if opted in (counted, by email past the
   cap, the email sent before their conversation says so), else email. The email ends with a way out ("reply and say so") and its replies go to the dealer's

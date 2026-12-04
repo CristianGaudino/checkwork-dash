@@ -3,7 +3,7 @@ import { defineCollection } from "@/lib/admin/docs";
 import { dublinDay } from "@/lib/admin/format";
 import { SETTINGS_DEFAULT, getSettings, settingsStore, type DealerSettings } from "@/lib/admin/collections";
 import { notify } from "@/lib/admin/notifications";
-import { PLANS, alertsCrossed, inAllowance, usageCosts, usageId, withinCaps, type BillingSettings, type Kind, type Service, type UsageCount, type PlanId, withBillingDefaults } from "./rules";
+import { PLANS, alertsCrossed, inAllowance, spentSoFar, usageCosts, usageEstimate, usageId, withinCaps, type BillingSettings, type Kind, type Service, type UsageCount, type PlanId, withBillingDefaults } from "./rules";
 import { roleCan } from "@/lib/permission-rules";
 import { currentDealer } from "@/lib/tenancy/current";
 
@@ -26,6 +26,12 @@ export async function monthCounts(month = monthOf()): Promise<UsageCount[]> {
 }
 export async function monthUsage(month = monthOf()) {
   return usageCosts(await monthCounts(month), await monthAllowance());
+}
+// Pay as you go this month: spent so far, and about how much by month end at this pace (usageEstimate). Billing's bill and Settings'
+// Monthly limits both say it from here, so the two never differ (#296).
+export async function payAsYouGo() {
+  const [counts, allowance, b] = await Promise.all([monthCounts(), monthAllowance(), billingSettings()]);
+  return { spent: spentSoFar(usageCosts(counts, allowance)), estimate: usageEstimate(counts, allowance, b, dublinDay()) };
 }
 
 // Whether one more use is allowed: false once the month's spend reaches a limit (the dealer's or ours), unless the plan still includes it

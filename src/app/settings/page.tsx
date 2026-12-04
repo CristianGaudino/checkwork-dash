@@ -4,6 +4,7 @@ import { LimitsEdit } from "@/components/admin/BillingForms";
 import { AddPersonEdit, BusinessEdit, LeadEmailsEdit, MarketingEdit, NotificationsEdit, PersonEdit, ProfileEdit, TargetsEdit, TestEmail } from "@/components/admin/SettingsForms";
 import { Badge, DataTable, Facts, FormActions, Notice, PageHeader, Panel, dangerButton, rowButton, rowDanger, tapArea } from "@/components/admin/kit";
 import { formatHours } from "@/lib/dealer";
+import { TEST_DRIVE } from "@/lib/leads/constants";
 import { ActButton } from "@/components/admin/ActButton";
 import { RowMenu } from "@/components/admin/RowMenu";
 import { NotifyList } from "@/components/admin/NotifyGrid";
@@ -29,9 +30,9 @@ import { staffIdentity } from "@/lib/staff";
 import { signInMode } from "@/lib/auth/gate";
 import { columnsFor, eventLabel, eventsFor, reachLine } from "@/lib/notify-rules";
 import { people, whatsappOn, type Person } from "@/lib/people";
-import { billingSettings, monthAllowance, monthUsage } from "@/lib/billing/usage";
+import { billingSettings, monthAllowance, monthUsage, payAsYouGo } from "@/lib/billing/usage";
 import { PAID, SERVICE_LABELS, capOf, type Scope } from "@/lib/billing/rules";
-import { INCLUDED, eur } from "@/lib/billing/bills-rules";
+import { eur, usedLine } from "@/lib/billing/bills-rules";
 import { viewFor } from "@/lib/whatsapp/store";
 
 export const metadata = { title: "Settings" };
@@ -82,7 +83,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   const open = all.find(([k]) => k === asked);
   if (!open) {
     // The list: what each section is set to now, so most questions are answered without opening one.
-    const [devices, modes, usage] = await Promise.all([pushStore.list(), serviceModes(Boolean(profile.leadEmail)), edit && billing ? monthUsage() : null]);
+    const [devices, modes, usage] = await Promise.all([pushStore.list(), serviceModes(Boolean(profile.leadEmail)), edit && billing ? payAsYouGo() : null]);
     const now: Record<string, string> = {
       profile: mine ? mine.name : "Not on the team yet",
       emails: mine ? reachLine(mine.prefs, mine.role, { devices: devices.some((d) => d.email === mine.email.toLowerCase()), whatsapp: waOn && Boolean(mine.phone) }, rows.map((r) => r.id)) : "",
@@ -91,7 +92,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
       routing: s.leadEmails.length ? (s.leadEmails.length === 1 ? s.leadEmails[0] : `${s.leadEmails[0]} and ${s.leadEmails.length - 1} more`) : profile.leadEmail ? "The site's own address" : "Not set, so new leads are not emailed",
       services: `${INTEGRATIONS.filter((i) => (i.id !== "donedeal" || synced) && modes.get(i.id) !== "off").length} connected`,
       targets: `Reply within ${plural(s.leadSlaHours, "hour")}`,
-      limits: usage ? `${eur(PAID.reduce((t, k) => t + usage[k].costEur, 0))} spent this month` : "",
+      limits: usage ? `${eur(usage.spent)} spent so far, about ${eur(usage.estimate)} by month end` : "", // as Billing's bill says it (#296)
     };
     // Said plainly, first (#295): with no address for the lead emails, a new lead is emailed to nobody, and WhatsApp's fallback goes nowhere.
     const noLeadEmail = edit && !s.leadEmails.length && !profile.leadEmail;
@@ -196,7 +197,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
 
           {section === "targets" && (
             <Panel label="Timings">
-              <Facts items={[["Reply to a new lead within", plural(s.leadSlaHours, "hour")], ["Test drive slot", `${s.driveSlotMinutes} minutes`]]} />
+              <Facts items={[["Reply to a new lead within", plural(s.leadSlaHours, "hour")], ["Test drive length", `${s.driveSlotMinutes} minutes, with a start every ${TEST_DRIVE.stepMinutes} minutes`]]} />
             </Panel>
           )}
 
@@ -430,7 +431,7 @@ async function Limits({ b }: { b: Awaited<ReturnType<typeof billingSettings>> })
               <span className="flex flex-col">
                 <span className="font-medium">{SERVICE_LABELS[s]}</span>
                 <span className="text-meta text-text-2">
-                  {eur(usage[s].costEur)} spent this month{allowance[s] ? `, ${fmtNum(allowance[s])} ${INCLUDED[s]} included` : ""}
+                  {eur(usage[s].costEur)} spent so far, {usedLine(s, usage[s], allowance[s])}
                 </span>
               </span>
             ),

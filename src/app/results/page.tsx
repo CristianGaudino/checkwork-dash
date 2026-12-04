@@ -110,7 +110,7 @@ async function Figures({ w, view, months: choices, now, name, whole }: { w: Wind
   const than = comparedWith(view, choices, w.beforeFrom);
   const vs = (x: number, y: number) => changeText(x, y, false, than);
   const sold = s.stock.sold;
-  // Sold in the period with no live sale at all, as Stock's Record sale counts them (a sale dated in another month is still recorded).
+  // Sold in the period with no live sale at all, as Stock's Add sale details counts them (a sale dated in another month is still recorded).
   const live = new Set(all.sales.filter((x) => !x.returnedOn).map((x) => x.id));
   const unrecorded = data.cars.filter((c) => isSold(c) && c.soldAt! >= w.from && c.soldAt! <= w.to && !live.has(c.id)).length;
   const [a, b] = bounds(w.from, w.to);
@@ -155,8 +155,10 @@ async function Figures({ w, view, months: choices, now, name, whole }: { w: Wind
         </StatGrid>
       ) : (
         <StatGrid title="Sales">
-          <StatCard lead label="Cars sold" value={fmtCompact(mine!.totals.sold)} hint={moreThan(mine!.totals.sold, p.sales.count, than).replace(/^./, (c) => c.toUpperCase())} />
-          <StatCard label="Leads won" value={fmtCompact(mine!.totals.won)} hint={`Of ${plural(mine!.totals.leads, "lead")}`} />
+          {/* The owner's words for the same change (vs), so the two never read differently (#296). */}
+          <StatCard lead label="Cars sold" value={fmtCompact(mine!.totals.sold)} hint={vs(mine!.totals.sold, p.sales.count)} />
+          {/* More won than sold: a won lead can be a service or finance one (#241). */}
+          <StatCard label="Leads won" value={fmtCompact(mine!.totals.won)} hint={`Of ${plural(mine!.totals.leads, "lead")}, service and finance included`} />
           <StatCard href={`/leads?due=1&with=${encodeURIComponent(name)}`} label="Follow-ups due" value={fmtCompact(followUps)} />
         </StatGrid>
       )}
@@ -250,7 +252,7 @@ async function Figures({ w, view, months: choices, now, name, whole }: { w: Wind
           <Panel title="What they asked about" quiet>{types.length ? <BarList items={types.map(([t, n]) => ({ label: LEAD_TYPE_LABELS[t as LeadType] ?? t, value: n }))} /> : none("No leads in this period.")}</Panel>
           <Panel title="Leads by day of the week" quiet>{s.leads.total ? <BarList items={DAYS.map((d, i) => ({ label: d, value: s.leads.byWeekday[i] }))} /> : none("No leads in this period.")}</Panel>
           {r && <Panel title="Why leads were lost" quiet>{r.lost.length ? <BarList items={r.lost.map((x) => ({ label: x.reason, value: x.leads }))} /> : none("No lost leads in this period.")}</Panel>}
-          {r && <Panel title="Stock by age" quiet><BarList items={r.stockAge.map((x) => ({ label: x.band, value: x.cars, note: fmtCompactEur(x.value) }))} /></Panel>}
+          {r && <Panel title="Stock by age" text="Cars for sale now" quiet><BarList items={r.stockAge.map((x) => ({ label: x.band, value: x.cars, note: fmtCompactEur(x.value) }))} /></Panel>}
           {r && <Panel title="Prep spend" quiet>{r.prep.length ? <BarList format={fmtEur} items={r.prep.map((x) => ({ label: x.kind, value: x.eur, note: plural(x.lines, "job") }))} /> : none("No prep costs in this period.")}</Panel>}
         </div>
       </MoreDetail>

@@ -13,7 +13,7 @@ import { NotifyGrid, type GridRow } from "@/components/admin/NotifyGrid";
 import { ROLES, type Role } from "@/lib/permission-rules";
 import type { DealerProfile } from "@/lib/tenancy/profile";
 import { BUSY } from "@/components/admin/ActButton";
-import { LIMITS } from "@/lib/leads/constants";
+import { LIMITS, TEST_DRIVE } from "@/lib/leads/constants";
 
 const ROLE_OPTIONS = ROLES.map((r) => [r, r] as const);
 
@@ -127,7 +127,7 @@ function TargetsForm({ settings, done }: { settings: DealerSettings; done: () =>
       <Field label="Reply to a new lead within (hours)" hint="Leads waiting longer show on the overview" error={f.errors.leadSlaHours}>
         <input name="leadSlaHours" type="number" inputMode="numeric" defaultValue={settings.leadSlaHours} className={adminInput} />
       </Field>
-      <Field label="Test drive slot (minutes)" hint="The same car cannot be booked twice within this time" error={f.errors.driveSlotMinutes}>
+      <Field label="Test drive length (minutes)" hint={`The same car cannot be booked again within this time. Bookings start every ${TEST_DRIVE.stepMinutes} minutes.`} error={f.errors.driveSlotMinutes}>
         <input name="driveSlotMinutes" type="number" inputMode="numeric" defaultValue={settings.driveSlotMinutes} className={adminInput} />
       </Field>
       <DialogSave pending={f.pending} />

@@ -5,7 +5,7 @@ test("a request is confirmed from the list, and Undo puts it back", async ({ pag
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/test-drives");
   await expect(page.getByRole("link", { name: "Today", exact: true })).toHaveAttribute("aria-current", "page");
-  const waiting = page.getByRole("region", { name: /^Still to confirm/ });
+  const waiting = page.getByRole("region", { name: /^To confirm after today/ });
   const first = waiting.getByRole("listitem").first();
   const who = (await first.locator("[data-name]").textContent())!.trim();
   // Cancel is not beside Confirm in a row: it is under the row's menu.
@@ -29,7 +29,7 @@ test("a request's row has one strong button, Confirm; on its own page Confirm is
   expect(strong.length).toBeGreaterThan(0);
   expect(Math.max(...strong)).toBeLessThanOrEqual(1);
   // A seeded request, the last: the test above confirms (and puts back) the first, and one sent from the site (site-api) is a real-… id.
-  const row = page.getByRole("region", { name: /^Still to confirm/ }).getByRole("listitem").filter({ has: page.locator('a[href*="/test-drives/drive-"]') }).last();
+  const row = page.getByRole("region", { name: /^To confirm after today/ }).getByRole("listitem").filter({ has: page.locator('a[href*="/test-drives/drive-"]') }).last();
   const who = (await row.locator("[data-name]").textContent())!.trim();
   // Whole class names: rowButton has hover:bg-accent-soft, rowButtonStrong has bg-accent-soft itself.
   await expect(row.getByRole("link", { name: `Call ${who}` })).toHaveCount(0);

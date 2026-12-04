@@ -70,7 +70,7 @@ describe("overview", () => {
     const car = (id: string, soldAt?: string) => ({ id, slug: id, photos: [], soldAt }) as unknown as import("@/lib/stock/types").Car;
     const cars = [car("recent", "2026-11-01"), car("long-ago", "2026-03-01"), car("recorded", "2026-10-01"), car("for-sale")];
     const o = overview({ rules: DEMO_PROFILE.rules, listingSite: "DoneDeal", leads: [], drives: [], reviews: [], cars, sales: new Set(["recorded"]), now });
-    expect(o.unrecorded.map((c) => c.id)).toEqual(["long-ago", "recent"]); // as many as the Sold view's Record sale buttons
+    expect(o.unrecorded.map((c) => c.id)).toEqual(["long-ago", "recent"]); // as many as the Sold view's Add sale details buttons
     expect(o.attention.find((a) => a.key === "sales")?.count).toBe(2);
   });
   it("lists the records behind the to-dos in the order to work them", () => {

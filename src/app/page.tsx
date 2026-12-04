@@ -10,6 +10,7 @@ import { addDays, dublinDay, fmtCompact, fmtDay, fmtNum, fmtTime, plural } from 
 import { forSale, isSold } from "@/lib/stock/types";
 import { WhoseToggle, loadToDo } from "@/components/admin/ToDo";
 import { VisitsTile } from "@/components/admin/VisitsTile";
+import { DRIVE_STATUS_LABELS } from "@/lib/admin/drives";
 import { visitSources } from "@/lib/admin/visit-sources-load";
 import { activeNow } from "@/lib/site-api/presence";
 import type { Lead } from "@/lib/admin/collections";
@@ -65,7 +66,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
               <StatGrid title="This week">
                 {/* Opens the same leads: All, filtered to the last 7 days. */}
                 <StatCard lead href="/leads?view=all&when=week" label="New leads" value={fmtCompact(thisWeek)} hint={`${fmtNum(o.usualWeek)} in a usual week`} tone={thisWeek > o.usualWeek ? "good" : undefined} />
-                <StatCard href={mine ? "/leads?mine=1" : "/leads"} label="To answer" value={fmtCompact(o.answer.length)} hint={o.answer.length ? "Waiting on a first reply" : "All answered"} tone={o.answer.length ? "warn" : undefined} />
+                <StatCard href={mine ? "/leads?mine=1" : "/leads"} label="To answer" value={fmtCompact(o.answer.length)} hint={o.answer.length ? "New leads and follow-ups due" : "All answered"} tone={o.answer.length ? "warn" : undefined} />
                 <StatCard href="/stock" label="Cars for sale" value={fmtCompact(cars.filter(forSale).length)} hint={o.oldStock ? `${o.oldStock} for sale ${rules.oldStockDays} days or more` : undefined} tone={o.oldStock ? "warn" : undefined} />
                 {/* Only the website's tiles wait: the two above are links in the first chunk (#109). Their bones are the grid's own tiles, so the
                     layout counts them as the tiles they stand for. */}
@@ -93,7 +94,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
                         </span>
                         <span className="flex min-w-0 flex-1 flex-col">
                           <span className={`truncate font-medium ${passed ? "text-text-2" : ""}`}>{d.name}</span>
-                          <span className="truncate text-meta text-text-2">{[passed && "Passed", d.carTitle, staff].filter(Boolean).join(" · ")}</span>
+                          {/* The drive's own status, in Test drives' words (#241), not a word of this page's own. In the line that truncates: a
+                              badge beside the name would run off a 320px screen with large text. */}
+                          <span className="truncate text-meta text-text-2">{[DRIVE_STATUS_LABELS[d.status], d.carTitle, staff].join(" · ")}</span>
                         </span>
                         {/* A plain list: the drive's own page is where it is confirmed, moved or given to someone. */}
                         <Link href={`/test-drives/${d.id}`} aria-label={`${d.name}, ${when ? `${when} ` : ""}${fmtTime(d.startsAt)}`} className="absolute inset-0" />

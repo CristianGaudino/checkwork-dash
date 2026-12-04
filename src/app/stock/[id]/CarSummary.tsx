@@ -19,7 +19,7 @@ import type { VehicleHistory } from "@/lib/history-rules";
 const day = (d: string) => fmtDate(`${d}T12:00:00Z`);
 
 // The car at a glance, the first block on its page (#223): the main photo, the price, its status and days in stock, the one main step
-// (Mark sold; Record sale for a sold car with none; for synced stock Edit on the listing site, or It sold once the ad is down), and More,
+// (Mark sold; Add sale details for a sold car with none; for synced stock Edit on the listing site, or It sold once the ad is down), and More,
 // one menu with everything quieter: reserve, post, view on the website, hide or show, change or undo the sale, delete.
 // `canDelete`: owners and managers (the settings permission), as deleteCarAction and the sale's pages check again on the server.
 export function CarSummary({ car, sale, held, history, synced, site, rules, canDelete, suggested }: {
@@ -39,7 +39,7 @@ export function CarSummary({ car, sale, held, history, synced, site, rules, canD
   const wide = "max-sm:flex-1";
   const thumb = "aspect-[4/3] w-32 shrink-0 overflow-hidden rounded-control bg-photo-bg sm:w-44";
   const main = sold && !sale ? (
-    <Link href={`/stock/${id}/sale`} className={`${adminButton} ${wide}`}><ReceiptIcon className="size-4 shrink-0" />Record sale</Link>
+    <Link href={`/stock/${id}/sale`} className={`${adminButton} ${wide}`}><ReceiptIcon className="size-4 shrink-0" />Add sale details</Link>
   ) : synced && car.takenDownAt && !sold ? (
     // The ad came down on the listing site: the question is whether it sold (It did not sell is on the stock list, with the other taken-down ads).
     <Link href={`/stock/${id}/sale`} className={`${adminButton} ${wide}`}><ReceiptIcon className="size-4 shrink-0" />It sold</Link>

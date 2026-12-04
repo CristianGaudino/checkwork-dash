@@ -1,15 +1,16 @@
 import type { AdminReview, Lead, Reservation, TestDrive } from "./collections";
 import { DAY } from "@/lib/time";
 import { forSale, isReduced, isSold, onRequest, type Car } from "@/lib/stock/types";
-import { isOpenDrive } from "./drives";
+import { isOpenDrive, waitingDrives } from "./drives";
 import { droppedPrice, slugId } from "./stock-admin-pure";
-import { dublinDay } from "./format";
+import { daysSince, dublinDay } from "./format";
 import { counted } from "./reports";
 import { forPerson, leadsToAnswer } from "./follow-ups";
 import type { DealerRules } from "@/lib/tenancy/profile";
 
-// Old stock: for sale `oldDays` or more, the dealer's rule (their profile's oldStockDays).
-export const isOldStock = (c: Car, now: number, oldDays: number) => forSale(c) && c.listedAt !== undefined && now - Date.parse(`${c.listedAt}T00:00:00Z`) >= oldDays * DAY;
+// Old stock: for sale `oldDays` or more, the dealer's rule (their profile's oldStockDays), counted in Irish days as Stock's "In stock"
+// column and Results' Stock by age count them (daysSince), so every page puts a car on the same side of the line (#296).
+export const isOldStock = (c: Car, now: number, oldDays: number) => forSale(c) && c.listedAt !== undefined && daysSince(c.listedAt, now) >= oldDays;
 // The price drop suggested on old stock: the dealer's slowDropEur off the price, as the WhatsApp slow-stock alert offers. The new price and
 // the earlier one (droppedPrice), or null: not old stock (so never sold, reserved or off the website), on request, already reduced (one
 // suggested drop per car, so it is not offered again straight after) or it would reach €0.
@@ -44,7 +45,7 @@ export function overview(input: { leads: Lead[]; drives: TestDrive[]; reviews: A
   // the soonest next.
   const every = leadsToAnswer(leads, now, today, slaHours);
   const answer = input.mine === undefined ? every : forPerson(every, input.mine);
-  const toConfirm = ownDrives.filter((d) => d.status === "requested" && d.startsAt >= now).sort((a, b) => a.startsAt - b.startsAt);
+  const toConfirm = waitingDrives(ownDrives, now); // the same requests as Test drives' own lists (#296)
   const unrecorded = input.sales ? cars.filter((c) => isSold(c) && !input.sales!.has(c.id)).sort((a, b) => a.soldAt!.localeCompare(b.soldAt!)) : []; // oldest first, as on Stock
   // Reservations past their date; with just one, its task opens it.
   const overdue = (input.reservations ?? []).filter((r) => r.status === "held" && r.until < today);
