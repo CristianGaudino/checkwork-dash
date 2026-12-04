@@ -47,9 +47,9 @@ export const PUSH_KINDS: ReadonlySet<NoticeKind> = new Set(["lead", "drive", "as
 // A push goes to the same people as the bell: the one it is `for`, or everyone. It says the dealer and opens through /dealers/open, so
 // someone at several dealers lands in the one it came from. Sent after the answer (after()), so a slow push service never holds up a form.
 // `event`: what it is in a person's Notifications (a lead's own kind, src/lib/whatsapp/rules.ts eventOfLead), so a push goes only to those
-// who keep it on; without one, the bell's kind says.
+// who keep it on; without one, the bell's kind says. `website`: a website lead, whose whole email already went to Where leads go (mirrorLead).
 const KIND_EVENT: Partial<Record<NoticeKind, NotifyEvent>> = { lead: "enquiry", drive: "test-drive", assigned: "assigned" };
-export async function notify(n: Omit<Notice, "id" | "at">, at = Date.now(), event?: NotifyEvent): Promise<void> {
+export async function notify(n: Omit<Notice, "id" | "at">, at = Date.now(), event?: NotifyEvent, website = false): Promise<void> {
   try {
     await noticesStore.put({ id: newId("note"), at, ...n });
     for (const old of await noticesStore.list()) if (old.at < at - NOTICE_KEEP_DAYS * DAY) await noticesStore.remove(old.id);
@@ -61,7 +61,7 @@ export async function notify(n: Omit<Notice, "id" | "at">, at = Date.now(), even
   if (!dealer) return;
   const url = `/dealers/open?${new URLSearchParams({ dealer: dealer.id, to: n.href })}`;
   const e = event ?? KIND_EVENT[n.kind];
-  const send = () => Promise.all([pushToTeam({ title: n.text, body: n.detail ? `${dealer.name}: ${n.detail}` : dealer.name, url }, n.for, e), e && emailTeam(n, dealer.name, url, e)]);
+  const send = () => Promise.all([pushToTeam({ title: n.text, body: n.detail ? `${dealer.name}: ${n.detail}` : dealer.name, url }, n.for, e), e && emailTeam(n, dealer.name, url, e, website)]);
   try {
     after(send);
   } catch {
@@ -70,13 +70,14 @@ export async function notify(n: Omit<Notice, "id" | "at">, at = Date.now(), even
 }
 
 // The same by email (#295), to whoever keeps email on for it (Settings, Notifications): the bell's words and a link, never the customer.
-// Not to an address that already gets the dealer's lead emails (Settings, Where leads go), which carry the whole lead, nor to a made-up demo
-// address (sendTo would turn it into the lead inbox, which has had the lead already). Best effort, as a push: it never throws.
+// For a website lead, not to an address that already got its lead email (Settings, Where leads go), which carries the whole lead; a lead
+// added by hand or given to someone sent no lead email, so nobody is skipped. Never to a made-up demo address (sendTo would turn it into the
+// lead inbox). Best effort, as a push: it never throws.
 export const emailsFor = (team: Pick<Person, "name" | "email" | "role" | "prefs">[], n: Pick<Notice, "for">, event: NotifyEvent, skip: Set<string>) =>
   [...new Set(team.filter((p) => (!n.for || p.name === n.for) && gets(p.prefs, p.role, "email", event)).map((p) => p.email.trim().toLowerCase()))].filter((e) => e && !skip.has(e) && !madeUp(e));
-async function emailTeam(n: Omit<Notice, "id" | "at">, dealer: string, url: string, event: NotifyEvent): Promise<void> {
+async function emailTeam(n: Omit<Notice, "id" | "at">, dealer: string, url: string, event: NotifyEvent, website: boolean): Promise<void> {
   try {
-    const to = emailsFor(await people(), n, event, new Set((await leadRecipients()).map((e) => e.toLowerCase())));
+    const to = emailsFor(await people(), n, event, new Set(website ? (await leadRecipients()).map((e) => e.toLowerCase()) : []));
     if (to.length) await sendTo(to, { subject: `${dealer}: ${n.text}`, text: [n.detail, `Open it: ${appUrl()}${url}`].filter(Boolean).join("\n\n") });
   } catch {
     console.warn(JSON.stringify({ email: "failed" })); // never the error: it can carry an address
