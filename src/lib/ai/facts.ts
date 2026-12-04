@@ -53,11 +53,12 @@ export async function buildFacts(req: WriteRequest, dealer: string, siteUrl: str
       if (!lead) return null;
       // The car's own details, so the reply can answer "is it still there, what mileage" instead of "I'll check". Its price and link as
       // the first reply gives them (#160): none for a sold or reserved car or one on request, and no link to a page the website does not show.
-      const car = askedCar(await adminCars(), lead.carSlug);
+      const stock = await adminCars();
+      const car = askedCar(stock, lead.carSlug);
       const price = car && replyPrice(car);
       const carDetails = car && { ...carFacts(car, siteUrl), price, ...(!price && { was: undefined }), link: replyLink(car, siteUrl), forSale: forSale(car), ...(car.reserved && !isSold(car) && { reserved: true as const }) };
       // A guided form often has no words, only taps (#298): its tags and the cars they opened this visit say what they want, as in the brief.
-      const viewed = lead.journey ? visitCars(lead.journey, await adminCars(), lead).flatMap((v) => (v.name && !v.asked ? [v.name] : [])) : [];
+      const viewed = lead.journey ? visitCars(lead.journey, stock, lead).flatMap((v) => (v.name && !v.asked ? [v.name] : [])) : [];
       const tags = leadChips(lead.type, lead.topic, lead.answers);
       return { task: "leadReply", facts: { dealer, firstName: firstName(lead.name, ""), kind: leadKind(lead.type, lead.topic).label, type: lead.type, ...(tags.length > 0 && { tags }), ...said(lead), car: lead.carTitle, carDetails, ...(viewed.length > 0 && { viewed }) } };
     }

@@ -68,7 +68,8 @@ export function Notes({ notes, action, edit, remove, me = "", manage = false, cl
             e.preventDefault();
             const note = String(new FormData(e.currentTarget).get("note") ?? "").trim();
             if (!note) return;
-            if (editing && edit) run(edit, { at: String(editing.at), note }, "Note saved", undefined, { ok: () => setOpen(false) });
+            if (editing && note === editing.text) setOpen(false); // nothing changed: nothing to save
+            else if (editing && edit) run(edit, { at: String(editing.at), note }, "Note saved", undefined, { ok: () => setOpen(false) });
             else run(action, { note }, "Note added", undefined, { ok: () => setOpen(false) });
           }}
         >
