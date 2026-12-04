@@ -52,6 +52,9 @@ export async function LeadView({ id }: { id: string }) {
   const stock = lead.carSlug || lead.journey ? await adminCars() : [];
   const car = askedCar(stock, lead.carSlug); // by its id: an edit to the make, model or year gives the car a new slug
   const carSold = car !== undefined && isSold(car);
+  // A car of their visit gone from the stock is named by its sale (#298); undone sales keep the car's id apart.
+  const goneIds = lead.journey?.cars.map((c) => c.id).filter((cid) => !stock.some((c) => c.id === cid)) ?? [];
+  const gone = goneIds.length ? Object.fromEntries((await salesStore.list()).flatMap((s) => (goneIds.includes(s.carId ?? s.id) ? [[s.carId ?? s.id, s.carTitle]] : []))) : {};
   const today = dublinDay();
   // Their next test drive, today or later, found by their email or phone: shown in place of Book a test drive.
   const qs = [lead.email, lead.phone].map((v) => (v ? parsePersonQuery(v) : null)).filter((q): q is PersonQuery => q !== null);
@@ -263,7 +266,7 @@ export async function LeadView({ id }: { id: string }) {
         {(lead.journey || hasCar) && (
           <div className="flex min-w-0 flex-col gap-6 wider:col-start-1 wider:row-start-2">
             {/* What they did on the website before they got in touch, when they sent it: first, as it is read before the call. */}
-            {lead.journey && <VisitPanel lead={{ ...lead, journey: lead.journey }} stock={stock} />}
+            {lead.journey && <VisitPanel lead={{ ...lead, journey: lead.journey }} stock={stock} gone={gone} />}
             {/* Selling or trading in: the car read first, with Edit and the plate's Look up, so the dealer knows what it is before calling back. */}
             {hasCar && <TheirCar car={theirCar({ reg: lead.reg, details: read.facts })} selling={selling} title={lead.type === "sell" || lead.type === "trade-in" || !selling ? undefined : "Their trade-in"} action={saveTheirCarAction.bind(null, lead.id)} />}
             {/* Their car's history check (#170), once it has a plate: finance owed or a write-off changes the offer. */}
