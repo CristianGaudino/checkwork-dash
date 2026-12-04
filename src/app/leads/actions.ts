@@ -6,7 +6,7 @@ import { logActivity } from "@/lib/admin/activity";
 import { addDays, dublinDay, fmtDate, isIsoDay } from "@/lib/admin/format";
 import { HAND_SOURCES, SALES_LEAD_TYPES, isOpenLead } from "@/lib/admin/leads";
 import { CLOSE_REASONS, LEAD_STATUSES, LOST_REASONS, canClose, getSettings, leadStatusLabel, leadStatusSteps, leadsStore, statusBack, type Lead, type LeadType } from "@/lib/admin/collections";
-import { appendNote } from "@/lib/admin/notes";
+import { appendNote, changeNote } from "@/lib/admin/notes";
 import { leadLine, notify } from "@/lib/admin/notifications";
 import { currentMember } from "@/lib/permissions";
 import { requireStaff } from "@/lib/staff";
@@ -120,6 +120,22 @@ export async function addNoteAction(id: string, data: FormData) {
   await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
   if (!(await appendNote(leadsStore, id, data))) return;
   await logActivity("leads", "Added a note", ref(id)); // never the note itself
+  revalidatePath(`/leads/${id}`);
+  revalidatePath(`/aftersales/requests/${id}`);
+}
+
+// A note changed or deleted (#298): by who wrote it, or an owner or manager (changeNote). Logged without the note.
+export async function editNoteAction(id: string, data: FormData) {
+  await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
+  if (!(await changeNote(leadsStore, id, data))) return { error: "That note can't be changed." };
+  await logActivity("leads", "Edited a note", ref(id));
+  revalidatePath(`/leads/${id}`);
+  revalidatePath(`/aftersales/requests/${id}`);
+}
+export async function deleteNoteAction(id: string, data: FormData) {
+  await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
+  if (!(await changeNote(leadsStore, id, data, true))) return { error: "That note can't be deleted." };
+  await logActivity("leads", "Deleted a note", ref(id));
   revalidatePath(`/leads/${id}`);
   revalidatePath(`/aftersales/requests/${id}`);
 }

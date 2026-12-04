@@ -8,7 +8,7 @@ import { CLAIM_STATUSES, CLAIM_STATUS_LABELS, claimsStore, coverEnds, customersS
 import { TimeLeft } from "@/components/admin/charts";
 import { dublinDay, fmtDate } from "@/lib/admin/format";
 import { can, currentMember } from "@/lib/permissions";
-import { addClaimNoteAction, setClaimCostAction, setClaimStatusAction } from "../actions";
+import { addClaimNoteAction, deleteClaimNoteAction, editClaimNoteAction, setClaimCostAction, setClaimStatusAction } from "../actions";
 import { Notes } from "@/components/admin/Notes";
 
 export const metadata = { title: "Warranty claim" };
@@ -42,7 +42,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
               ] as const}
             />
           </Panel>
-          <Notes notes={claim.notes} action={addClaimNoteAction.bind(null, claim.id)} me={me.name} />
+          <Notes notes={claim.notes} action={addClaimNoteAction.bind(null, claim.id)} edit={editClaimNoteAction.bind(null, claim.id)} remove={deleteClaimNoteAction.bind(null, claim.id)} me={me.name} manage={await can("settings")} />
         </div>
         {/* Status, cover and cost are sections of one quiet panel, hairlines between them (#213), not three small cards. */}
         <div className="flex min-w-0 flex-col divide-y divide-hairline rounded-card border border-hairline bg-row-alt px-5 *:py-5">

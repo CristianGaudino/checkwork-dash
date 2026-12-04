@@ -19,8 +19,8 @@ import { adminCars } from "@/lib/admin/stock-admin";
 import { isSold } from "@/lib/stock/types";
 import { CalendarIcon, CarIcon } from "@/components/stock/icons";
 import type { LeadStatus } from "@/lib/admin/collections";
-import { currentMember } from "@/lib/permissions";
-import { addNoteAction, assignLeadAction, setFollowUpAction, setLostReasonAction, setStatusAction } from "../actions";
+import { can, currentMember } from "@/lib/permissions";
+import { addNoteAction, assignLeadAction, deleteNoteAction, editNoteAction, setFollowUpAction, setLostReasonAction, setStatusAction } from "../actions";
 import { dublinDay, fmtDateTime, fmtDay, fmtTime } from "@/lib/admin/format";
 import { followUpDue, isOpenLead, leadMain, possibleSpam, replyVia } from "@/lib/admin/leads";
 import { siteCarUrl } from "@/lib/stock/format";
@@ -46,7 +46,7 @@ import { readLead } from "@/lib/leads/lead-text";
 // next step (where it stands, who has it, when to get back to them, the reply draft) and the notes on the right. Shown at its own address under Leads, or, for a warranty request, under Aftersales (where it is
 // listed), so the menu marks the right place. The pages around it choose which.
 export async function LeadView({ id }: { id: string }) {
-  const [lead, settings, drives, { name: dealer, profile: { siteUrl, rules } }, me, source] = await Promise.all([leadsStore.get(id), getSettings(), drivesStore.list(), currentDealer(), currentMember(), stockSource()]);
+  const [lead, settings, drives, { name: dealer, profile: { siteUrl, rules } }, me, source, manage] = await Promise.all([leadsStore.get(id), getSettings(), drivesStore.list(), currentDealer(), currentMember(), stockSource(), can("settings")]);
   if (!lead) notFound();
   // The car the lead asked about has sold since (here, or on DoneDeal): the salesperson offers something like it.
   const stock = lead.carSlug || lead.journey ? await adminCars() : [];
@@ -261,7 +261,7 @@ export async function LeadView({ id }: { id: string }) {
               <SendDraft lead={{ id: lead.id, name: lead.name, status: lead.status }} phone={lead.whatsappOptIn !== false ? lead.phone : undefined} email={lead.email} />
             </div>
           </Panel>
-          <Notes notes={lead.notes} action={addNoteAction.bind(null, lead.id)} me={me.name} />
+          <Notes notes={lead.notes} action={addNoteAction.bind(null, lead.id)} edit={editNoteAction.bind(null, lead.id)} remove={deleteNoteAction.bind(null, lead.id)} me={me.name} manage={manage} />
         </div>
         {(lead.journey || hasCar) && (
           <div className="flex min-w-0 flex-col gap-6 wider:col-start-1 wider:row-start-2">

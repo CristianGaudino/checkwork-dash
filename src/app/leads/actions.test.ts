@@ -122,3 +122,27 @@ describe("Add a lead (#294)", () => {
     expect((await noticesStore.list()).find((n) => n.href === `/leads/${again!.id}`)).toMatchObject({ kind: "lead", text: "Car enquiry" });
   });
 });
+
+describe("editing and deleting a note (#298)", () => {
+  it("lets its writer, or an owner or manager, change it; never anyone else, and never a note the site wrote unless they manage", async () => {
+    const { mayChangeNote } = await import("@/lib/admin/note-max");
+    expect(mayChangeNote({ by: "Conor Doyle" }, "Conor Doyle", false)).toBe(true);
+    expect(mayChangeNote({ by: "Conor Doyle" }, "Niamh Kavanagh", false)).toBe(false);
+    expect(mayChangeNote({}, "Conor Doyle", false)).toBe(false); // the site's own (WhatsApp) note
+    expect(mayChangeNote({}, "", false)).toBe(false);
+    expect(mayChangeNote({ by: "Conor Doyle" }, "Aoife Brennan", true)).toBe(true);
+  });
+  it("edits the text, marks it edited and logs it without the words; an empty edit is refused; Delete removes it", async () => {
+    const { editNoteAction, deleteNoteAction } = await import("./actions");
+    const lead = await pick((l) => l.notes.length === 0 && l.type !== "warranty");
+    await leadsStore.put({ ...lead, notes: [{ at: 1000, text: "Rang, no answer", by: "Conor Doyle" }, { at: 2000, text: "Keep me" }] });
+    expect(await editNoteAction(lead.id, form({ at: "1000", note: "   " }))).toEqual({ error: "That note can't be changed." });
+    await editNoteAction(lead.id, form({ at: "1000", note: "Rang twice, no answer" }));
+    expect((await leadsStore.get(lead.id))!.notes[0]).toMatchObject({ at: 1000, text: "Rang twice, no answer", by: "Conor Doyle", edited: expect.any(Number) });
+    expect(await logged(lead.id)).toBe("Edited a note");
+    await deleteNoteAction(lead.id, form({ at: "1000" }));
+    expect((await leadsStore.get(lead.id))!.notes).toEqual([{ at: 2000, text: "Keep me" }]);
+    expect(await logged(lead.id)).toBe("Deleted a note");
+    expect(await deleteNoteAction(lead.id, form({ at: "1000" }))).toEqual({ error: "That note can't be deleted." }); // gone already
+  });
+});
