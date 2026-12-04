@@ -15,7 +15,7 @@ import { PostNow, postLabel, postName } from "@/components/admin/PostNow";
 import { heldNetworks } from "@/lib/admin/publishers";
 import { addDays, dublinDay, fmtCompact, fmtDate, fmtDateTime, fmtEur, fmtNum, isIsoDay, plural, threeLetter } from "@/lib/admin/format";
 import Link from "next/link";
-import { calendarWeek, isHeld, newestForSale, readyToPost, weekDays, worthPosting } from "@/lib/admin/marketing";
+import { calendarWeek, groupPosts, isHeld, networksOf, newestForSale, readyToPost, weekDays, worthPosting } from "@/lib/admin/marketing";
 import { adminCars } from "@/lib/admin/stock-admin";
 import { carName } from "@/lib/stock/format";
 import { deleteAdAction, deleteMediaAction, deletePostAction, startAdAction } from "./actions";
@@ -148,8 +148,12 @@ async function Marketing({ sp, tab }: { sp: Params; tab: string }) {
   const [posts, ads, cars, library, held] = await Promise.all([postsStore.list(), adsStore.list(), adminCars(), mediaStore.list(), heldNetworks()]);
   const onSale = newestForSale(cars);
   const ideas = worthPosting(onSale, posts);
+  // A Facebook post and its Instagram twin made together are one item everywhere here (#313), with both marks; `p` is the first, whose name
+  // says both networks.
+  const groups = groupPosts(posts).map((g) => ({ g, p: { ...g[0], where: networksOf(g) } }));
+  const named = (p: SocialPost & { where: string }) => ({ ...p, network: p.where });
   // Posts and ads in one list, newest first, filtered by what it is and where it stands.
-  const feed = [...posts.map((p) => ({ kind: "post" as const, at: p.createdAt, status: p.status, p })), ...ads.map((a) => ({ kind: "ad" as const, at: a.createdAt, status: a.status, a }))]
+  const feed = [...groups.map(({ g, p }) => ({ kind: "post" as const, at: p.createdAt, status: p.status, g, p })), ...ads.map((a) => ({ kind: "ad" as const, at: a.createdAt, status: a.status, a }))]
     .filter((i) => (!sp.show || i.kind === sp.show) && (sp.status ? i.status === sp.status : !PENDING.has(i.status)))
     .sort((x, y) => y.at - x.at);
   const filters: FilterGroup[] = [
@@ -160,9 +164,9 @@ async function Marketing({ sp, tab }: { sp: Params; tab: string }) {
   const paged = pageOf(feed, sp);
   // Drafts and draft ads first (they need a press), then what is scheduled, soonest first.
   const waiting = [
-    ...posts.filter((p) => p.status === "draft").map((p) => ({ kind: "post" as const, p })),
+    ...groups.filter(({ p }) => p.status === "draft").map((x) => ({ kind: "post" as const, ...x })),
     ...ads.filter((a) => a.status === "draft").map((a) => ({ kind: "ad" as const, a })),
-    ...posts.filter((p) => p.status === "scheduled").sort((x, y) => (x.scheduledFor ?? 0) - (y.scheduledFor ?? 0)).map((p) => ({ kind: "post" as const, p })),
+    ...groups.filter(({ p }) => p.status === "scheduled").sort((x, y) => (x.p.scheduledFor ?? 0) - (y.p.scheduledFor ?? 0)).map((x) => ({ kind: "post" as const, ...x })),
   ];
   const since = today() - 30 * DAY;
   // What really went out: a post held until the network approves us (TikTok) has not gone out, so it is not counted.
@@ -179,8 +183,8 @@ async function Marketing({ sp, tab }: { sp: Params; tab: string }) {
       <SummaryTabs
         label="Marketing"
         items={[
-          { label: "Posts and ads", count: fmtNum(posts.length + ads.length), hint: `${posts.filter((p) => p.status === "posted" && !isHeld(p)).length} posted, ${plural(ads.filter((a) => a.status === "running").length, "ad")} running`, href: "/marketing?tab=posts", active: tab === "posts" },
-          { label: "Calendar", count: fmtNum(posts.filter((p) => p.status === "scheduled").length), hint: "scheduled", href: "/marketing?tab=calendar", active: tab === "calendar" },
+          { label: "Posts and ads", count: fmtNum(groups.length + ads.length), hint: `${groups.filter(({ p }) => p.status === "posted" && !isHeld(p)).length} posted, ${plural(ads.filter((a) => a.status === "running").length, "ad")} running`, href: "/marketing?tab=posts", active: tab === "posts" },
+          { label: "Calendar", count: fmtNum(groups.filter(({ p }) => p.status === "scheduled").length), hint: "scheduled", href: "/marketing?tab=calendar", active: tab === "calendar" },
           { label: "Media", count: fmtNum(library.length), hint: "photos and videos", href: "/marketing?tab=media", active: tab === "media" },
         ]}
       />
@@ -197,11 +201,11 @@ async function Marketing({ sp, tab }: { sp: Params; tab: string }) {
                         <Task
                           key={item.p.id}
                           urgency={item.p.status === "draft" ? "soon" : "info"}
-                          title={item.p.status === "draft" ? `Draft ${postName(item.p)}` : postName(item.p)}
-                          mark={<BrandIcon name={item.p.network} />}
+                          title={item.p.status === "draft" ? `Draft ${postName(named(item.p))}` : postName(named(item.p))}
+                          mark={<BrandIcon name={item.p.where} />}
                           detail={[item.p.status === "scheduled" && `Goes out ${fmtDateTime(item.p.scheduledFor ?? item.p.createdAt)}`, item.p.carTitle].filter(Boolean).join(", ") || item.p.text}
                           href={`/marketing/posts/${item.p.id}`}
-                          action={<PostActions p={item.p} held={held} />}
+                          action={<PostActions ps={item.g} held={held} />}
                         />
                       ) : (
                         <Task
@@ -274,10 +278,10 @@ async function Marketing({ sp, tab }: { sp: Params; tab: string }) {
                 {paged.rows.map((item) =>
                   item.kind === "post" ? (
                     <li key={item.p.id} className="relative flex flex-wrap items-center gap-3 px-5 py-3 transition-colors has-[>a:hover]:bg-surface">
-                      <Thumb src={item.p.photos?.[0]} icon={<BrandIcon name={item.p.network} className="size-5" />} />
+                      <Thumb src={item.p.photos?.[0]} icon={<BrandIcon name={item.p.where} className="size-5" />} />
                       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span className="inline-flex items-center gap-1.5 font-medium">{item.p.photos?.[0] && <BrandIcon name={item.p.network} />}{postName(item.p)}</span>
+                          <span className="inline-flex items-center gap-1.5 font-medium">{item.p.photos?.[0] && <BrandIcon name={item.p.where} />}{postName(named(item.p))}</span>
                           {isHeld(item.p) ? <Badge tone="info">Waiting for {item.p.network}</Badge> : <Badge tone={STATUS[item.p.status].tone}>{STATUS[item.p.status].label}</Badge>}
                         </div>
                         <span className="truncate text-meta text-text-2">
@@ -287,12 +291,12 @@ async function Marketing({ sp, tab }: { sp: Params; tab: string }) {
                         <p className="line-clamp-1 max-w-measure text-meta text-text-2 max-sm:hidden">{item.p.text}</p>
                       </div>
                       {/* The whole row opens the post: its edit page while it waits, how it did once it went out. */}
-                      <Link href={`/marketing/posts/${item.p.id}`} aria-label={`${postName(item.p)}${item.p.carTitle ? `, ${item.p.carTitle}` : ""}`} className="absolute inset-0" />
+                      <Link href={`/marketing/posts/${item.p.id}`} aria-label={`${postName(named(item.p))}${item.p.carTitle ? `, ${item.p.carTitle}` : ""}`} className="absolute inset-0" />
                       {item.p.status === "posted" ? (
                         // Held until the network approves us: it has not gone out, so no figures.
-                        !isHeld(item.p) && <Results items={[[item.p.reach ?? 0, "saw it"], [item.p.clicks ?? 0, "clicks"]]} />
+                        !isHeld(item.p) && <Results items={[[item.g.reduce((n, x) => n + (x.reach ?? 0), 0), "saw it"], [item.g.reduce((n, x) => n + (x.clicks ?? 0), 0), "clicks"]]} />
                       ) : (
-                        <span className="relative z-10 ml-auto flex flex-wrap justify-end gap-2"><PostActions p={item.p} held={held} /></span>
+                        <span className="relative z-10 ml-auto flex flex-wrap justify-end gap-2"><PostActions ps={item.g} held={held} /></span>
                       )}
                     </li>
                   ) : (
@@ -402,19 +406,31 @@ function Calendar({ posts, ads, week }: { posts: Awaited<ReturnType<typeof posts
 
 // A waiting post's buttons (the row rule): only its next step, then the menu. A draft's next step is Post now (Finish post on a network that
 // holds posts now, `held`) once it has what its format needs, else Edit. A scheduled post has no step due: only the menu. Delete is rare, so
-// it is in the menu, and still asks first.
-function PostActions({ p, held }: { p: SocialPost; held: Network[] }) {
-  const ready = readyToPost(p);
+// it is in the menu, and still asks first. A pair (`ps` both, #313) posts both, and its menu deletes both or one only.
+function PostActions({ ps, held }: { ps: SocialPost[]; held: Network[] }) {
+  const p = ps[0];
+  const label = postLabel({ ...p, network: networksOf(ps) });
+  const ready = ps.every(readyToPost);
   const edit = `/marketing/posts/${p.id}`;
   const due = p.status === "draft" ? (ready ? "post" : "edit") : null;
   return (
     <>
-      {due === "post" && <PostNow p={p} held={held.includes(p.network)} />}
-      {due === "edit" && <Link href={edit} aria-label={`Edit ${postLabel(p)}`} className={rowButtonStrong}><PencilIcon className="shrink-0 size-4" />Edit</Link>}
-      <RowMenu label={`More for ${postLabel(p)}`}>
-        {due !== "edit" && <Link href={edit} aria-label={`Edit ${postLabel(p)}`} className={rowButton}><PencilIcon className="shrink-0 size-4" />Edit</Link>}
-        {due !== "post" && ready && <PostNow p={p} held={held.includes(p.network)} strong={false} />}
-        <ActButton act={deletePostAction.bind(null, p.id)} confirm={{ title: "Delete this post?", text: "This cannot be undone.", yes: "Delete" }} label={`Delete ${postLabel(p)}`} className={rowButton}><TrashIcon className="shrink-0 size-4" />Delete</ActButton>
+      {due === "post" && <PostNow ps={ps} held={held.includes(p.network)} />}
+      {due === "edit" && <Link href={edit} aria-label={`Edit ${label}`} className={rowButtonStrong}><PencilIcon className="shrink-0 size-4" />Edit</Link>}
+      <RowMenu label={`More for ${label}`}>
+        {due !== "edit" && <Link href={edit} aria-label={`Edit ${label}`} className={rowButton}><PencilIcon className="shrink-0 size-4" />Edit</Link>}
+        {due !== "post" && ready && <PostNow ps={ps} held={held.includes(p.network)} strong={false} />}
+        {ps.length > 1 ? (
+          <>
+            <ActButton act={deletePostAction.bind(null, p.id, true)} confirm={{ title: "Delete both posts?", text: `The ${networksOf(ps)} posts go. This cannot be undone.`, yes: "Delete both" }} label={`Delete both: ${label}`} className={rowButton}><TrashIcon className="shrink-0 size-4" />Delete both</ActButton>
+            {ps.map((x) => {
+              const other = ps.find((y) => y !== x)!.network;
+              return <ActButton key={x.id} act={deletePostAction.bind(null, x.id, false)} confirm={{ title: `Delete the ${x.network} post only?`, text: `The ${other} post stays. This cannot be undone.`, yes: `Delete ${x.network} only` }} label={`Delete ${x.network} only: ${label}`} className={rowButton}><TrashIcon className="shrink-0 size-4" />Delete {x.network} only</ActButton>;
+            })}
+          </>
+        ) : (
+          <ActButton act={deletePostAction.bind(null, p.id, false)} confirm={{ title: "Delete this post?", text: "This cannot be undone.", yes: "Delete" }} label={`Delete ${label}`} className={rowButton}><TrashIcon className="shrink-0 size-4" />Delete</ActButton>
+        )}
       </RowMenu>
     </>
   );

@@ -187,6 +187,56 @@ describe("publishing and ads", () => {
     expect(await adsStore.list()).toHaveLength(0);
   });
 
+  it("links a Facebook and Instagram pair, edits it keeping each one's words, and posts both from either (#313)", async () => {
+    const [car] = (await adminCars()).filter(forSale);
+    const base = { carSlug: car.slug, network: ["Facebook", "Instagram"], intent: "draft", timing: "now", photos: car.photos[0].src };
+    await notice(() => composeAction(form({ ...base, text: "On Facebook", "text-Instagram": "On Instagram" })));
+    const [fb, ig] = ["Facebook", "Instagram"].map((n) => postsStore.list().then((ps) => ps.find((p) => p.network === n)!));
+    const [f, i] = await Promise.all([fb, ig]);
+    expect(f.pairId).toBeTruthy();
+    expect(i.pairId).toBe(f.pairId);
+    // Edited from the Instagram one: both saved over, each with its own words, still a pair.
+    expect(await notice(() => composeAction(form({ ...base, id: i.id, text: "FB again", "text-Instagram": "IG again" })))).toBe("both-post-draft");
+    expect(await postsStore.list()).toHaveLength(2);
+    expect(await postsStore.get(f.id)).toMatchObject({ text: "FB again", pairId: f.pairId });
+    expect(await postsStore.get(i.id)).toMatchObject({ text: "IG again", pairId: f.pairId });
+    // Post now on either posts both.
+    expect(await notice(() => publishPostAction(i.id))).toBe("both-post-published");
+    expect((await postsStore.list()).map((p) => p.status)).toEqual(["posted", "posted"]);
+  });
+
+  it("schedules a pair for one time, so the scheduler sends both together (#313)", async () => {
+    const [car] = (await adminCars()).filter(forSale);
+    const { sendDuePosts } = await import("@/lib/admin/scheduler");
+    await notice(() => composeAction(form({ carSlug: car.slug, network: ["Facebook", "Instagram"], text: "FB", "text-Instagram": "IG", intent: "publish", timing: "later", when: "2031-01-01T10:00", photos: car.photos[0].src })));
+    const ps = await postsStore.list();
+    expect(new Set(ps.map((p) => p.scheduledFor)).size).toBe(1);
+    expect(await sendDuePosts(ps[0].scheduledFor! + 1)).toBe(2);
+    expect((await postsStore.list()).every((p) => p.status === "posted")).toBe(true);
+  });
+
+  it("deletes a pair's post alone, leaving its twin on its own, or both; an edit taking one off leaves it as it was (#313)", async () => {
+    const [car] = (await adminCars()).filter(forSale);
+    const base = { carSlug: car.slug, network: ["Facebook", "Instagram"], text: "FB", "text-Instagram": "IG", intent: "draft", timing: "now" };
+    const pair = async () => {
+      for (const p of await postsStore.list()) await postsStore.remove(p.id);
+      await notice(() => composeAction(form(base)));
+      const ps = await postsStore.list();
+      return [ps.find((p) => p.network === "Facebook")!, ps.find((p) => p.network === "Instagram")!];
+    };
+    let [f, i] = await pair();
+    expect(await notice(() => deletePostAction(f.id))).toBe("deleted");
+    expect(await postsStore.list()).toEqual([{ ...i, pairId: undefined }]);
+    [f, i] = await pair();
+    expect(await notice(() => deletePostAction(i.id, true))).toBe("deleted");
+    expect(await postsStore.list()).toHaveLength(0);
+    [f, i] = await pair();
+    expect(await notice(() => composeAction(form({ ...base, id: f.id, network: "Facebook", text: "FB only" })))).toBe("post-draft");
+    expect(await postsStore.get(f.id)).toMatchObject({ text: "FB only" });
+    expect(await postsStore.get(i.id)).toMatchObject({ text: "IG" }); // as it was, on its own
+    expect((await postsStore.list()).some((p) => p.pairId)).toBe(false);
+  });
+
   it("deletes a post's stored file only when no library record or other post uses it", async () => {
     const mk = (id: string, photos: string[]) => postsStore.put({ id, network: "Facebook", carSlug: "x", carTitle: "X", text: "t", photos, status: "draft", createdAt: 1 });
     await mk("p1", ["/media-files/media/a.jpg", "/media-files/media/b.jpg", "/media-files/media/c.jpg", "/cars/x.jpg"]);

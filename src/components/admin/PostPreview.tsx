@@ -1,6 +1,7 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useState } from "react";
+import type { SocialPost } from "@/lib/admin/collections";
 import { FORMAT_LABELS, LAYOUT_LABELS, type Network, type PostFormat, type StoryLayout } from "@/lib/admin/networks";
 import { useDealerFacts } from "@/components/DealerFacts";
 import { BrandIcon } from "@/components/admin/BrandIcon";
@@ -116,4 +117,12 @@ export function PreviewTabs({ networks, shown, onShow, children }: { networks: N
       </div>
     </div>
   );
+}
+
+// Saved posts as they will go: one alone, or a pair (#313) behind the same two tabs as the composer. The confirm before Post now shows it.
+export function SavedPreview({ posts }: { posts: Pick<SocialPost, "network" | "format" | "layout" | "text" | "photos" | "video" | "carTitle">[] }) {
+  const [shown, setShown] = useState(posts[0].network);
+  const p = posts.find((x) => x.network === shown) ?? posts[0];
+  const preview = <PostPreview network={p.network} format={p.format ?? "post"} layout={p.layout} text={p.text} photos={p.photos ?? []} video={p.video} title={p.carTitle ?? ""} />;
+  return posts.length > 1 ? <PreviewTabs networks={posts.map((x) => x.network)} shown={p.network} onShow={setShown}>{preview}</PreviewTabs> : preview;
 }
