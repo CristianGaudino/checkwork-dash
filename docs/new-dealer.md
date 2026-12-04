@@ -105,21 +105,25 @@ One JSON file per dealer, kept **outside the repo** (it is the dealer's, and the
 4. **Uploads the logo** to the dealer's part of the photo bucket (`dealers/<id>/brand/`, its name the file's hash), and sets the
    profile's `logo` to `/logo-files/brand/...`, which serves the open dealer's logo. **Never commit a dealer's logo**: `public/brand/` is
    Checkwork's own. A dealer with an older `/brand/<id>/` logo path keeps working until it is moved.
-5. **Adds the dealer to the directory**, active and not a demo, with its profile (the rows `add-dealer.mjs` writes). A dealer there
+5. **Adds the dealer to the directory**, paused and not a demo, with its profile (the rows `add-dealer.mjs` writes). A dealer there
    already is left as it is: change its profile as below.
 6. **Adds the first staff**. One there already keeps their role.
-7. **Makes the website key** through the owner API, if `siteKey` is given and they have no key on yet. The key is printed once: set it on
+7. **Marks the dealer active once its binding is live.** It asks wrangler which versions the environment's Worker serves
+   (`wrangler deployments status`, then `wrangler versions view` for each) and marks the dealer active only when every one has
+   `DB_<ID>`. Until then the dealer stays paused: nobody can open it and no job runs for it, so nothing fails in between. A local run
+   marks it active at once (wrangler dev reads this checkout's `wrangler.jsonc`). A dealer active already is left active.
+8. **Makes the website key** through the owner API, if `siteKey` is given and they have no key on yet. The key is printed once: set it on
    their website then.
-8. **Sets the contract** through the owner API, if `contract` is given and differs.
+9. **Sets the contract** through the owner API, if `contract` is given and differs.
 
-Steps 7 and 8 run on the environment's Worker, which must have the dealer's binding: after the binding is deployed. They need
+Steps 8 and 9 run on the environment's Worker, which must have the dealer's binding: they wait for step 7. They need
 `OWNER_API_TOKEN`, `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` (the owner API's service token, `docs/owner-api.md`) in the shell;
 without them, or before the deploy, they are listed as left to do. The script prints nothing personal: the staff are counted, not listed.
 
 ### Left by hand (the script lists them at the end)
 
 - **The binding's PR and deploy.** Commit `wrangler.jsonc` in a PR. Its merge deploys dev; production gets it in the next release. Then
-  run the script again for steps 7 and 8. Until the deploy, the new dealer's pages and jobs fail, so deploy soon after.
+  run the script again: it marks the dealer active (step 7) and does steps 8 and 9. Until then the dealer is paused.
 - **Cloudflare Access**, while that environment is on Access (production until our own sign-in, #10): add each staff email to the
   policy of each host they use (named emails only, never Everyone: `docs/dealer-admin.md`, "Cloudflare Access"). Each person the owner
   adds later needs theirs added too.
@@ -197,6 +201,11 @@ fails is reported and the rest still run), `npm run directory:migrate` the direc
 Travel bookmark is printed before it is migrated, to undo a migration with (`docs/backups.md`). Both folders are additive only
 (`scripts/check-migrations.sh`).
 
+Before it builds or migrates, a deploy stops when a dealer the environment's directory lists as active has no binding in that checkout's
+`wrangler.jsonc` (`scripts/check-bindings.mjs`, #314): deployed, its pages would throw and its jobs fail. It names the dealers and gives the
+command that pauses each. A paused dealer never stops a deploy. The Deploy workflow runs `main`'s copy of the check, so a rollback to an
+older tag is checked too.
+
 ## Changing a dealer's profile
 
 Their name, website, phone, email, address and hours: the owner or a manager, in Settings, Your business. Everything else is ours: write
@@ -218,4 +227,5 @@ Set its `status` to `paused` in the directory. Nobody can open it and no job run
 npx wrangler d1 execute DIRECTORY --remote --env production --command "UPDATE dealers SET status = 'paused' WHERE id = 'example-motors'"
 ```
 
-Without `--env production` this pauses it in dev.
+Without `--env production` this pauses it in dev. Set it back with `status = 'active'`. `scripts/onboard.mjs` marks a paused dealer
+active once its binding is live (step 7), so do not run it for a dealer paused on purpose.

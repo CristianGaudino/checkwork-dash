@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ROLES as APP_ROLES } from "@/lib/permission-rules";
-import { ROLES, addBinding, bindingEntry, checkOnboarding, dealerSql, logoKey, missingBindings, readWrangler } from "../../scripts/dealers.mjs";
+import { ROLES, addBinding, bindingEntry, checkOnboarding, dealerSql, liveHasBinding, logoKey, missingBindings, missingBindingsError, readWrangler } from "../../scripts/dealers.mjs";
 
 // A new dealer (#274): the parts of scripts/onboard.mjs that need no Cloudflare.
 const file = (o: Record<string, unknown> = {}) => ({ id: "example-motors", name: " Example Motors ", staff: [{ email: " Owner@Example.com ", role: "Owner" }], ...o });
@@ -64,6 +64,25 @@ describe("the dealer's binding", () => {
     const cfg = { d1_databases: [{ binding: "DIRECTORY" }, { binding: "DB_A" }] };
     expect(missingBindings([{ id: "a", binding: "DB_A" }, { id: "b", binding: "DB_B" }], cfg)).toEqual([{ id: "b", binding: "DB_B" }]);
     expect(missingBindings([], cfg)).toEqual([]);
+  });
+
+  it("stops a deploy, naming each dealer with the command that pauses it in that environment", () => {
+    expect(missingBindingsError([], "production")).toEqual([]);
+    const lines = missingBindingsError([{ id: "a", binding: "DB_A" }, { id: "b-c", binding: "DB_B_C" }], "production");
+    expect(lines[0]).toMatch(/^Not deployed: a \(DB_A\), b-c \(DB_B_C\) are active in the production directory/);
+    expect(lines.join("\n")).toMatch(/newer tag/);
+    expect(lines).toContain(`  npx wrangler d1 execute DIRECTORY --remote --env production --command "UPDATE dealers SET status = 'paused' WHERE id = 'b-c'"`);
+    expect(missingBindingsError([{ id: "a", binding: "DB_A" }], "dev")).toContain(`  npx wrangler d1 execute DIRECTORY --remote --command "UPDATE dealers SET status = 'paused' WHERE id = 'a'"`);
+  });
+
+  it("is live only when every version the Worker serves has it", async () => {
+    const versions = { v1: { resources: { bindings: [{ type: "d1", name: "DB_A" }] } }, v2: { resources: { bindings: [{ type: "d1", name: "DIRECTORY" }] } } };
+    const of = async (id: string) => versions[id as keyof typeof versions];
+    expect(await liveHasBinding({ versions: [{ version_id: "v1" }] }, of, "DB_A")).toBe(true);
+    expect(await liveHasBinding({ versions: [{ version_id: "v1" }, { version_id: "v2" }] }, of, "DB_A")).toBe(false);
+    expect(await liveHasBinding({ versions: [{ version_id: "v1" }] }, async () => ({ resources: { bindings: [{ type: "r2_bucket", name: "DB_A" }] } }), "DB_A")).toBe(false);
+    await expect(liveHasBinding({ versions: [] }, of, "DB_A")).rejects.toThrow(/no versions/);
+    await expect(liveHasBinding({ versions: [{ version_id: "v3" }] }, of, "DB_A")).rejects.toThrow(/no bindings/);
   });
 });
 

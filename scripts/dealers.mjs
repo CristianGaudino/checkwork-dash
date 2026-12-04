@@ -263,3 +263,30 @@ export const missingBindings = (rows, cfg) => {
   const bound = new Set(dealerBindings(cfg));
   return rows.filter((r) => !bound.has(r.binding));
 };
+
+// Why a deploy stops (#314): the active dealers it would break (missingBindings), named, with the ways out, as lines. Empty when there are
+// none. A paused dealer is never in `missing`: deploy.mjs asks the directory for the active ones only.
+export function missingBindingsError(missing, env) {
+  if (!missing.length) return [];
+  const e = env === "production" ? " --env production" : "";
+  return [
+    `Not deployed: ${missing.map((d) => `${d.id} (${d.binding})`).join(", ")} ${missing.length === 1 ? "is" : "are"} active in the ${env} directory but not bound in this checkout's wrangler.jsonc. Deployed, ${missing.length === 1 ? "its" : "their"} pages would throw and jobs fail.`,
+    `Deploy a newer tag (or commit) whose wrangler.jsonc binds ${missing.length === 1 ? "it" : "them"}, or pause ${missing.length === 1 ? "it" : "each one"} first and deploy again:`,
+    ...missing.map((d) => `  npx wrangler d1 execute DIRECTORY --remote${e} --command "UPDATE dealers SET status = 'paused' WHERE id = '${d.id}'"`),
+    "A paused dealer is set back to active (the same command with 'active') after a deploy that binds it.",
+  ];
+}
+
+// Whether every version the live Worker serves has the D1 binding `binding` (#314: onboard.mjs keeps a new dealer paused until then).
+// `deployment` is `wrangler deployments status --json` ({ versions: [{ version_id }] }); versionOf(id) is `wrangler versions view <id>
+// --json`, whose resources.bindings lists { type, name }. Throws on a shape it does not know rather than guess.
+export async function liveHasBinding(deployment, versionOf, binding) {
+  const versions = deployment?.versions;
+  if (!Array.isArray(versions) || !versions.length) throw new Error("The deployment lists no versions (unexpected wrangler output)");
+  for (const { version_id: id } of versions) {
+    const bindings = (await versionOf(id))?.resources?.bindings;
+    if (!Array.isArray(bindings)) throw new Error(`Version ${id} lists no bindings (unexpected wrangler output)`);
+    if (!bindings.some((b) => b.type === "d1" && b.name === binding)) return false;
+  }
+  return true;
+}
