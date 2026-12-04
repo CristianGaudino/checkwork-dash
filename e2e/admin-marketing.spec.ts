@@ -10,6 +10,8 @@ async function startPost(page: Page) {
   await expect(page.getByRole("heading", { name: /Step 2 of 4/ })).toBeFocused();
 }
 const next = (page: Page) => page.getByRole("button", { name: "Next", exact: true }).click(); // exact: not "Open Next.js Dev Tools" on `next dev`
+// A 1 by 1 PNG: the browser reads it, shrinks it to a JPEG and sends it.
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 
 test("the composer goes car, where, text, when: it suggests text for the car, shows a preview, and publishing posts it", async ({ page }) => {
   await startPost(page);
@@ -48,9 +50,18 @@ test("a post goes to Facebook and Instagram together: a preview of each, then a 
   await next(page);
   const preview = page.getByRole("figure", { name: "Preview" });
   await expect(preview).toContainText("Facebook and Instagram");
-  await expect(preview.getByText("On Instagram", { exact: true })).toBeVisible();
-  await expect(preview.locator("[data-preview]")).toHaveCount(2);
-  await expect(preview.locator("[data-preview]").nth(1)).toContainText("Link in bio"); // Instagram's own words
+  // One preview at a time, behind two tabs: Facebook's first, then Instagram's with its own words.
+  const tabs = preview.getByRole("tablist", { name: "Preview on" });
+  await expect(tabs.getByRole("tab", { name: "Facebook" })).toHaveAttribute("aria-selected", "true");
+  await expect(preview.locator("[data-preview]")).toHaveCount(1);
+  await expect(preview.locator("[data-preview]")).not.toContainText("Link in bio");
+  await tabs.getByRole("tab", { name: "Instagram" }).click();
+  await expect(tabs.getByRole("tab", { name: "Instagram" })).toHaveAttribute("aria-selected", "true");
+  await expect(preview.locator("[data-preview]")).toHaveCount(1);
+  await expect(preview.locator("[data-preview]")).toContainText("Link in bio"); // Instagram's own words
+  await tabs.getByRole("tab", { name: "Instagram" }).press("ArrowLeft"); // arrow keys move between the tabs
+  await expect(tabs.getByRole("tab", { name: "Facebook" })).toBeFocused();
+  await expect(tabs.getByRole("tab", { name: "Facebook" })).toHaveAttribute("aria-selected", "true");
   // Post now is said once, on the button that sends it.
   await expect(page.getByText("Post now", { exact: true })).toHaveCount(1);
   await page.getByRole("button", { name: "Post now", exact: true }).click();
@@ -62,6 +73,59 @@ test("a post goes to Facebook and Instagram together: a preview of each, then a 
   await startPost(page);
   await page.getByRole("checkbox", { name: "TikTok" }).click();
   await expect(page.getByRole("checkbox", { name: "Facebook" })).not.toBeChecked();
+});
+
+// The phone's Preview sheet before the last step, and the preview beside the steps on a laptop: the same two tabs.
+test("the Facebook and Instagram previews are two tabs in the phone's Preview sheet and beside the steps on a laptop", async ({ page }) => {
+  await startPost(page);
+  await page.getByRole("checkbox", { name: "Instagram" }).click();
+  await next(page);
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Preview" });
+  await expect(sheet.getByRole("tab")).toHaveCount(2);
+  await expect(sheet.locator("[data-preview]")).toHaveCount(1);
+  await sheet.getByRole("tab", { name: "Instagram" }).click();
+  await expect(sheet.locator("[data-preview]")).toContainText("Link in bio");
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const beside = page.getByRole("figure", { name: "Preview" });
+  await expect(beside).toBeVisible();
+  await expect(beside.getByRole("tab", { name: "Instagram" })).toHaveAttribute("aria-selected", "true"); // the tab picked in the sheet stays picked
+  await beside.getByRole("tab", { name: "Facebook" }).click();
+  await expect(beside.locator("[data-preview]")).toHaveCount(1);
+  await expect(beside.locator("[data-preview]")).not.toContainText("Link in bio");
+});
+
+// Opening hours, a holiday, team news: no car, the dealer's own words, a photo from this device.
+test("a post with no car: the words from the dealer's facts, a photo from this device, posted and listed", async ({ page }) => {
+  await page.goto("/marketing");
+  await page.getByRole("link", { name: /^Posts and ads/ }).waitFor();
+  const listed = () => page.getByRole("list", { name: "Posts and ads" }).getByRole("link", { name: "Facebook post", exact: true }).count(); // a car's post is named with its car
+  const before = await listed();
+  await page.goto("/marketing/new");
+  await page.getByRole("button", { name: /^Not about a car/ }).click();
+  await expect(page.getByRole("heading", { name: /Step 2 of 4/ })).toBeFocused();
+  await expect(page.getByText("Not about a car", { exact: true }).first()).toBeVisible(); // in view after the first step, with Change
+  await expect(page.getByRole("radio", { name: "Story" })).toHaveCount(0); // the story layouts are a car's
+  await next(page);
+  await expect(page.getByLabel("Text")).toHaveValue(""); // free text: nothing is suggested
+  await page.getByRole("button", { name: "Write with AI" }).click();
+  await expect(page.getByLabel("Text")).toHaveValue(/^Our opening hours:\nMonday to Friday 09:30 to 18:00/);
+  await expect(page.getByLabel("Text")).not.toHaveValue(/€|Just in|Price drop/);
+  await expect(page.getByRole("button", { name: "Add urgency" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Shorter" }).click();
+  await expect(page.getByLabel("Text")).toHaveValue("Our opening hours:\nhttps://www.demo.checkwork.ie");
+  await page.getByLabel("Text").fill("Closed on Christmas Day and St Stephen's Day. Back on the 27th.");
+  await page.getByLabel("Add a photo from this device").setInputFiles({ name: `xmas-${Date.now()}.png`, mimeType: "image/png", buffer: PNG });
+  await expect(page.getByRole("button", { name: "Remove photo" })).toHaveCount(1); // picked as it arrives
+  await next(page);
+  const preview = page.getByRole("figure", { name: "Preview" });
+  await expect(preview).toContainText("Closed on Christmas Day");
+  await expect(preview.locator("[data-preview] img")).toHaveCount(1);
+  await expect(page.getByText("Also run it as an ad")).toHaveCount(0); // an ad is a car's
+  await page.getByRole("button", { name: "Post now", exact: true }).click();
+  await expect(page.getByTestId("toast")).toContainText("Post published.");
+  await expect.poll(listed).toBeGreaterThan(before);
 });
 
 test("a reduced car's post opens with Price drop, and its story starts on the Price drop layout", async ({ page }) => {

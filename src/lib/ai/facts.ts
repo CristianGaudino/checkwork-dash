@@ -2,7 +2,8 @@ import { FUEL_LABELS, GEARBOX_LABELS, forSale, isSold, type Car, type Fuel, type
 import { readLead } from "@/lib/leads/lead-text";
 import { askedCar, closestCars, readVisit, visitCars, wantOf } from "@/lib/leads/journey";
 import { leadChips, leadKind } from "@/components/admin/LeadKind";
-import { carFacts } from "@/lib/admin/marketing";
+import { carFacts, hoursLines } from "@/lib/admin/marketing";
+import { dealerProfile } from "@/lib/tenancy/current";
 import { adminCars } from "@/lib/admin/stock-admin";
 import { getSettings, leadsStore, reviewsStore, type Lead } from "@/lib/admin/collections";
 import { noContacts, type CarFacts, type FactsOf, type VisitFacts, type WriteRequest } from "./tasks";
@@ -41,8 +42,11 @@ export async function buildFacts(req: WriteRequest, dealer: string, siteUrl: str
   const v = { signOff: voice.signOff, hashtags: voice.hashtags };
   switch (req.task) {
     case "post": {
+      const base = { dealer, network: req.network, format: req.format, layout: req.layout, voice: v };
+      // No car: the dealer's own words, cut and without contacts, their hours and their website. Never a car, so none can be named.
+      if (!req.carSlug) return req.format === "story" ? null : { task: "post", facts: { ...base, topic: text(noContacts(req.topic ?? ""), 600), hours: hoursLines((await dealerProfile()).hours), ...(siteUrl && { site: siteUrl }) } };
       const car = askedCar((await adminCars()).filter(forSale), req.carSlug);
-      return car ? { task: "post", facts: { dealer, car: carFacts(car, siteUrl), network: req.network, format: req.format, layout: req.layout, voice: v } } : null;
+      return car ? { task: "post", facts: { ...base, car: carFacts(car, siteUrl) } } : null;
     }
     case "carDescription": {
       const car = formCarFacts(req.fields);

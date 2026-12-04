@@ -409,7 +409,7 @@ function seedPosts(): SocialPost[] {
     const status = i < 2 ? "draft" : i < 4 ? "scheduled" : "posted";
     return {
       id: `post-${700 + i}`,
-      network: r.pick(NETWORKS),
+      network: r.pick(["Facebook", "Instagram"] as const), // a TikTok post is a video, and the seeds have none
       carSlug: car.slug,
       carTitle: carTitleOf(car),
       text: i === 3 ? `Price drop: ${carTitleOf(car)}.` : `Just in: ${carTitleOf(car)}, ${car.mileageKm?.toLocaleString("en-IE")} km. Come and see it.`,

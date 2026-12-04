@@ -5,8 +5,9 @@ import { DAY } from "@/lib/time";
 import type { Ad, DealerSettings, Network, SocialPost } from "./collections";
 import { addDays, dublinDay } from "./format";
 import { slugId } from "./stock-admin-pure";
-import { FORMAT_LABELS, FORMAT_LIMITS, NETWORKS, PUBLISH_MODE, type PostFormat } from "./networks";
+import { FORMATS_FOR, FORMAT_LABELS, FORMAT_LIMITS, NETWORKS, PUBLISH_MODE, type PostFormat } from "./networks";
 import type { CarFacts } from "@/lib/ai/tasks";
+import type { Hours } from "@/lib/tenancy/profile";
 
 // The writer for posts. Plain templates over the car's own facts and the dealer's voice settings: the same car and
 // settings always give the same text, and nothing is invented (no claims, no offers). The dealer edits the text before it goes anywhere.
@@ -30,6 +31,20 @@ export function carFacts(c: Car, siteUrl: string): CarFacts {
     features: c.features?.slice(0, 12),
     link: siteUrl ? `${siteUrl}${carHref(c.slug)}` : undefined,
   };
+}
+
+// The week's opening hours as a few lines for a post's writer, days with the same hours run together: "Monday to Friday 09:30 to 18:00",
+// "Sunday closed". None when no day is open (the hours are not set yet).
+export function hoursLines(hours: Hours): string[] {
+  if (!hours.some((h) => h.opens)) return [];
+  const runs: { from: string; to: string; at: string }[] = [];
+  for (const h of hours) {
+    const at = h.opens ? `${h.opens} to ${h.closes}` : "closed";
+    const last = runs.at(-1);
+    if (last?.at === at) last.to = h.day;
+    else runs.push({ from: h.day, to: h.day, at });
+  }
+  return runs.map((r) => `${r.from === r.to ? r.from : `${r.from} to ${r.to}`} ${r.at}`);
 }
 
 // The cars for sale, newest first (the highest id was added last): the first `n`, or all of them.
@@ -59,13 +74,18 @@ export function pickedNetworks(sent: string[]): Network[] | null {
   return picked.length === sent.length && picked.length > 0 && (picked.length === 1 || !picked.includes("TikTok")) ? picked : null;
 }
 
-// Whether a post has what its format needs to go out: a reel its video, a story a photo or a video, the rest their least number of photos.
-// A draft may be unfinished; posting it, now or later, needs this.
-export function readyToPost(p: Pick<SocialPost, "format" | "photos" | "video">): boolean {
+// Whether a post has what its format needs to go out: a format its network takes (an older TikTok photo draft does not), a reel its video,
+// a story a photo or a video, the rest their least number of photos. A draft may be unfinished; posting it, now or later, needs this.
+export function readyToPost(p: Pick<SocialPost, "network" | "format" | "photos" | "video">): boolean {
   const format = p.format ?? "post";
+  if (!FORMATS_FOR[p.network].includes(format)) return false;
   const photos = p.photos?.length ?? 0;
   return format === "reel" ? Boolean(p.video) : format === "story" ? photos + (p.video ? 1 : 0) > 0 : photos >= FORMAT_LIMITS[format].photos[0];
 }
+
+// A post saved to go out once the network approves us (publishPost's `held`): posted here, but it has not gone out, so it has no figures.
+// A simulated one went out on the demo. Any format a network does not publish itself counts, so an older TikTok photo post stays held too.
+export const isHeld = (p: Pick<SocialPost, "network" | "format" | "status" | "simulated">) => p.status === "posted" && !p.simulated && PUBLISH_MODE[p.network][p.format ?? "post"] !== "auto";
 
 // The calendar's week (#177): the Monday to Sunday that holds `day` (an Irish YYYY-MM-DD), and what falls on each day. A post is on the day
 // it is set for or went out; an ad on the day it started. Drafts have no day, so they are not on it.
@@ -78,7 +98,7 @@ export function calendarWeek(posts: SocialPost[], ads: Ad[], days: string[]): Re
   for (const p of posts) {
     if (p.status === "draft") continue;
     const at = p.status === "scheduled" ? p.scheduledFor : (p.postedAt ?? p.createdAt);
-    if (at) add({ id: p.id, kind: "post", at, title: `${p.network} ${p.format ?? "post"}`, short: FORMAT_LABELS[p.format ?? "post"], sub: p.carTitle ?? "", status: p.status, ...(PUBLISH_MODE[p.network][p.format ?? "post"] === "prepare" && { heldBy: p.network }) }); // held until the network approves us, not sent
+    if (at) add({ id: p.id, kind: "post", at, title: `${p.network} ${p.format ?? "post"}`, short: FORMAT_LABELS[p.format ?? "post"], sub: p.carTitle ?? "", status: p.status, ...(isHeld(p) && { heldBy: p.network }) }); // held until the network approves us, not sent
   }
   for (const a of ads) if (a.status !== "draft") add({ id: a.id, kind: "ad", at: a.startedAt ?? a.createdAt, title: `${a.platform} ad`, short: "Ad", sub: a.carTitle, status: a.status });
   for (const d of days) out[d].sort((x, y) => x.at - y.at);
@@ -86,7 +106,8 @@ export function calendarWeek(posts: SocialPost[], ads: Ad[], days: string[]): Re
 }
 
 // What a send or a publish returns. A service that is not connected is a message, never a thrown error and never a pretend success.
-export type SendResult = { ok: true; simulated?: boolean } | { ok: false; reason: "not-connected" | "not-installed" };
+// `held`: saved as posted to go out once the network approves us (publishPost), so it never reached the network.
+export type SendResult = { ok: true; simulated?: boolean; held?: true } | { ok: false; reason: "not-connected" | "not-installed" };
 
 // The figures a simulated send reports, so the lists and analytics have something to show. Worked out from the record's id, so a
 // record always gets the same figures and nothing about a real audience is claimed. Real adapters replace these with the provider's own.

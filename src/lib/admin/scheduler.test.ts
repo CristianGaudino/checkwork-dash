@@ -35,15 +35,27 @@ describe("sendDuePosts", () => {
     });
     vi.unstubAllEnvs();
   });
-  it("holds a due TikTok post without calling a network, even where posting is not connected, and adds no figures", async () => {
+  it("posts a due TikTok video like the others: simulated on a demo, kept where TikTok is not connected, held once it is live", async () => {
+    await postsStore.put(post("demo", { network: "TikTok", format: "reel", scheduledFor: 1000 }));
+    expect(await sendDuePosts(5000)).toBe(1);
+    expect(await postsStore.get("demo")).toMatchObject({ status: "posted", simulated: true });
     const { runAsDealer } = await import("@/lib/tenancy/current");
     await runAsDealer("test-motors", async () => {
-      await postsStore.put(post("tt", { network: "TikTok", scheduledFor: 1000 }));
-      expect(await sendDuePosts(5000)).toBe(1);
+      await postsStore.put(post("tt", { network: "TikTok", format: "reel", scheduledFor: 1000 }));
+      expect(await sendDuePosts(5000)).toBe(0);
+      expect((await postsStore.get("tt"))?.status).toBe("scheduled");
+      vi.stubEnv("DEALER_SECRETS_KEY", Buffer.alloc(32, 3).toString("base64"));
+      for (const k of ["TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET"]) vi.stubEnv(k, "x");
+      const { saveSecrets, removeSecret } = await import("@/lib/dealer-secrets");
+      await saveSecrets({ TIKTOK_REFRESH_TOKEN: "x" });
+      expect(await sendDuePosts(5000 + 6 * 60_000)).toBe(1); // after the pause, held: saved as posted, with no figures
       const held = await postsStore.get("tt");
       expect(held?.status).toBe("posted");
       expect(held?.simulated).toBeUndefined();
+      expect(held?.reach).toBeUndefined();
+      await removeSecret("TIKTOK_REFRESH_TOKEN");
       await postsStore.remove("tt");
     });
+    vi.unstubAllEnvs();
   });
 });
