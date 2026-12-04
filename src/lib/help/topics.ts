@@ -43,7 +43,7 @@ export function helpGroups({ role, synced, listingSite, oldStockDays }: Ctx): He
     {
       id: "marketing",
       title: "Marketing",
-      topics: [{ id: "post-car", title: "Post a car to Facebook, Instagram or TikTok", summary: "Now, or on a day and time you choose", steps: ["Press New post on the Overview. On a phone, press + at the foot of the screen.", "Pick the car and the photos, and write a line or two.", "Post now, or choose a day and time."], href: "/marketing/new", go: "New post", roles: FLOOR }],
+      topics: [{ id: "post-car", title: "Post a car to Facebook, Instagram or TikTok", summary: "Now, or on a day and time you choose", steps: ["Press New post on the Overview. On a phone, press + at the foot of the screen.", "Pick the car and the photos, and write a line or two. For opening hours or news, pick Not about a car.", "On TikTok, add a video.", "Post now, or choose a day and time."], href: "/marketing/new", go: "New post", roles: FLOOR }],
     },
     // Customers, as the menu groups them (#302): who they are, warranty claims, reviews; data requests for whoever handles them.
     {

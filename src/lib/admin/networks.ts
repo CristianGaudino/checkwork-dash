@@ -15,15 +15,18 @@ export const FORMAT_LABELS: Record<PostFormat, string> = { post: "Post", story: 
 export const STORY_LAYOUTS = ["just-in", "price-drop"] as const;
 export type StoryLayout = (typeof STORY_LAYOUTS)[number];
 export const LAYOUT_LABELS: Record<StoryLayout, string> = { "just-in": "Just in", "price-drop": "Price drop" };
-// What each network takes, and how it goes out. "auto": the network's publishing API takes it from us (stories too: Instagram's media_type
-// STORIES, Facebook's photo_stories and video_stories). "prepare": saved here and held until the network lets us post. TikTok's posting API keeps
-// an unaudited app's posts private, so TikTok is held until it approves the app.
-export const FORMATS_FOR: Record<Network, readonly PostFormat[]> = { Facebook: ["post", "story", "reel", "carousel"], Instagram: ["post", "story", "reel", "carousel"], TikTok: ["post", "reel", "carousel"] };
+// What each network takes, and how it goes out. TikTok is video: one video, a reel. "auto": the network's publishing API takes it from us
+// (stories too: Instagram's media_type STORIES, Facebook's photo_stories and video_stories). "prepare": with the dealer's own account
+// connected (live), saved here and held until the network lets us post: TikTok's posting API keeps an unaudited app's posts private, so a
+// live TikTok post is held until it approves the app. A demo dealer's TikTok post is simulated like the others (src/lib/admin/publishers.ts).
+export const FORMATS_FOR: Record<Network, readonly PostFormat[]> = { Facebook: ["post", "story", "reel", "carousel"], Instagram: ["post", "story", "reel", "carousel"], TikTok: ["reel"] };
+// A post that is not about a car (opening hours, Christmas, the team) has no story: the story layouts are a car's (Just in, Price drop).
+export const formatsFor = (n: Network, car: boolean) => (car ? FORMATS_FOR[n] : FORMATS_FOR[n].filter((f) => f !== "story"));
 // shortcut: held posts are stored as "posted" and nothing sends them; when TikTok goes "auto", send or reset the held TikTok posts first.
 export const PUBLISH_MODE: Record<Network, Partial<Record<PostFormat, "auto" | "prepare">>> = {
   Facebook: { post: "auto", carousel: "auto", reel: "auto", story: "auto" },
   Instagram: { post: "auto", carousel: "auto", reel: "auto", story: "auto" },
-  TikTok: { post: "prepare", reel: "prepare", carousel: "prepare" },
+  TikTok: { reel: "prepare" },
 };
 // Photos and video per format (the server checks the same numbers). Video seconds: a story is 60, a reel 90 on the demo.
 export const FORMAT_LIMITS: Record<PostFormat, { photos: [min: number, max: number]; video: boolean; maxSeconds: number }> = {

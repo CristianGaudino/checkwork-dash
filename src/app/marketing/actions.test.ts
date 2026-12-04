@@ -96,6 +96,42 @@ describe("the post composer action", () => {
     expect(await postsStore.list()).toHaveLength(2);
   });
 
+  it("posts with no car: the dealer's own words and library photos only, no story and no ad", async () => {
+    const [car] = (await adminCars()).filter(forSale);
+    await mediaStore.put({ id: "m-xmas", kind: "image", src: "/media-files/xmas.jpg", name: "xmas.jpg", bytes: 1, createdAt: 1 });
+    const base = { network: "Facebook", text: "Closed on Christmas Day.", intent: "publish", timing: "now" };
+    const n = await notice(() => composeAction(form({ ...base, carSlug: "", photos: ["/media-files/xmas.jpg", car.photos[0].src], ad: "on", platform: "Meta", budgetEur: "100" })));
+    expect(n).toBe("post-published");
+    const [post] = await postsStore.list();
+    expect(post).toMatchObject({ status: "posted", text: "Closed on Christmas Day.", photos: ["/media-files/xmas.jpg"] }); // a car's own photo is not a library one
+    expect(post.carSlug).toBeUndefined();
+    expect(post.carTitle).toBeUndefined();
+    expect(await adsStore.list()).toHaveLength(0); // an ad is a car's
+    expect(await notice(() => composeAction(form({ ...base, format: "story", photos: "/media-files/xmas.jpg" })))).toBe("invalid"); // the story layouts are a car's
+    // Edited, it stays a post with no car and keeps its own photo.
+    expect(await notice(() => composeAction(form({ ...base, id: post.id, intent: "draft" })))).toBe("invalid"); // one that went out is never changed
+    await notice(() => composeAction(form({ ...base, intent: "draft", photos: "/media-files/xmas.jpg" })));
+    const draft = (await postsStore.list()).find((p) => p.status === "draft")!;
+    await mediaStore.remove("m-xmas");
+    expect(await notice(() => composeAction(form({ ...base, id: draft.id, text: "Open again on the 27th.", intent: "draft", photos: "/media-files/xmas.jpg" })))).toBe("post-draft");
+    expect(await postsStore.get(draft.id)).toMatchObject({ text: "Open again on the 27th.", photos: ["/media-files/xmas.jpg"] });
+  });
+
+  it("posts one video to TikTok, never photos, and says when TikTok is not connected", async () => {
+    const [car] = (await adminCars()).filter(forSale);
+    await mediaStore.put({ id: "m-walk", kind: "video", src: "/media-files/walk.mp4", name: "walk.mp4", bytes: 1, durationSec: 30, createdAt: 1 });
+    const base = { carSlug: car.slug, network: "TikTok", text: "Walkaround", intent: "publish", timing: "now" };
+    expect(await notice(() => composeAction(form({ ...base, photos: car.photos[0].src })))).toBe("invalid"); // a photo post
+    expect(await notice(() => composeAction(form({ ...base, format: "carousel", photos: car.photos.slice(0, 2).map((p) => p.src) })))).toBe("invalid");
+    expect(await notice(() => composeAction(form({ ...base, format: "reel" })))).toBe("invalid"); // no video
+    expect(await notice(() => composeAction(form({ ...base, format: "reel", video: "/media-files/walk.mp4", ad: "on", platform: "Meta", budgetEur: "100" })))).toBe("post-published");
+    expect((await postsStore.list())[0]).toMatchObject({ network: "TikTok", format: "reel", video: "/media-files/walk.mp4", status: "posted", simulated: true }); // a demo's TikTok is simulated, as the others are
+    expect(await adsStore.list()).toHaveLength(0);
+    offline.on = true;
+    expect(await notice(() => composeAction(form({ ...base, format: "reel", video: "/media-files/walk.mp4" })))).toBe("tiktok-not-connected");
+    await mediaStore.remove("m-walk");
+  });
+
   it("refuses an empty text or an unknown car", async () => {
     const [car] = (await adminCars()).filter(forSale);
     expect(await notice(() => composeAction(form({ carSlug: car.slug, network: "Facebook", text: " ", intent: "draft", timing: "now" })))).toBe("invalid");

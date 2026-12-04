@@ -6,7 +6,7 @@ import { savedNames, secretsKeyReady } from "@/lib/dealer-secrets";
 // Every outside service the site can use, in one list. A service is "connected" when all its settings are present. Nothing here holds a
 // secret: `env` names the variables to set (Cloudflare dashboard, or `.dev.vars` for local work). The admin shows this list, and any
 // feature that needs a service asks `isConnected(id)` first, so a missing key is a clear message and never an error.
-export type IntegrationId = "reviews" | "social" | "ads" | "newsletter" | "email" | "reglookup" | "donedeal" | "gbp" | "whatsapp" | "ai";
+export type IntegrationId = "reviews" | "social" | "tiktok" | "ads" | "newsletter" | "email" | "reglookup" | "donedeal" | "gbp" | "whatsapp" | "ai";
 
 export type Integration = {
   id: IntegrationId;
@@ -29,6 +29,9 @@ export const INTEGRATIONS: readonly Integration[] = [
   // The place is the dealer's (their profile's placeId); the key is ours.
   { id: "reviews", demoAccount: "{name} on Google", name: "Google reviews", purpose: "Shows your Google reviews on your website.", env: ["GOOGLE_PLACES_API_KEY"], where: "Google Cloud console, Places API" },
   { id: "social", perDealer: { META_PAGE_ID: "Facebook page id", META_PAGE_ACCESS_TOKEN: "Page access token", META_INSTAGRAM_ID: "Instagram account id" }, demoAccount: "@{handle}", name: "Facebook and Instagram posting", purpose: "Posts what you write in Marketing.", env: ["META_PAGE_ID", "META_PAGE_ACCESS_TOKEN", "META_INSTAGRAM_ID"], where: "Meta for developers, a page access token" },
+  // The app's key and secret are ours; the dealer signs in to TikTok once, which gives the refresh token. TikTok keeps an unaudited app's posts
+  // private, so a live TikTok post is held until TikTok approves the app (PUBLISH_MODE in src/lib/admin/networks.ts).
+  { id: "tiktok", perDealer: { TIKTOK_REFRESH_TOKEN: "Refresh token" }, demoAccount: "@{handle}", name: "TikTok posting", purpose: "Posts the videos you make in Marketing.", env: ["TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET", "TIKTOK_REFRESH_TOKEN"], where: "TikTok for developers, the Content Posting API, signed in as the dealer's TikTok account" },
   { id: "ads", perDealer: { META_AD_ACCOUNT_ID: "Meta ad account id", GOOGLE_ADS_CUSTOMER_ID: "Google Ads customer id" }, demoAccount: "{name} ad account", name: "Ads (Meta and Google)", purpose: "Runs the ads you make in Marketing, and shows how they do.", env: ["META_AD_ACCOUNT_ID", "GOOGLE_ADS_CUSTOMER_ID", "GOOGLE_ADS_DEVELOPER_TOKEN"], where: "Meta Ads Manager and Google Ads API centre" },
   { id: "newsletter", perDealer: { NEWSLETTER_FROM_EMAIL: "Sending address" }, demoAccount: "news@{handle}.example", name: "Stock alert emails", purpose: "Sends your stock alerts.", env: ["NEWSLETTER_API_KEY", "NEWSLETTER_FROM_EMAIL", "UNSUBSCRIBE_SECRET"], where: "The email sending provider, a verified sending domain, and a random secret for the unsubscribe links" },
   // The addresses are the dealer's (Settings, Lead emails, else their profile's leadEmail, which is what Settings shows as connected); the
@@ -72,7 +75,7 @@ export type Mode = "live" | "simulated" | "off";
 // the two Google review services together, so Settings never shows one connected beside the other not (#302). Lead email always shows its
 // true state, and Website shows its sample figures only while simulating (src/lib/admin/website-figures.ts). Only Settings reads the reviews
 // mode: the reviews themselves come from the Places key alone (src/lib/reviews).
-const SIMULATABLE: readonly IntegrationId[] = ["social", "ads", "newsletter", "reglookup", "donedeal", "reviews", "gbp", "whatsapp", "ai"];
+const SIMULATABLE: readonly IntegrationId[] = ["social", "tiktok", "ads", "newsletter", "reglookup", "donedeal", "reviews", "gbp", "whatsapp", "ai"];
 // The exception is AI writing on a demo dealer: with its key set it is real Claude (owner, 2026-11-22; the demo's spend is bounded by the usage caps),
 // and without one (next dev, tests, E2E) it is the mock.
 export const modeOf = async (id: IntegrationId): Promise<Mode> =>

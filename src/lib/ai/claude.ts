@@ -29,11 +29,12 @@ Hard rules:
 - Return only the text itself: no preamble, no quotes around it, no markdown, no headings.`;
 
 const PROMPTS: Record<Task, string> = {
-  post: `Write a social media post for the car in the facts, for the network and format named there. For a post, reel or carousel, open with the most interesting true thing about the car (low mileage, one owner, a long NCT, a price drop, a spec people search for), not with "Check out" or "Just arrived".
+  post: `Write a social media post for the car in the facts (or, with no car, for the dealer), for the network and format named there. For a post, reel or carousel, open with the most interesting true thing about the car (low mileage, one owner, a long NCT, a price drop, a spec people search for), not with "Check out" or "Just arrived".
 - format "post": a few short lines: the car, its main specs, the price if given, then voice.signOff, then the link if given (on Instagram and TikTok write "Link in bio." instead of the link), then voice.hashtags. No hashtags at all on Facebook.
 - format "story": a few words on a photo, one or two short lines. Start with "Just in" or, for layout "price-drop", "Price drop" with the price now and the price it was. No hashtags, no link.
 - format "reel": a caption for a walkaround video of the car, as for a post.
-- format "carousel": a caption for a set of photos of the car, as for a post.`,
+- format "carousel": a caption for a set of photos of the car, as for a post.
+When the facts have no car, the post is about the dealer itself, not a car: opening hours, a holiday, news about the team. Write it from topic (the dealer's own words on what it is about), hours (their opening hours) and the dealer's name only; without a topic, write about the opening hours. Keep every fact in topic and add none. Never mention, describe or invent a car, a price, stock or an offer. End with site if given (on Instagram and TikTok write "Link in bio." instead), then voice.hashtags except on Facebook. No sign-off about viewings.`,
   carDescription: `Write the description for the car's page on the dealer's website. The page already shows the price, the spec table and the contact buttons, so the description is there to tell a buyer what the spec table cannot: why this particular car is worth a look.
 - Two or three short paragraphs. Lead with what a buyer weighs first: the year, mileage, owners, NCT and anything in the dealer's notes about service history or condition.
 - Then the equipment that makes a difference day to day, in a sentence or two, not a list of every item.

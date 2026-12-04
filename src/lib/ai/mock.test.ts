@@ -159,3 +159,22 @@ describe("briefParts", () => {
     ]);
   });
 });
+
+describe("the demo writer, a post with no car", () => {
+  const noCar = (o: Partial<FactsOf["post"]> = {}): FactsOf["post"] => ({ dealer: "Checkwork Motors", hours: ["Monday to Friday 09:30 to 18:00", "Saturday 10:00 to 16:00", "Sunday closed"], site: "https://x.test", network: "Facebook", format: "post", voice, ...o });
+  it("writes the dealer's own words, or with none their opening hours, and never a car, a price or an offer", () => {
+    expect(mockText("post", noCar({ topic: "Closed on Christmas Day." }))).toBe("Closed on Christmas Day.\nhttps://x.test");
+    expect(mockText("post", noCar())).toBe("Our opening hours:\nMonday to Friday 09:30 to 18:00\nSaturday 10:00 to 16:00\nSunday closed\nhttps://x.test");
+    expect(mockText("post", noCar({ network: "Instagram" }))).toContain("Link in bio.\n#usedcars");
+    for (const a of [undefined, ...adjustsFor("post", "post", true)]) {
+      const t = mockText("post", noCar({ topic: "Meet Aoife, our new sales lead." }), a);
+      expect(t, a).toContain("Meet Aoife");
+      expect(t, a).not.toMatch(/€|Ford|viewing|just in|price/i);
+      expect(t, a).not.toMatch(INVENTED);
+    }
+  });
+  it("offers only the changes that suit a post with no car", () => {
+    expect(adjustsFor("post", "post", true)).toEqual(["professional", "friendlier", "shorter", "hashtags"]);
+    expect(adjustsFor("post", "story", true)).toEqual(["shorter", "urgency"]); // a story is never carless (formatsFor), so its buttons stay
+  });
+});

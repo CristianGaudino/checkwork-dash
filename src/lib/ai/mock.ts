@@ -14,7 +14,22 @@ const extras = (c: CarFacts) => [c.colour, c.doors && `${c.doors} doors`, c.seat
 const kit = (c: CarFacts, n = 6) => (c.features?.length ? `Equipment includes ${c.features.slice(0, n).join(", ")}.` : "");
 const tag = (s: string) => `#${s.replace(/[^A-Za-z0-9]/g, "")}`;
 
+// A post with no car: the dealer's own words (or, with none yet, their opening hours), then their website. Never a car, a price or an offer.
+function dealerPost(f: FactsOf["post"], a: Adjust | undefined): string {
+  const social = f.network === "Instagram" || f.network === "TikTok";
+  const link = f.site && (social ? "Link in bio." : f.site);
+  const words = f.topic?.trim() || (f.hours?.length ? ["Our opening hours:", ...f.hours].join(BR) : `News from ${f.dealer}.`);
+  switch (a) {
+    case "professional": return lines(`From all of us at ${f.dealer}:`, words, link);
+    case "friendlier": return lines(`Hello from the team at ${f.dealer}.`, words, "We would love to see you.", link);
+    case "shorter": return lines(words.split(BR)[0], link);
+    case "hashtags": return lines(words, link, [f.voice.hashtags.trim(), tag(f.dealer)].filter(Boolean).join(" "));
+    default: return lines(words, link, f.network === "Facebook" ? "" : f.voice.hashtags.trim());
+  }
+}
+
 function post(f: FactsOf["post"], a: Adjust | undefined, current: string): string {
+  if (!f.car) return dealerPost(f, a);
   const { car: c, voice, network, format } = f;
   const social = network === "Instagram" || network === "TikTok";
   const link = c.link && (social ? "Link in bio." : c.link);
