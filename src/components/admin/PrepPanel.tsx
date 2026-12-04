@@ -7,6 +7,7 @@ import { Field, FormActions, Panel, adminButton, adminInput, rowButton, rowDange
 import { ActButton, BUSY } from "@/components/admin/ActButton";
 import { Dialog, DialogCancel } from "@/components/admin/Dialog";
 import { RowMenu } from "@/components/admin/RowMenu";
+import { showToast } from "@/components/toast";
 import { removePrepAction, savePrepAction, type PrepFormState } from "@/app/stock/actions";
 import { PREP_KINDS, type PrepLine } from "@/lib/admin/prep";
 import { fmtDate, fmtEur } from "@/lib/admin/format";
@@ -68,7 +69,7 @@ export function PrepPanel({ carId, lines }: { carId: string; lines: PrepLine[] }
       )}
       <Dialog open={open} onClose={() => setOpen(false)} title={line ? "Change prep cost" : "Add a prep cost"}>
         {/* Keyed on the line: the dialog draws its body once per closing, before the next line is chosen. */}
-        <PrepForm key={line?.at ?? "new"} carId={carId} line={line} onSaved={() => setOpen(false)} />
+        <PrepForm key={line?.at ?? "new"} carId={carId} line={line} onSaved={() => (setOpen(false), showToast(line ? "Prep cost changed" : "Prep cost added"))} />
       </Dialog>
     </Panel>
   );

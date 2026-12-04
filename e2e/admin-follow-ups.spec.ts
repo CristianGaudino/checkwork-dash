@@ -46,5 +46,5 @@ test("in the DoneDeal version a sold car's sale is asked for and recorded with a
   await page.getByRole("listbox").getByRole("option").nth(1).click(); // a customer on file
   await expect(page.getByLabel("Name", { exact: true })).toHaveCount(0); // no new-customer boxes
   await page.getByRole("button", { name: "Record sale" }).click();
-  await expect(page.getByRole("status").filter({ hasText: /Sale recorded for/ })).toBeVisible(); // beside the sync's own status
+  await expect(page.getByTestId("toast")).toContainText(/Sale recorded for/);
 });

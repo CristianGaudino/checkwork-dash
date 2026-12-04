@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Car } from "@/lib/stock/types";
-import { calendarWeek, weekDays, worthPosting, writePost } from "./marketing";
+import { calendarWeek, postLead, weekDays, worthPosting, writePost } from "./marketing";
 
 const voice = { voice: "Plain.", hashtags: "#usedcars", signOff: "Call in to see it." };
 const car = { id: "1", slug: "ford-focus-2019-1", make: "Ford", model: "Focus", variant: "1.0 Titanium", year: 2019, priceEur: 13950, mileageKm: 129999, fuel: "petrol", gearbox: "manual", photos: [] } as unknown as Car;
@@ -26,6 +26,24 @@ describe("writePost", () => {
     const tt = writePost(car, SITE, "TikTok", voice);
     expect(tt).not.toContain("Call in to see it.");
     expect(tt.endsWith("#usedcars")).toBe(true);
+  });
+  it("opens a reduced car's post with Price drop and the earlier price, on every network (#301)", () => {
+    const reduced = { ...car, wasPriceEur: 14950 };
+    for (const n of ["Facebook", "Instagram", "TikTok"] as const) {
+      const t = writePost(reduced, SITE, n, voice);
+      expect(t.startsWith("Price drop: 2019 Ford Focus 1.0 Titanium.")).toBe(true);
+      expect(t).toContain("Was €14,950, now €13,950");
+      expect(t).not.toContain("Just in");
+    }
+    // A was price that is not above the price is not a reduction (isReduced): the post is a plain Just in.
+    expect(writePost({ ...car, wasPriceEur: 13950 }, SITE, "Facebook", voice)).toContain("Just in: ");
+  });
+  it("keeps a reel's and a carousel's own heading for a reduced car; a story says it with its layout", () => {
+    const reduced = { ...car, wasPriceEur: 14950 };
+    expect(writePost(reduced, SITE, "Facebook", voice, "reel")).toMatch(/^Walkaround: /);
+    expect(writePost(reduced, SITE, "Facebook", voice, "carousel")).toMatch(/^More photos: /);
+    expect(postLead({ was: "€14,950" }, "post")).toBe("Price drop");
+    expect(postLead({}, "post")).toBe("Just in");
   });
   it("gives the same text for the same input", () => {
     expect(writePost(car, SITE, "Facebook", voice)).toBe(writePost(car, SITE, "Facebook", voice));
@@ -80,6 +98,7 @@ describe("the calendar week", () => {
     const week = calendarWeek(posts, ads, days);
     expect(week["2026-11-19"].map((i) => i.id)).toEqual(["b", "a"]); // by time of day
     expect(week["2026-11-19"][1].title).toBe("Facebook story");
+    expect(week["2026-11-19"][1].short).toBe("Story"); // the mark beside it says Facebook
     expect(week["2026-11-19"][1].heldBy).toBeUndefined(); // a story goes out through the API
     expect(week["2026-11-20"][0].heldBy).toBe("TikTok"); // held until TikTok approves us
     expect(week["2026-11-17"].map((i) => i.id)).toEqual(["x"]);

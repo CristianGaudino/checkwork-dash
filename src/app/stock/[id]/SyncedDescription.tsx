@@ -64,7 +64,7 @@ export function SyncedDescription({ description, request, site }: { description:
           }}
           className="flex flex-col gap-4"
         >
-          <AITextarea name="description" label="Description" task="carDescription" defaultValue={text} rows={10} request={request} />
+          <AITextarea name="description" label="Description" task="carDescription" defaultValue={text} rows={10} request={request} copy={`Copy for ${site}`} />
           <FormActions>
             <DialogCancel />
             <button type="submit" className={adminButton}>

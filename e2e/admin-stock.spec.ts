@@ -17,7 +17,7 @@ test.afterEach(async ({ page }) => {
     await page.getByRole("button", { name: "More actions" }).click(); // the car's quieter actions, Delete last (#223)
     await page.getByRole("button", { name: /^Delete / }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
-    await page.waitForURL(/deleted=1/);
+    await expect(page.getByTestId("toast")).toContainText("Car deleted."); // the address loses ?deleted= once the toast says it
     await page.goto("/stock?status=all&q=" + MAKE);
   }
 });
@@ -45,7 +45,7 @@ test("a car keeps its registration: on the list, found by a search however it is
   await page.getByLabel("Year", { exact: true }).fill("2019");
   await page.getByLabel("Price (€)", { exact: true }).fill("19950");
   await page.getByRole("button", { name: "Add car" }).click();
-  await expect(page.getByRole("status")).toContainText("Saved 2019 Zztest Roadster");
+  await expect(page.getByTestId("toast")).toContainText("Saved 2019 Zztest Roadster");
 
   await page.goto("/stock?q=191ww48213");
   const row = page.getByRole("row", { name: new RegExp(MAKE) });
@@ -73,7 +73,7 @@ test("add a car, change its price to a drop, mark it sold, delete it", async ({ 
   await page.getByLabel("Price (€)", { exact: true }).fill("19950");
   await choose(page.getByLabel("VAT"), /excludes/);
   await page.getByRole("button", { name: "Add car" }).click();
-  await expect(page.getByRole("status")).toContainText("Saved 2022 Zztest Roadster");
+  await expect(page.getByTestId("toast")).toContainText("Saved 2022 Zztest Roadster");
 
   // Edit: a lower price. Added today, so it has no 30 days at the old price and shows as a plain new price (#281).
   await page.goto("/stock?q=" + MAKE);
@@ -105,7 +105,7 @@ test("add a car, change its price to a drop, mark it sold, delete it", async ({ 
   await page.getByLabel("Email (optional)").fill("pat.byrne@example.com");
   await expect(ask).toBeChecked(); // on by default for a buyer with an email
   await page.getByRole("button", { name: "Mark sold" }).click();
-  await expect(page.getByRole("status")).toContainText(/Sale recorded for/);
+  await expect(page.getByTestId("toast")).toContainText(/Sale recorded for/);
   await page.goto("/stock?q=" + MAKE);
   await expect(page.getByRole("row", { name: new RegExp(MAKE) })).toHaveCount(0);
   await page.goto("/stock?view=sold&q=" + MAKE);
@@ -124,7 +124,7 @@ test("add a car, change its price to a drop, mark it sold, delete it", async ({ 
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("button", { name: /^Delete / }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
-  await expect(page.getByRole("status")).toHaveText("Car deleted.");
+  await expect(page.getByTestId("toast")).toHaveText("Car deleted.");
   await expect(page.getByRole("row", { name: new RegExp(MAKE) })).toHaveCount(0);
 });
 
@@ -135,7 +135,7 @@ test("a draft is published, its website link opens the dealer's site in a new ta
   await page.getByLabel("Year", { exact: true }).fill("2020");
   await page.getByLabel("Price (€)", { exact: true }).fill("15000");
   await page.getByRole("button", { name: "Save draft" }).click();
-  await expect(page.getByRole("status")).toContainText("Saved 2020 Zztest Draft");
+  await expect(page.getByTestId("toast")).toContainText("Saved 2020 Zztest Draft");
 
   // Publish from the Drafts view: on the website, with its own page there.
   await page.goto("/stock?view=drafts&q=" + MAKE);
@@ -168,7 +168,7 @@ test("a deposit reserves a car; ending it puts it back; a sale brought back is u
   await page.getByLabel("Year", { exact: true }).fill("2019");
   await page.getByLabel("Price (€)", { exact: true }).fill("14000");
   await page.getByRole("button", { name: "Add car" }).click();
-  await expect(page.getByRole("status")).toContainText("Saved 2019 Zztest Deposit");
+  await expect(page.getByTestId("toast")).toContainText("Saved 2019 Zztest Deposit");
 
   // Take a deposit: the car is Reserved.
   await page.getByRole("row", { name: new RegExp(MAKE) }).getByRole("button", { name: /^More for/ }).click();
@@ -178,7 +178,7 @@ test("a deposit reserves a car; ending it puts it back; a sale brought back is u
   await page.getByLabel("Name", { exact: true }).fill("Sam Reid");
   await page.getByLabel("Phone", { exact: true }).fill("+353 83 000 5555");
   await page.getByRole("button", { name: "Reserve" }).click();
-  await expect(page.getByRole("status")).toContainText("Deposit taken");
+  await expect(page.getByTestId("toast")).toContainText("Deposit taken");
 
   // End it, refunded: back on sale.
   await page.goto("/stock?view=reserved&q=" + MAKE);
@@ -196,14 +196,14 @@ test("a deposit reserves a car; ending it puts it back; a sale brought back is u
   await page.getByLabel("Name", { exact: true }).fill("Sam Reid");
   await page.getByLabel("Phone", { exact: true }).fill("+353 83 000 5555");
   await page.getByRole("button", { name: "Mark sold" }).click();
-  await expect(page.getByRole("status")).toContainText(/Sale recorded for/);
+  await expect(page.getByTestId("toast")).toContainText(/Sale recorded for/);
   await page.getByRole("row", { name: new RegExp(MAKE) }).getByRole("button", { name: /^More for/ }).click();
   await page.getByRole("row", { name: new RegExp(MAKE) }).getByRole("link", { name: "Undo sale" }).click();
   await expect(page.getByText(/within 30 days of the sale/)).toBeVisible();
   await page.getByLabel("Refunded (€)").fill("14000");
   await page.getByLabel("Why it came back").fill("Gearbox fault");
   await page.getByRole("button", { name: "Take it back" }).click();
-  await expect(page.getByRole("status")).toContainText("Sale undone for 2019 Zztest Deposit");
+  await expect(page.getByTestId("toast")).toContainText("Sale undone for 2019 Zztest Deposit");
   await page.getByRole("row", { name: new RegExp(MAKE) }).getByRole("link").first().click();
   const history = page.getByRole("region", { name: "Deposits and undone sales" });
   await expect(history).toContainText("€14,000 refunded: Gearbox fault");
@@ -219,7 +219,7 @@ test("with the margins permission the cost is saved with the car and shows on th
   await page.getByLabel("Price (€)", { exact: true }).fill("20000");
   await page.getByLabel("Cost price (€)").fill("16500");
   await page.getByRole("button", { name: "Add car" }).click();
-  await expect(page).toHaveURL(/\/stock\?saved=/);
+  await expect(page.getByTestId("toast")).toContainText(`Saved 2021 ${MAKE} Margin`);
   await page.goto("/margins");
   const row = page.getByRole("row", { name: new RegExp(MAKE) });
   await expect(row).toContainText("€16,500");
@@ -235,7 +235,7 @@ async function addCar(page: import("@playwright/test").Page, model: string, pric
   await page.getByLabel("Year", { exact: true }).fill("2021");
   await page.getByLabel("Price (€)", { exact: true }).fill(price);
   await page.getByRole("button", { name: "Add car" }).click();
-  await expect(page.getByRole("status")).toContainText(`Saved 2021 ${MAKE} ${model}`);
+  await expect(page.getByTestId("toast")).toContainText(`Saved 2021 ${MAKE} ${model}`);
 }
 
 test("tick several cars: drop their price at once, then delete them", async ({ page }) => {
@@ -295,7 +295,7 @@ test("add a car with its photos and battery figures", async ({ page }) => {
   await expect(page.getByText("2 of 20")).toBeVisible();
   await expect(page.getByText("Main photo")).toBeVisible();
   await page.getByRole("button", { name: "Add car" }).click();
-  await expect(page.getByRole("status")).toContainText(`Saved 2023 ${MAKE} Volt`);
+  await expect(page.getByTestId("toast")).toContainText(`Saved 2023 ${MAKE} Volt`);
   await expect(page.getByRole("link", { name: "Add its photos" })).toHaveCount(0); // it has them
 });
 

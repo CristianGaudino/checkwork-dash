@@ -21,7 +21,7 @@ test("write a post with AI, adjust it, undo, and edit it: it is marked as AI and
   await page.getByRole("button", { name: "Write with AI" }).click();
   await expect(page.getByText("AI draft", { exact: true })).toBeVisible();
   const first = await text(page).inputValue();
-  expect(first).toMatch(/^Just in: /);
+  expect(first).toMatch(/^(Just in|Price drop): /); // Price drop for a reduced car (#301)
   expect(first).not.toMatch(/[—–]/);
   await page.getByRole("button", { name: "Shorter" }).click();
   await expect(text(page)).not.toHaveValue(first);
@@ -58,14 +58,14 @@ test("make a story from a car: pick the layout, see it drawn on the photo, and p
   await expect(preview).toContainText("Price drop");
   await expect(preview).toContainText("See it");
   await page.getByRole("button", { name: "Post now", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Post published."); // a story goes out through the API like a feed post
+  await expect(page.getByTestId("toast")).toContainText("Post published."); // a story goes out through the API like a feed post
   await expect.poll(posted).toBeGreaterThan(before);
 });
 
 test("a TikTok has no story", async ({ page }) => {
   await startPost(page);
   await page.getByRole("radio", { name: "Story" }).click();
-  await page.getByRole("radio", { name: "TikTok" }).click();
+  await page.getByRole("checkbox", { name: "TikTok" }).click();
   await expect(page.getByRole("radio", { name: "Story" })).toHaveCount(0);
   await expect(page.getByRole("radio", { name: "Post", exact: true })).toBeChecked();
 });
@@ -76,12 +76,12 @@ test("a TikTok post is held until TikTok approves us, and says so", async ({ pag
   const held = () => page.getByRole("listitem").filter({ hasText: "TikTok post" }).filter({ hasText: "Waiting for TikTok" }).count();
   const before = await held();
   await startPost(page);
-  await page.getByRole("radio", { name: "TikTok" }).click();
+  await page.getByRole("checkbox", { name: "TikTok" }).click();
   await next(page);
   await next(page);
   await expect(page.getByText("It is saved and goes out once TikTok approves us.")).toBeVisible();
   await page.getByRole("button", { name: "Post now", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Saved. It goes out once TikTok approves us.");
+  await expect(page.getByTestId("toast")).toContainText("Saved. It goes out once TikTok approves us.");
   await expect.poll(held).toBeGreaterThan(before);
   await expect(page.getByText(/your phone/)).toHaveCount(0);
 });
@@ -109,7 +109,7 @@ test("a post that goes out shows on the calendar's week, and the week can move",
   await expect(text(page)).not.toHaveValue("");
   await next(page);
   await page.getByRole("button", { name: "Post now", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Post published");
+  await expect(page.getByTestId("toast")).toContainText("Post published");
   await page.goto("/marketing?tab=calendar");
   const week = page.getByRole("region", { name: "Week" });
   await expect(week.locator("[data-calendar-item]").first()).toBeVisible();

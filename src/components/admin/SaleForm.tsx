@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useKeptForm } from "@/components/admin/useKeptForm";
 import { Select } from "@/components/Select";
-import { Field, adminButton, adminInput } from "@/components/admin/kit";
+import Link from "next/link";
+import { Field, adminButton, adminButtonQuiet, adminInput } from "@/components/admin/kit";
 import { BUSY } from "@/components/admin/ActButton";
 import { BuyerFields } from "@/components/admin/BuyerFields";
 import { PersonPicker } from "@/components/admin/PersonPicker";
@@ -17,7 +18,8 @@ import type { FormState } from "@/lib/admin/validation";
 // new buyer with an email, until staff tick or untick it.
 export type SaleDefaults = { priceEur: number; soldOn: string; salesperson?: string; customerId?: string; coverMonths?: number; tradeIn?: { reg: string; allowanceEur: number }; leadId?: string; nctDue?: string; serviceDue?: string };
 // `serviceMonths`: the dealer's rule, said under the service box (left blank, the service is due that long after the sale).
-export function SaleForm({ carId, defaults, today, team, me, customers, leads, submit, askable, serviceMonths }: { carId: string; defaults: SaleDefaults; today: string; team: string[]; me?: string; customers: { id: string; label: string }[]; leads: { id: string; label: string }[]; submit: string; askable?: string[]; serviceMonths: number }) {
+// `cancel`: where Cancel goes back to, the page the form was opened from.
+export function SaleForm({ carId, defaults, today, team, me, customers, leads, submit, cancel, askable, serviceMonths }: { carId: string; defaults: SaleDefaults; today: string; team: string[]; me?: string; customers: { id: string; label: string }[]; leads: { id: string; label: string }[]; submit: string; cancel: string; askable?: string[]; serviceMonths: number }) {
   const [state, action, pending] = useKeptForm<FormState>(recordSaleAction.bind(null, carId), undefined);
   const e = state?.errors ?? {};
   const [buyer, setBuyer] = useState(defaults.customerId ?? "");
@@ -55,7 +57,7 @@ export function SaleForm({ carId, defaults, today, team, me, customers, leads, s
       <Field label="Trade-in registration (optional)" error={e.tradeReg}>
         <input name="tradeReg" maxLength={12} defaultValue={defaults.tradeIn?.reg} autoCapitalize="characters" className={adminInput} autoComplete="off" />
       </Field>
-      <Field label="Trade-in allowance (€)" error={e.tradeEur}>
+      <Field label="Trade-in allowance (€, optional)" error={e.tradeEur}>
         <input name="tradeEur" inputMode="numeric" defaultValue={defaults.tradeIn?.allowanceEur} className={adminInput} />
       </Field>
       <Field label="NCT due (optional)" hint="Leave blank to take the date from the history check" error={e.nctDue}>
@@ -69,7 +71,10 @@ export function SaleForm({ carId, defaults, today, team, me, customers, leads, s
           <Select name="leadId" defaultValue={defaults.leadId ?? ""} options={[["", "None"], ...leads.map((l) => [l.id, l.label] as const)]} />
         </Field>
       )}
-      <div className="flex justify-end sm:col-span-2 lg:col-span-3">
+      <div className="flex flex-wrap justify-end gap-3 sm:col-span-2 lg:col-span-3">
+        <Link href={cancel} className={adminButtonQuiet}>
+          Cancel
+        </Link>
         <button type="submit" disabled={pending} aria-busy={pending || undefined} className={`${adminButton} ${BUSY}`}>
           {pending ? "Saving" : submit}
         </button>

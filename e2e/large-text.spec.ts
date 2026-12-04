@@ -75,7 +75,7 @@ test("the tab bar's labels and the Whose switch stay on screen at 320px with tex
   expect(await more.locator("span").evaluate((s) => s.scrollWidth <= s.clientWidth)).toBe(true);
 });
 
-test("the composer's last step (Post now, Schedule post) fits at 320px with text at 150%", async ({ page }) => {
+test("the composer's last step (Now, Later) fits at 320px with text at 150%", async ({ page }) => {
   await textAt(page, 1.5);
   await page.setViewportSize({ width: 320, height: 800 });
   expect((await page.goto("/marketing/new"))?.status()).toBe(200);
@@ -84,7 +84,7 @@ test("the composer's last step (Post now, Schedule post) fits at 320px with text
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await expect(page.getByRole("heading", { name: new RegExp(`Step ${n + 1} of 4`) })).toBeFocused();
   }
-  await expect(page.getByRole("radio", { name: "Schedule post" })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Later" })).toBeVisible();
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
 
