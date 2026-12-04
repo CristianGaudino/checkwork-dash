@@ -44,6 +44,17 @@ describe("closing a lead (#55)", () => {
     await setStatusAction(won.id, form({ status: "closed", reason: "Duplicate" }));
     expect((await leadsStore.get(won.id))!.status).toBe("won");
   });
+  it("Close lead's Lost keeps why for Results and the status it had, and Reopen puts it back (#298)", async () => {
+    const lead = await pick((l) => l.status === "appointment" && l.type !== "warranty" && !l.lostReason);
+    await setStatusAction(lead.id, form({ status: "lost", reason: "Price", from: "appointment" }));
+    expect(await leadsStore.get(lead.id)).toMatchObject({ status: "lost", lostReason: "Price", statusBefore: "appointment", followUpOn: undefined });
+    expect(await logged(lead.id)).toBe("Moved the lead from Appointment set to Lost: Price");
+    const lost = (await leadsStore.get(lead.id))!;
+    await setStatusAction(lead.id, form({ status: statusBack(lost), from: "lost" }));
+    expect(await leadsStore.get(lead.id)).toMatchObject({ status: "appointment", lostReason: undefined, statusBefore: undefined });
+    await setStatusAction(lead.id, form({ status: "won", from: "appointment" }));
+    expect(await leadsStore.get(lead.id)).toMatchObject({ status: "won", statusBefore: "appointment" });
+  });
   it("is never done to a warranty request, whose Lost already reads Closed", async () => {
     const lead = await pick((l) => l.type === "warranty" && l.status !== "lost");
     await setStatusAction(lead.id, form({ status: "closed", reason: "Duplicate" }));
@@ -109,5 +120,49 @@ describe("Add a lead (#294)", () => {
     expect((await leadsStore.get(again!.id!))?.assignedTo).toBeUndefined(); // only someone on the team
     expect((await customersStore.list()).filter((c) => c.phone === phone)).toHaveLength(1);
     expect((await noticesStore.list()).find((n) => n.href === `/leads/${again!.id}`)).toMatchObject({ kind: "lead", text: "Car enquiry" });
+  });
+});
+
+describe("editing and deleting a note (#298)", () => {
+  it("lets its writer, or an owner or manager, change it; never anyone else, and never a note the site wrote unless they manage", async () => {
+    const { mayChangeNote } = await import("@/lib/admin/note-max");
+    expect(mayChangeNote({ by: "Conor Doyle" }, "Conor Doyle", false)).toBe(true);
+    expect(mayChangeNote({ by: "Conor Doyle" }, "Niamh Kavanagh", false)).toBe(false);
+    expect(mayChangeNote({}, "Conor Doyle", false)).toBe(false); // the site's own (WhatsApp) note
+    expect(mayChangeNote({}, "", false)).toBe(false);
+    expect(mayChangeNote({ by: "Conor Doyle" }, "Aoife Brennan", true)).toBe(true);
+  });
+  it("edits the text, marks it edited and logs it without the words; an empty edit is refused; Delete removes it", async () => {
+    const { editNoteAction, deleteNoteAction } = await import("./actions");
+    const lead = await pick((l) => l.notes.length === 0 && l.type !== "warranty");
+    await leadsStore.put({ ...lead, notes: [{ at: 1000, text: "Rang, no answer", by: "Conor Doyle" }, { at: 2000, text: "Keep me" }] });
+    expect(await editNoteAction(lead.id, form({ at: "1000", note: "   " }))).toEqual({ error: "That note can't be changed." });
+    await editNoteAction(lead.id, form({ at: "1000", note: "Rang twice, no answer" }));
+    expect((await leadsStore.get(lead.id))!.notes[0]).toMatchObject({ at: 1000, text: "Rang twice, no answer", by: "Conor Doyle", edited: expect.any(Number) });
+    expect(await logged(lead.id)).toBe("Edited a note");
+    await deleteNoteAction(lead.id, form({ at: "1000" }));
+    expect((await leadsStore.get(lead.id))!.notes).toEqual([{ at: 2000, text: "Keep me" }]);
+    expect(await logged(lead.id)).toBe("Deleted a note");
+    expect(await deleteNoteAction(lead.id, form({ at: "1000" }))).toEqual({ error: "That note can't be deleted." }); // gone already
+    const { activityFor } = await import("@/lib/admin/activity");
+    expect((await activityFor("lead", lead.id)).slice(0, 2).map((e) => e.summary)).toEqual(["Deleted a note", "Edited a note"]); // the lead's History
+  });
+});
+
+describe("a follow-up with a time (#298)", () => {
+  it("keeps an optional time with a quick choice or a day typed in, refuses a bad one, and Clear takes both", async () => {
+    const { setFollowUpAction } = await import("./actions");
+    const { addDays, dublinDay } = await import("@/lib/admin/format");
+    const lead = await pick((l) => l.status === "contacted" && l.type !== "warranty");
+    await setFollowUpAction(lead.id, form({ in: "3", at: "10:30" }));
+    expect(await leadsStore.get(lead.id)).toMatchObject({ followUpOn: addDays(dublinDay(), 3), followUpAt: "10:30" });
+    expect(await logged(lead.id)).toMatch(/^Set a follow-up for .+ at 10:30$/);
+    const day = addDays(dublinDay(), 5);
+    await setFollowUpAction(lead.id, form({ on: day, at: "25:00" }));
+    expect(await leadsStore.get(lead.id)).toMatchObject({ followUpOn: day, followUpAt: undefined });
+    await setFollowUpAction(lead.id, form({ on: day, at: "09:00" })); // the same day, a time added
+    expect((await leadsStore.get(lead.id))!.followUpAt).toBe("09:00");
+    await setFollowUpAction(lead.id, form({ clear: "1", at: "09:00" }));
+    expect(await leadsStore.get(lead.id)).toMatchObject({ followUpOn: undefined, followUpAt: undefined });
   });
 });

@@ -6,7 +6,7 @@ import { logActivity } from "@/lib/admin/activity";
 import { addDays, dublinDay, fmtDate, isIsoDay } from "@/lib/admin/format";
 import { HAND_SOURCES, SALES_LEAD_TYPES, isOpenLead } from "@/lib/admin/leads";
 import { CLOSE_REASONS, LEAD_STATUSES, LOST_REASONS, canClose, getSettings, leadStatusLabel, leadStatusSteps, leadsStore, statusBack, type Lead, type LeadType } from "@/lib/admin/collections";
-import { appendNote } from "@/lib/admin/notes";
+import { appendNote, changeNote } from "@/lib/admin/notes";
 import { leadLine, notify } from "@/lib/admin/notifications";
 import { currentMember } from "@/lib/permissions";
 import { requireStaff } from "@/lib/staff";
@@ -29,8 +29,8 @@ const closeReason = z.enum(CLOSE_REASONS);
 
 // One tap, one change. Anything that is not a known status is dropped by the check.
 // `on` and `reason`: what Undo puts back with the status it had (a follow-up day, why it was lost), since moving on cleared them.
-// Closed is not a step: it comes from More, only on an open lead, needs a reason from CLOSE_REASONS (sent as `reason`), and keeps the
-// status it had (statusBefore) for Reopen. Spam has its own action (setSpamAction).
+// Close lead (#298) is one choice of Won, Lost with a LOST_REASONS reason, or Closed (no sale) with a CLOSE_REASONS reason, all sent as
+// `reason`. Closed is not a step and needs its reason. Each keeps the status it had (statusBefore) for Reopen. Spam has its own action.
 export async function setStatusAction(id: string, data: FormData) {
   await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
   const parsed = status.safeParse(data.get("status"));
@@ -53,9 +53,10 @@ export async function setStatusAction(id: string, data: FormData) {
   const lostReason = (l: Lead) => (parsed.data === "lost" ? (l.lostReason ?? (why.success ? why.data : undefined)) : undefined);
   // Written only if nobody moved it between the read and the write (the update runs again on a clash).
   let moved = false;
-  if (!(await leadsStore.update(id, (l) => ((moved = l.status === lead.status) ? { ...l, status: parsed.data, followUpOn: followUpOn(l), lostReason: lostReason(l), closedReason, statusBefore: parsed.data === "closed" ? before : undefined } : l)))) return;
+  if (!(await leadsStore.update(id, (l) => ((moved = l.status === lead.status) ? { ...l, status: parsed.data, followUpOn: followUpOn(l), followUpAt: followUpOn(l) && l.followUpAt, lostReason: lostReason(l), closedReason, statusBefore: isOpenLead({ status: parsed.data }) ? undefined : before } : l)))) return;
   if (!moved) return { error: STALE_STATUS };
-  await logActivity("leads", `Moved the lead from ${leadStatusLabel(lead.type, lead.status)} to ${leadStatusLabel(lead.type, parsed.data)}${closedReason ? `: ${closedReason}` : ""}`, ref(id));
+  const said = closedReason ?? (parsed.data === "lost" && why.success ? why.data : undefined); // a fixed reason, never free text
+  await logActivity("leads", `Moved the lead from ${leadStatusLabel(lead.type, lead.status)} to ${leadStatusLabel(lead.type, parsed.data)}${said ? `: ${said}` : ""}`, ref(id));
   revalidatePath("/leads");
   revalidatePath(`/leads/${id}`);
   revalidatePath(`/aftersales/requests/${id}`);
@@ -123,8 +124,24 @@ export async function addNoteAction(id: string, data: FormData) {
   revalidatePath(`/aftersales/requests/${id}`);
 }
 
-// The day to get back to them: a quick choice (1, 3 or 7 days from today, Irish time), a date typed in, or nothing to clear it. A day that
-// has passed, a date more than a year out, or a lead already won or lost is refused.
+// A note changed or deleted (#298): by who wrote it, or an owner or manager (changeNote). Logged without the note.
+export async function editNoteAction(id: string, data: FormData) {
+  await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
+  if (!(await changeNote(leadsStore, id, data))) return { error: "That note can't be changed." };
+  await logActivity("leads", "Edited a note", ref(id));
+  revalidatePath(`/leads/${id}`);
+  revalidatePath(`/aftersales/requests/${id}`);
+}
+export async function deleteNoteAction(id: string, data: FormData) {
+  await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
+  if (!(await changeNote(leadsStore, id, data, true))) return { error: "That note can't be deleted." };
+  await logActivity("leads", "Deleted a note", ref(id));
+  revalidatePath(`/leads/${id}`);
+  revalidatePath(`/aftersales/requests/${id}`);
+}
+
+// The day to get back to them: a quick choice (1, 3 or 7 days from today, Irish time), a date typed in, or nothing to clear it, each with
+// an optional time (`at`, HH:MM, #298). A day that has passed, a date more than a year out, or a lead already won or lost is refused.
 export async function setFollowUpAction(id: string, data: FormData) {
   await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
   const lead = await leadsStore.get(id);
@@ -133,9 +150,11 @@ export async function setFollowUpAction(id: string, data: FormData) {
   const inDays = Number(data.get("in"));
   const typed = String(data.get("on") ?? "");
   const on = data.get("clear") ? undefined : [1, 3, 7].includes(inDays) ? addDays(today, inDays) : isIsoDay(typed) ? typed : null;
-  if (on === null || (on && (on < today || on > addDays(today, 366))) || on === lead.followUpOn) return;
-  if (!(await leadsStore.update(id, (l) => ({ ...l, followUpOn: on })))) return;
-  await logActivity("leads", on ? `Set a follow-up for ${fmtDate(`${on}T12:00:00Z`)}` : "Cleared the follow-up", ref(id));
+  const time = String(data.get("at") ?? "");
+  const at = on && /^([01]\d|2[0-3]):[0-5]\d$/.test(time) ? time : undefined;
+  if (on === null || (on && (on < today || on > addDays(today, 366))) || (on === lead.followUpOn && at === (lead.followUpOn ? lead.followUpAt : undefined))) return;
+  if (!(await leadsStore.update(id, (l) => ({ ...l, followUpOn: on, followUpAt: at })))) return;
+  await logActivity("leads", on ? `Set a follow-up for ${fmtDate(`${on}T12:00:00Z`)}${at ? ` at ${at}` : ""}` : "Cleared the follow-up", ref(id));
   revalidatePath("/leads");
   revalidatePath(`/leads/${id}`);
   revalidatePath(`/aftersales/requests/${id}`);

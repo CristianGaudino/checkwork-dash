@@ -20,8 +20,8 @@ test("a follow-up set on a lead shows on the lead and in the list's Follow-ups d
   await page.goto("/leads/lead-edge-1");
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Dublin" });
   await panel.getByRole("button", { name: "Edit the follow-up" }).click();
-  await dialog.getByLabel("Day").fill(today);
-  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByLabel("Or a day").fill(today);
+  await dialog.getByRole("button", { name: "Set" }).click(); // one press, as the quick choices (#298)
   await expect(panel).toContainText("Today");
   await page.goto("/leads?due=1");
   await expect(page.getByRole("list", { name: "Leads" }).getByRole("listitem").filter({ hasText: /Aleksandra/ })).toContainText("Follow up today");

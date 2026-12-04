@@ -287,9 +287,12 @@ with no D1). The actor is the signed-in person (`currentMember`), or a named one
   or why none will go ("No marketing", "Cannot reach"). The send is shared with the review ask (`messageBuyer` in `review-ask.ts`).
   Only dates and the channel are kept; a data request exports and erases them with the buyer, and the six-year purge removes them with
   the buyer. The job logs counts only.
-- **A lost lead** asks why, from a fixed list, and Reports shows "Why leads were lost".
-- **Close a lead** (#55): a lead no longer active (No reply needed, Not interested, Duplicate, Wrong number) is closed from More, on the
-  lead and in each Leads row's menu (To answer now and the list), with Undo. Status `closed` with `closedReason`, and `statusBefore`, the status it had: not open,
+- **Close lead** (#298) is the one way a lead ends, on the lead beside its stage and in each Leads row's menu, with Undo (`CloseLead.tsx`):
+  one list asking Won; Lost, with why (`LOST_REASONS`, so Reports shows "Why leads were lost"); or Not a sale, with why (below). The stage
+  drop-down holds the open steps only (a warranty request keeps its own, its Closed among them). Every ended lead keeps `statusBefore` and
+  has Reopen. A lead lost without a reason (by WhatsApp, or from before) asks why on the lead. Record the sale, from Close lead, opens the
+  sale of the car they asked about with the lead and its trade-in plate filled in.
+- **Not a sale** (#55): a lead no longer active (No reply needed, Not interested, Duplicate, Wrong number) is closed from Close lead. Status `closed` with `closedReason`, and `statusBefore`, the status it had: not open,
   so it leaves To answer now, the follow-ups and To do. It is still a lead in every count, chart and report (a lead that did not buy, so
   it is in a win rate's leads; the monthly report's "no reply in 24 hours" leaves out one closed as No reply needed), and never a lost
   or won sale (only lost leads have lost reasons). It is a stage to filter All by, and the lead says why and has Reopen, back to the status
@@ -305,16 +308,21 @@ with no D1). The actor is the signed-in person (`currentMember`), or a named one
   site or the dealer's own; or a web address in the name) the lead stays new with `maybeSpam`:
   "Possible spam" on the list and To answer now, with Spam and Not spam in the row's menu (as buttons on the lead). Careful by design: a name in any language, a short or empty
   message, no phone, or a link to a car or photos never count against a lead.
+- **On the lead** (#298): the reply draft has Send on WhatsApp and Send email, filled in (the header's Email and WhatsApp send it too),
+  then offers to mark a new lead Contacted. A lead that said it has a trade-in shows Their trade-in (plate, mileage, condition). Notes
+  can be edited or deleted by who wrote them, or by an owner or manager (who alone can remove one the site wrote), logged without the
+  words. History lists what Activity holds for the lead (status moves, who has it, notes, follow-ups), never a customer's words.
 - **Test drives** still to happen can move to another time (Change time on the booking, in the house dialog), by the same rules as a new booking.
 - **First reply** (#160): on a new lead, Email and WhatsApp (the lead's buttons, Leads rows and To do) open with a short reply filled in
   (`firstReplies`, `src/lib/leads/first-replies.ts`; the text in `first-reply.ts`): who it is from, the car, its price and its full link on the dealer's website. No price
   for a sold car (it says it has sold), a reserved one (it says so) or one on request, no link without a website or a page there, and neither for a lead about no car.
   Once the lead is past New the buttons open blank. The AI reply draft gets the same price and link in its facts.
 - **Leads rows** (#94): a row shows its next action (Call, WhatsApp or Email, the way they asked) and a menu with the rest (the next
-  step, Spam, Not spam, Close). A To answer now row a press takes off the list stays in its place, faded, saying what it became
-  (Contacted, Spam, Closed) with its buttons gone, until the page is left or reloaded (`HeldTasks`); Undo puts it back. The count is the
+  step, Spam, Not spam, Close lead). A To answer now row a press takes off the list stays in its place, faded, saying what it became
+  (Contacted, Spam, Won, Lost, Closed) with its buttons gone, until the page is left or reloaded (`HeldTasks`); Undo puts it back. The count is the
   rows still to answer.
-- **A follow-up** (`followUpOn` on a lead): Tomorrow, In 3 days, Next week or a day, on the lead. Cleared when the lead is won or lost.
+- **A follow-up** (`followUpOn` on a lead): Tomorrow, In 3 days, Next week or a day, on the lead, each set in one press, with an optional
+  time (`followUpAt`, #298). Cleared when the lead is won or lost.
   Overview counts the ones due (today and overdue); the leads list filters by them. The morning email (each person's Notifications, "Your
   follow-ups due"; for anyone who has not chosen, the dealer's old switch, off by default) sends each salesperson theirs, and the unassigned ones to owners and managers, at 07:00 UTC (`/api/follow-ups/digest`).
 - **What needs doing is one count** (#38). The leads waiting on you come from one rule, `leadsToAnswer` (`src/lib/admin/follow-ups.ts`):

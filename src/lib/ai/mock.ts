@@ -85,24 +85,25 @@ function reviewReply(f: FactsOf["reviewReply"], a: Adjust | undefined): string {
   return lines(`Thank you, ${f.firstName}, for the kind words.`, "We are glad you were happy with us.", BR, `The team at ${f.dealer}`);
 }
 
-// Prepare me (#34): what they want, the cars to have ready, an opening line, and what their tools call for. Only from the facts.
+// Prepare me (#34, #298): one line of what they want, the cars to suggest as a list ("- " a line), an opening line, and what their tools
+// call for. Only from the facts.
 function leadBrief(f: FactsOf["leadBrief"]): string {
   const v = f.visit;
   const seen = v.cars.filter((c) => !c.askedAbout).map((c) => c.name);
+  const trade = f.tags.includes("Trade-in") || v.tools.includes("Started a trade-in") ? ", has a trade-in" : "";
   const want = v.pattern
-    ? `They mostly looked at ${v.pattern.replace(/^Mostly /, "")}${f.car ? ` and asked about the ${f.car}` : ""}.`
-    : f.car ? `They asked about the ${f.car}${seen.length ? ` and also opened the ${seen.slice(0, 2).join(" and the ")}` : ""}.`
-    : v.minutes > 0 ? `They got in touch after ${v.minutes} ${v.minutes === 1 ? "minute" : "minutes"} on the site.` : "They got in touch through the site.";
-  const others = f.closest.map((c) => `the ${c.name}${c.price ? ` (${c.price})` : ""}`);
-  const ready = [f.car && f.carForSale && `the ${f.car}`, ...others].filter(Boolean).join(", ");
-  const sold = f.car && f.carForSale === false ? `The ${f.car} is no longer for sale. ` : ""; // sold or reserved: the facts do not say which
-  const have = ready ? `${sold}Have ready: ${ready}.` : `${sold}Nothing close is in stock right now: ask what would suit them.`;
+    ? `Wants ${v.pattern.replace(/^Mostly /, "")}${trade}${f.car ? `, asked about the ${f.car}` : ""}.`
+    : f.car ? `Wants the ${f.car}${trade}${seen.length ? `, also opened the ${seen.slice(0, 2).join(" and the ")}` : ""}.`
+    : v.minutes > 0 ? `Got in touch after ${v.minutes} ${v.minutes === 1 ? "minute" : "minutes"} on the site${trade}.` : `Got in touch through the site${trade}.`;
+  const suggest = [...(f.car && f.carForSale ? [{ name: f.car, price: undefined }] : []), ...f.closest].map((c) => `- ${c.name}${c.price ? `, ${c.price}` : ""}`);
+  const sold = f.car && f.carForSale === false ? `The ${f.car} is no longer for sale.` : ""; // sold or reserved: the facts do not say which
+  const cars = suggest.length ? ["Cars to suggest:", ...suggest].join(BR) : "Nothing close is in stock right now: ask what would suit them.";
   const topic = f.car ?? v.cars[0]?.name;
   const open = `Open with: "Hi, it's ${f.dealer}. ${topic ? `You were looking at the ${topic} on our site.` : "You were in touch through our site."} Is now a good time for a quick chat about it?"`;
   const did = v.tools.map((t) => t[0]!.toLowerCase() + t.slice(1).replace(": ", " at "));
   const figures = v.tools.some((t) => /finance|trade-in/.test(t)) ? " Have the figures to hand." : "";
   const tools = did.length ? `They also ${[did.slice(0, -1).join(", "), did.at(-1)].filter(Boolean).join(" and ")}.${figures}` : "";
-  return lines(want, have, open, tools);
+  return lines(want, sold, cars, open, tools);
 }
 
 export function mockText<T extends Task>(task: T, facts: FactsOf[T], adjust?: Adjust, current = ""): string {

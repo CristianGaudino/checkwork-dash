@@ -7,9 +7,11 @@ describe("outcomeOf", () => {
     expect(outcomeOf("Mark appointment set: Mary Byrne")).toBe("Appointment set");
     expect(outcomeOf("Spam: Mary Byrne")).toBe("Spam");
     expect(outcomeOf("Close: Duplicate, Mary Byrne")).toBe("Closed");
+    expect(outcomeOf("Won: Mary Byrne")).toBe("Won");
+    expect(outcomeOf("Lost: Price, Mary Byrne")).toBe("Lost");
   });
   it("is nothing for a press that keeps the row", () => {
-    for (const l of ["More for Mary Byrne", "Not spam: Mary Byrne", "Call Mary Byrne", "", null, undefined]) expect(outcomeOf(l)).toBeUndefined();
+    for (const l of ["More for Mary Byrne", "Close lead: Mary Byrne", "Not spam: Mary Byrne", "Call Mary Byrne", "", null, undefined]) expect(outcomeOf(l)).toBeUndefined();
   });
 });
 

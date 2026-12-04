@@ -7,7 +7,7 @@ import { logActivity } from "@/lib/admin/activity";
 import { CLAIM_STATUSES, CLAIM_STATUS_LABELS, claimsStore, coverEnds, leadsStore, salesStore } from "@/lib/admin/collections";
 import { dublinDay, fmtEur } from "@/lib/admin/format";
 import { newId } from "@/lib/admin/ids";
-import { appendNote } from "@/lib/admin/notes";
+import { appendNote, changeNote } from "@/lib/admin/notes";
 import { BAD_COST, parseCost } from "@/lib/admin/margins";
 import { fieldErrors, isoDay, type FormState } from "@/lib/admin/validation";
 import { tooLong } from "@/lib/leads/constants";
@@ -69,6 +69,22 @@ export async function addClaimNoteAction(id: string, data: FormData) {
   const claim = await appendNote(claimsStore, id, data);
   if (!claim) return;
   await logActivity("customers", "Added a note to the warranty claim", carRef(claim)); // never the note itself
+  paths(id);
+}
+
+// A note on the claim changed or deleted (#298), by who wrote it or an owner or manager (changeNote). Logged without the note.
+export async function editClaimNoteAction(id: string, data: FormData) {
+  await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
+  const claim = await changeNote(claimsStore, id, data);
+  if (!claim) return { error: "That note can't be changed." };
+  await logActivity("customers", "Edited a note on the warranty claim", carRef(claim));
+  paths(id);
+}
+export async function deleteClaimNoteAction(id: string, data: FormData) {
+  await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
+  const claim = await changeNote(claimsStore, id, data, true);
+  if (!claim) return { error: "That note can't be deleted." };
+  await logActivity("customers", "Deleted a note on the warranty claim", carRef(claim));
   paths(id);
 }
 

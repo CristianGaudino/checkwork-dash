@@ -33,16 +33,14 @@ test("open a lead, change who has it and its status, add a note", async ({ page 
   await expect(page).toHaveURL(/view=all/);
   await page.getByRole("list", { name: "Leads" }).getByRole("listitem").first().getByRole("link").first().click();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  // Where it stands and Salesperson are drop-downs (#135, #136); a note is written in the house dialog (#138).
+  // Where it stands and Salesperson are the browser's drop-downs (#135, #136, #298); a note is written in the house dialog (#138).
   const stage = page.getByLabel("Where it stands");
-  await stage.click();
-  await page.getByRole("option", { name: "Contacted", exact: true }).click();
-  await expect(stage).toHaveValue("Contacted");
+  await stage.selectOption({ label: "Contacted" });
+  await expect(stage).toHaveValue("contacted");
   await expect(page.getByTestId("toast")).toContainText(": Contacted");
   const who = page.getByRole("combobox", { name: "Salesperson" });
-  await who.click();
-  await page.getByRole("listbox").getByRole("option").nth(1).click(); // the list's, not the demo bar's select
-  await expect(who).not.toHaveValue("No one yet");
+  await who.selectOption({ index: 1 });
+  await expect(who).not.toHaveValue("");
   await page.getByRole("button", { name: "Add note" }).click();
   const dialog = page.getByRole("dialog", { name: "Add a note" });
   await dialog.getByLabel("Note").fill("Called, will visit on Saturday.");
@@ -88,21 +86,21 @@ test("the list opens with what to answer now, and a lead moves on a step from it
   const to = (await mark.textContent())!.trim().replace(/^Mark /, "");
   // The lead's own page, in a second tab: its stage is what the store holds.
   const lead = await context.newPage();
-  const status = () => lead.getByLabel("Where it stands");
+  const status = () => lead.getByLabel("Where it stands").locator("option:checked");
   await lead.goto(href);
-  const before = await status().inputValue();
+  const before = await status().textContent();
   await mark.click();
   await expect(page.getByTestId("toast")).toContainText(new RegExp(to, "i"));
   await page.getByTestId("toast").hover(); // held, as a person does, so its six seconds cannot run out before Undo
   await lead.reload();
-  await expect(status()).toHaveValue(new RegExp(`^${to}$`, "i"));
+  await expect(status()).toHaveText(new RegExp(`^${to}$`, "i"));
   // The step takes it off the list: the row stays where it was, saying what it became, its buttons gone.
   await expect(row.getByText(new RegExp(`^${to}$`, "i"))).toBeVisible();
   await expect(row.getByRole("button")).toHaveCount(0);
   // The pressed button went with them: the word keeps the focus, so the next Tab goes on from this row, not the top of the page.
   await expect(row.locator("[data-held]")).toBeFocused();
   await page.getByTestId("toast").getByRole("button", { name: "Undo" }).click();
-  await expect.poll(async () => (await lead.reload(), await status().inputValue())).toBe(before);
+  await expect.poll(async () => (await lead.reload(), await status().textContent())).toBe(before);
   await expect(more).toBeVisible(); // back to normal
 });
 
@@ -113,23 +111,19 @@ test("a step pressed on a lead someone moved already is refused, and the row is 
   const href = (await todo.getByRole("listitem").nth(3).locator('a[href^="/leads/lead-"]').first().getAttribute("href"))!;
   const row = todo.getByRole("listitem").filter({ has: page.locator(`a[href="${href}"]`) });
   await row.getByRole("button", { name: /^More for / }).click();
-  // Meanwhile a colleague marks it lost on its own page.
+  // Meanwhile a colleague closes it as lost on its own page (Close lead, #298).
   const lead = await context.newPage();
   await lead.goto(href);
-  const stage = lead.getByLabel("Where it stands");
-  const before = await stage.inputValue();
-  await stage.click();
-  await lead.getByRole("option", { name: "Lost", exact: true }).click();
-  await expect(stage).toHaveValue("Lost");
-  await expect(lead.getByLabel("Why was it lost?")).toBeVisible(); // the page has the saved stage, so the next pick is not stale
+  await lead.getByRole("button", { name: /^Close lead/ }).click();
+  await lead.getByRole("dialog", { name: "Close lead" }).getByRole("button", { name: /^Lost: Stopped replying/ }).click();
+  await expect(lead.getByText("Lost: Stopped replying.")).toBeVisible(); // the page has the saved stage, so the next pick is not stale
   await row.getByRole("button", { name: /^Mark / }).click();
   await expect(page.getByTestId("toast")).toContainText("Someone changed this already");
   // The refresh takes it off the list as lost; it is not held as done, which it is not.
   await expect(row).toHaveCount(0);
-  // Put it back by its stage, not the toast's Undo, which may have closed by now under a loaded run.
-  await stage.click();
-  await lead.getByRole("option", { name: before, exact: true }).click();
-  await expect.poll(async () => (await lead.reload(), await stage.inputValue())).toBe(before);
+  // Put it back with Reopen, not the toast's Undo, which may have closed by now under a loaded run.
+  await lead.getByRole("button", { name: "Reopen" }).click();
+  await expect(lead.getByLabel("Where it stands")).toBeVisible();
 });
 
 test("a lead marked spam from To answer now stays in place as Spam until reload, leaves the Overview count, and Undo brings it back (#56, #94)", async ({ page, context }) => {
@@ -162,17 +156,43 @@ test("a lead marked spam from To answer now stays in place as Spam until reload,
   await expect.poll(async () => (await page.reload(), row.count())).toBe(1);
 });
 
-test("a closed lead says why, and Reopen puts back the status it had (#55)", async ({ page }) => {
+test("Close lead asks how it ended and why, says so, and Reopen puts back the status it had (#55, #298)", async ({ page }) => {
   await page.goto("/leads/lead-4002"); // a lead already answered, which no other spec changes
   const group = page.getByRole("group", { name: "Status" });
   const stage = page.getByLabel("Where it stands");
-  await expect(stage).toHaveValue("Contacted");
-  await page.getByRole("button", { name: /^More for / }).click();
-  await page.getByRole("button", { name: /^Close: Duplicate/ }).click();
+  await expect(stage).toHaveValue("contacted");
+  // One way to end it: the stage holds the open steps only.
+  await expect(stage.locator("option")).toHaveText(["New", "Contacted", "Appointment set"]);
+  await page.getByRole("button", { name: /^Close lead/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Close lead" });
+  await expect(dialog.getByRole("region", { name: "Lost, because" }).getByRole("button")).toHaveCount(6);
+  await dialog.getByRole("button", { name: /^Close: Duplicate/ }).click();
+  await expect(dialog).toBeHidden();
   await expect(page.getByText("Closed: Duplicate. Not counted as a lost sale.")).toBeVisible();
   await expect(group.getByText(/^Where it stands/)).toHaveText(/Closed$/);
   await page.getByRole("button", { name: "Reopen" }).click();
-  await expect(stage).toHaveValue("Contacted");
+  await expect(stage).toHaveValue("contacted");
+  // Won, with Undo back to where it was.
+  await page.getByRole("button", { name: /^Close lead/ }).click();
+  await dialog.getByRole("button", { name: /^Won: / }).click();
+  await expect(page.getByText("Won.", { exact: true })).toBeVisible();
+  await page.getByTestId("toast").getByRole("button", { name: "Undo" }).click();
+  await expect(stage).toHaveValue("contacted");
+});
+
+test("Close lead from a row's menu holds the row as what it became (#298)", async ({ page }) => {
+  await page.setViewportSize({ width: 1263, height: 900 });
+  await page.goto("/leads");
+  const todo = page.getByRole("list", { name: "Leads" });
+  // The third row, clear of the rows other specs work at the same time.
+  const href = (await todo.getByRole("listitem").nth(2).locator('a[href^="/leads/lead-"]').first().getAttribute("href"))!;
+  const row = todo.getByRole("listitem").filter({ has: page.locator(`a[href="${href}"]`) });
+  await row.getByRole("button", { name: /^More for / }).click();
+  await row.getByRole("button", { name: /^Close lead/ }).click();
+  await page.getByRole("dialog", { name: "Close lead" }).getByRole("button", { name: /^Lost: Bought elsewhere/ }).click();
+  await expect(row.getByText("Lost", { exact: true })).toBeVisible();
+  await page.getByTestId("toast").getByRole("button", { name: "Undo" }).click();
+  await expect(row.getByRole("button", { name: /^More for / })).toBeVisible();
 });
 
 test("Book a test drive on a lead fills in their name and number", async ({ page }) => {

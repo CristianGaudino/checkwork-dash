@@ -1,18 +1,19 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LeadStatusBadge } from "@/components/admin/badges";
-import { Badge, EmptyState, PageHeader, Segmented, TableFooter, TableToolbar, WhoseSwitch, adminButton, pageOf, rowButtonStrong, type FilterGroup, type TaskUrgency } from "@/components/admin/kit";
+import { Badge, EmptyState, PageHeader, Segmented, TableFooter, TableToolbar, WhoseSwitch, adminButton, pageOf, rowButton, rowButtonStrong, type FilterGroup, type TaskUrgency } from "@/components/admin/kit";
 import { Suspense } from "react";
 import { PlusIcon } from "@/components/stock/icons";
 import { Fresh } from "@/components/Tween";
 import { Skeleton, TableBones } from "@/components/admin/Skeleton";
-import { CloseChoices, NextStatusButton, ReachButton, SpamButton } from "@/components/admin/LeadActions";
+import { NextStatusButton, ReachButton, SpamButton } from "@/components/admin/LeadActions";
+import { CloseLead } from "@/components/admin/CloseLead";
 import { firstReplies } from "@/lib/leads/first-replies";
 import { RowMenu } from "@/components/admin/RowMenu";
 import { HeldTasks, RowActions } from "@/components/admin/HeldTasks";
 import { card } from "@/components/ui";
 import { can, currentMember } from "@/lib/permissions";
-import { LEAD_SOURCES, LEAD_STATUSES, LEAD_STATUS_LABELS, LEAD_TYPE_LABELS, getSettings, leadsStore, type Lead } from "@/lib/admin/collections";
+import { LEAD_SOURCES, LEAD_STATUSES, LEAD_STATUS_LABELS, LEAD_TYPE_LABELS, canClose, getSettings, leadsStore, type Lead } from "@/lib/admin/collections";
 import { dublinDay, fmtAgo, fmtDate, fmtDay } from "@/lib/admin/format";
 import { SALES_LEAD_TYPES, answerNow, filterLeads, followUpDue, forPerson, isOpenLead, onLeadsList, leadFlag, leadsToAnswer, parseLeadFilter, possibleSpam, urgentFirst, type LeadTask } from "@/lib/admin/leads";
 import { TOPICS, leadTags } from "@/lib/leads/contact-topics";
@@ -190,7 +191,7 @@ function LeadRow({ lead: l, urgency, why, who, showStatus, flag, today, reply }:
 }
 
 // A lead row's menu (the row rule: the row shows its next action, the rest are here): the next step, Spam and Not spam (#56), and Close
-// with a reason (#55), each with Undo. A spam lead has Not spam only; a won, lost or closed one has none, so no menu.
+// lead (#298), which asks how it ended, each with Undo. A spam lead has Not spam only; a won, lost or closed one has none, so no menu.
 function LeadRowMenu({ lead: l }: { lead: Lead }) {
   if (l.status !== "spam" && !isOpenLead(l)) return null;
   return (
@@ -202,7 +203,7 @@ function LeadRowMenu({ lead: l }: { lead: Lead }) {
           <NextStatusButton lead={l} />
           <SpamButton lead={l} to="yes" />
           {possibleSpam(l) && <SpamButton lead={l} to="no" />}
-          <CloseChoices lead={l} />
+          {canClose(l) && <CloseLead lead={{ id: l.id, name: l.name, status: l.status, followUpOn: l.followUpOn }} className={rowButton} />}
         </>
       )}
     </RowMenu>

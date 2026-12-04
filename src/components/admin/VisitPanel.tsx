@@ -10,10 +10,10 @@ import { CHANNEL_LABELS } from "@/lib/visit-rules";
 
 // "This visit" on a lead (#34): what they did on the dealer's website before they got in touch, when they chose to send it. Folded on a
 // phone under one line that says the most (how long, how many cars, from where), open from 1024px (VisitFold). Only what is
-// there: a part with nothing in it is left out. Prepare me at the foot, for the AI brief.
-export function VisitPanel({ lead, stock }: { lead: { id: string; journey: Journey; channel?: string; carSlug?: string; carTitle?: string }; stock: Car[] }) {
+// there: a part with nothing in it is left out. `gone`: the titles of cars no longer in stock, from their sales. Prepare me at the foot, for the AI brief.
+export function VisitPanel({ lead, stock, gone }: { lead: { id: string; journey: Journey; channel?: string; carSlug?: string; carTitle?: string }; stock: Car[]; gone?: Record<string, string> }) {
   const j = lead.journey;
-  const { cars, pattern, searches, tools } = readVisit(j, stock, lead);
+  const { cars, pattern, searches, tools } = readVisit(j, stock, lead, gone);
   const line = [minutesText(j.minutes), cars.length > 0 && (cars.length === 1 ? "1 car" : `${cars.length} cars`), lead.channel && (lead.channel === CHANNEL_LABELS.direct ? "typed in" : `from ${lead.channel}`)].filter(Boolean).join(" · ");
   const label = "text-meta text-text-2";
 
