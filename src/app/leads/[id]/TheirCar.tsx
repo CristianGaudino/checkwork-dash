@@ -69,7 +69,7 @@ export function TheirCar({ car, selling, action, title = "Their car" }: { car: T
         )
       )}
       {/* Two to a row on a phone too, and only what is known, so four short facts never stack into a tall column of Not given. */}
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-3 empty:hidden">
         {facts.map(([label, value]) => (
           <div key={label} className="flex min-w-0 flex-col">
             <dt className="text-meta text-text-2">{label}</dt>
