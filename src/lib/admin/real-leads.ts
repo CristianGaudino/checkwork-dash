@@ -139,7 +139,7 @@ export async function mirrorLead(row: LeadRow, emailed = true, photos = 0, journ
   }
   if (m.lead) {
     await keepCustomer(row, "Website", row.consentAt.getTime());
-    await notify(noticeOfLead(m.lead, m.drive), row.consentAt.getTime(), eventOfLead(m.lead.type));
+    await notify(noticeOfLead(m.lead, m.drive), row.consentAt.getTime(), eventOfLead(m.lead.type), true);
     await alertStaffOnWhatsApp(m.lead);
   }
 }
