@@ -28,3 +28,8 @@ export function logSignIn({ step, outcome }: { step: SignInStep; outcome: SignIn
 export function logReviewAsk({ carId, outcome }: { carId: string; outcome: "review-ask-failed" }): void {
   console.error(JSON.stringify({ carId, outcome }));
 }
+
+// An email that went to some of its addresses and not others (src/lib/leads/mail.ts sendTo): the counts only, never an address.
+export function logPartialSend({ sent, failed }: { sent: number; failed: number }): void {
+  console.error(JSON.stringify({ mail: "partly sent", sent, failed }));
+}

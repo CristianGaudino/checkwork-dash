@@ -4,6 +4,7 @@ import { carEditSummary } from "@/lib/admin/activity-text";
 import { getSettings, leaderEmails, salesStore, undoSale } from "@/lib/admin/collections";
 import { defineCollection } from "@/lib/admin/docs";
 import { dublinDay } from "@/lib/admin/format";
+import { releaseLease, takeLease } from "@/lib/admin/job-state";
 import { carTitleOf } from "@/lib/admin/seed-data";
 import { adminCars, removeCar, saveCar, updateCar } from "@/lib/admin/stock-admin";
 import { sendTo } from "@/lib/leads/mail";
@@ -61,7 +62,20 @@ const problems = (site: string): Record<Exclude<FeedResult, { ok: true }>["reaso
 
 const ref = (c: Car) => ({ kind: "car" as const, id: c.id, label: carTitleOf(c) });
 
+// One sync at a time per dealer: while one holds the lease (the cron's run, Sync now), another changes nothing and returns the status as it
+// is. Longer than a sync takes, so one that dies part way frees it before the next cron run.
+const LEASE = 5 * MINUTE;
 export async function runSync({ force = false, now = Date.now() } = {}): Promise<SyncStatus> {
+  const lease = await takeLease("donedeal-sync", now, LEASE);
+  if (!lease) return syncStatus();
+  try {
+    return await syncOnce(force, now);
+  } finally {
+    await releaseLease("donedeal-sync", lease);
+  }
+}
+
+async function syncOnce(force: boolean, now: number): Promise<SyncStatus> {
   const prev = await syncStatus();
   const { site } = await listing();
   const feed: FeedResult = await fetchListings().catch(() => ({ ok: false, reason: "failed" }) as const);
@@ -79,8 +93,6 @@ export async function runSync({ force = false, now = Date.now() } = {}): Promise
     return failed(latest, problemOf("not-connected", latest), false, now, site);
   }
   // Car by car: one that cannot be saved (an ad whose address clashes with another car's) is skipped and counted, never stops the rest.
-  // shortcut: a cron run and Sync now at the same moment both apply the plan; the stock ends the same but the history shows each change
-  // twice. Fine while syncs take seconds; add a lock if it shows up.
   // A car changed here since the plan read it (marked sold, withdrawn) or deleted is left alone: the next sync plans it again.
   let skipped = 0;
   const apply = async (car: Car, summary: string, before?: Car) => {

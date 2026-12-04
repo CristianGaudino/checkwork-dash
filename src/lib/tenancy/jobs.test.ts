@@ -8,7 +8,7 @@ vi.mock("./directory", async (orig) => {
   return { ...real, dealerById: (id: string) => (reads.n++, real.dealerById(id)) };
 });
 const { dealerJob } = await import("./jobs");
-const { runForDealers } = await import("./run-jobs");
+const { heartbeatUrl, runForDealers, scheduledRun, syncsHere } = await import("./run-jobs");
 const { currentDealer } = await import("./current");
 
 const call = (dealer: string, key = "k") => new Request(`https://x/api/job?dealer=${dealer}`, { method: "POST", headers: { authorization: `Bearer ${key}` } });
@@ -30,6 +30,13 @@ describe("a scheduled job's route", () => {
     reads.n = 0;
     await dealerJob(call("test-motors"), async () => ({ dealer: (await currentDealer()).id }));
     expect(reads.n).toBe(1);
+  });
+
+  it("answers 500 with its counts when an email did not go, so the Worker counts it as failed", async () => {
+    vi.stubEnv("CRON_KEY", "k");
+    const res = await dealerJob(call("test-motors"), async () => ({ sent: 1, failed: 1 }));
+    expect([res.status, await res.json()]).toEqual([500, { sent: 1, failed: 1 }]);
+    expect((await dealerJob(call("test-motors"), async () => ({ sent: 2 }))).status).toBe(200);
   });
 
   it("answers 404 when the job does not apply to that dealer", async () => {
@@ -54,5 +61,53 @@ describe("a job for every dealer", () => {
     expect(error.mock.calls.map((c) => c[0])).toEqual(['{"job":"purge-leads","dealer":"b","error":"failed"}']);
     log.mockRestore();
     error.mockRestore();
+  });
+});
+
+describe("the 15-minute sync's dealers", () => {
+  it("are those whose stock comes from a listing site, and demo dealers", () => {
+    expect(syncsHere({ demo: false, profile: JSON.stringify({ stock: { source: "donedeal" } }) })).toBe(true);
+    expect(syncsHere({ demo: false, profile: JSON.stringify({ stock: { source: "checkwork" } }) })).toBe(false);
+    expect(syncsHere({ demo: false, profile: "{}" })).toBe(false);
+    expect(syncsHere({ demo: false, profile: "not json" })).toBe(false);
+    expect(syncsHere({ demo: true, profile: "{}" })).toBe(true);
+  });
+});
+
+describe("a scheduled run's heartbeat", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const pings = () => {
+    const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => new Response("OK"));
+    vi.stubGlobal("fetch", fetch);
+    return fetch;
+  };
+
+  it("pings the cron's check, or its /fail when anything failed", () => {
+    expect(heartbeatUrl("https://hc-ping.com/key/", "morning", 0)).toBe("https://hc-ping.com/key/morning");
+    expect(heartbeatUrl("https://hc-ping.com/key", "morning", 2)).toBe("https://hc-ping.com/key/morning/fail");
+  });
+
+  it("is pinged with the fail count, and the run then fails if any job did", async () => {
+    const fetch = pings();
+    await scheduledRun("https://hc-ping.com/key", "nightly", async () => 0);
+    await expect(scheduledRun("https://hc-ping.com/key", "nightly", async () => 2)).rejects.toThrow("2 job run(s) failed");
+    expect(fetch.mock.calls.map(([url, init]) => [url, init?.body])).toEqual([
+      ["https://hc-ping.com/key/nightly", "0 failed"],
+      ["https://hc-ping.com/key/nightly/fail", "2 failed"],
+    ]);
+  });
+
+  it("counts a run that throws (no CRON_KEY) as failed, and a ping that fails never hides the run's own result", async () => {
+    const fetch = pings();
+    fetch.mockRejectedValue(new Error("offline"));
+    await expect(scheduledRun("https://hc-ping.com/key", "morning", async () => Promise.reject(new Error("CRON_KEY is not set")))).rejects.toThrow("CRON_KEY is not set");
+    expect(fetch.mock.calls[0][0]).toBe("https://hc-ping.com/key/morning/fail");
+    await scheduledRun("https://hc-ping.com/key", "morning", async () => 0);
+  });
+
+  it("is not pinged with no HEARTBEAT_URL", async () => {
+    const fetch = pings();
+    await scheduledRun(undefined, "morning", async () => 0);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

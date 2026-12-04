@@ -3,10 +3,11 @@ import type { Lead, TeamMember } from "./collections";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => ({ get: () => null }) }));
-const sendTo = vi.fn<(to: string[], mail: { subject: string; text: string }) => Promise<void>>(async () => {});
+const sendTo = vi.fn<(to: string[], mail: { subject: string; text: string }) => Promise<{ sent: number; failed: number }>>(async (to) => ({ sent: to.length, failed: 0 }));
 vi.mock("@/lib/leads/mail", () => ({ sendTo }));
 const { digestGroups, sendFollowUpDigest } = await import("./follow-up-digest");
 const { leadsStore, settingsStore, getSettings } = await import("./collections");
+const { jobState } = await import("./job-state");
 
 const team: TeamMember[] = [
   { id: "1", name: "Aoife", email: "aoife@x.example", role: "Owner" },
@@ -47,14 +48,28 @@ describe("sendFollowUpDigest", () => {
     const lead = (await leadsStore.list()).find((l) => l.status === "contacted")!;
     await leadsStore.put({ ...lead, followUpOn: "2020-01-01", assignedTo: undefined });
     sendTo.mockClear();
+    await jobState.reset();
     const { sent } = await sendFollowUpDigest();
     expect(sent).toBe(sendTo.mock.calls.length);
     expect(sent).toBeGreaterThan(0);
     const [, mail] = sendTo.mock.calls[0];
     expect(mail.subject).toMatch(/follow-ups? today$/);
     expect(mail.text).toContain(`/leads/`);
+    await jobState.reset();
     sendTo.mockRejectedValueOnce(new Error("down"));
     vi.spyOn(console, "error").mockImplementation(() => {});
-    expect((await sendFollowUpDigest()).sent).toBe(sent - 1);
+    expect(await sendFollowUpDigest()).toEqual({ sent: sent - 1, failed: 1 });
+  });
+  it("goes once a day: a re-run the same day sends only to whoever it missed", async () => {
+    await jobState.reset();
+    sendTo.mockClear();
+    sendTo.mockRejectedValueOnce(new Error("down"));
+    const first = await sendFollowUpDigest();
+    expect(first.failed).toBe(1);
+    const missed = sendTo.mock.calls[0][0];
+    sendTo.mockClear();
+    expect(await sendFollowUpDigest()).toEqual({ sent: 1 });
+    expect(sendTo.mock.calls.map((c) => c[0])).toEqual([missed]);
+    expect(await sendFollowUpDigest()).toEqual({ sent: 0 });
   });
 });

@@ -71,6 +71,16 @@ describe("the DoneDeal sync", () => {
     expect(s.problem).toBeUndefined();
   });
 
+  it("changes nothing while another sync holds the lease (the cron's and Sync now at once)", async () => {
+    const { takeLease, releaseLease } = await import("@/lib/admin/job-state");
+    const before = await syncStatus();
+    const held = await takeLease("donedeal-sync", Date.now(), MINUTE);
+    feed = async () => ({ ok: true, listings: [] }); // would take every car down
+    expect(await runSync()).toEqual(before);
+    expect((await forSale()).length).toBeGreaterThan(0);
+    await releaseLease("donedeal-sync", held);
+  });
+
   it("writes each change to the stock and the activity history, as the sync", async () => {
     const [a, b, ...rest] = await forSale();
     const fresh: Car = { ...a, id: "dd-1", slug: "ford-focus-dd-1" };
