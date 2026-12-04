@@ -111,6 +111,9 @@ secrets.
 7. Set their contract as signed, in production (and on dev if you want Billing there to match): the term, 1 or 2 years, and the free first month if they have one (`PUT /api/owner/v1/dealers/<id>/billing` with `{"term": 2, "freeMonth": "2026-12"}`,
    `docs/owner-api.md`, "Dealer contract term"). Without it a dealer is on 1 year with no free month.
 
+The new database is in the nightly backup from the next run, with nothing to do: the backup reads `wrangler.jsonc`. Restoring one
+dealer: `docs/backups.md`.
+
 ## A dealer whose stock is synced (DoneDeal or CarsIreland)
 
 DoneDeal's API is for the dealer's own site, with their written consent, and its key is given per dealer (CarsIreland works the same way).
@@ -137,8 +140,9 @@ When a synced dealer leaves Checkwork or withdraws consent, their synced data go
 ## Every deploy
 
 `npm run deploy` (dev) and `npm run deploy:prod` (production) run them for you (`scripts/deploy.mjs`). By hand: `npm run db:migrate` applies
-the dealer migrations to every dealer database bound in that environment (`scripts/migrate-dealers.mjs`; one that fails is reported and
-the rest still run), `npm run directory:migrate` the directory's; add `:prod` for production. Both folders are additive only
+the dealer migrations to every dealer database bound in that environment, four at a time (`scripts/migrate-dealers.mjs`; one that
+fails is reported and the rest still run), `npm run directory:migrate` the directory's; add `:prod` for production. Each database's Time
+Travel bookmark is printed before it is migrated, to undo a migration with (`docs/backups.md`). Both folders are additive only
 (`scripts/check-migrations.sh`).
 
 ## Changing a dealer's profile
