@@ -1,13 +1,13 @@
 import "server-only";
 import { resetSyncStatus } from "@/lib/donedeal/sync";
 import { resetActivity } from "./activity";
-import { DEALER_COLLECTIONS, reservationsStore } from "./collections";
+import { DEALER_COLLECTIONS, TEAM_SEED, reservationsStore } from "./collections";
 import { noticesStore, readsStore } from "./notifications";
 import { sentAlertsStore, usageStore } from "@/lib/billing/usage";
 import { billsStore } from "@/lib/billing/bills";
 import { feedbackStore, helpStore } from "./help";
 import { currentDealer, dealerBucket } from "@/lib/tenancy/current";
-import { DEMO_DEALER, patchDealer } from "@/lib/tenancy/directory";
+import { DEMO_DEALER, patchDealer, putMember } from "@/lib/tenancy/directory";
 import { DEMO_NAME } from "@/lib/tenancy/profile";
 import { adminCars, updateCar } from "./stock-admin";
 import { messagesStore, staffStore } from "@/lib/whatsapp/store";
@@ -20,6 +20,8 @@ export async function resetDemoRecords() {
   if (!dealer.demo) throw new Error("Not a demo dealer"); // a real dealer's records are never put back to a seed
   // The made-up business's facts too, which a visitor may have changed in Settings.
   await patchDealer(dealer.id, dealer.id === DEMO_DEALER ? DEMO_NAME : dealer.name, null);
+  // The made-up team's names and roles in the directory, so they match the seeded leads again. The real people keep theirs.
+  for (const t of TEAM_SEED) await putMember(dealer.id, t.email, t.role, t.name);
   // The usage, bills and Help records too, so the Billing page's month and bills are dated from today and a reached limit is lifted (not the demo's real AI use, a `real-` record: that is real Claude, so its cap holds all month).
   for (const c of [...DEALER_COLLECTIONS, noticesStore, readsStore, usageStore, sentAlertsStore, billsStore, helpStore, feedbackStore, messagesStore, staffStore, carHistoryStore, historyCache]) await c.reset();
   // The deposits are back to the seed, so the Reserved marks follow them (the mark is on the car, which the reset keeps): on the cars with a

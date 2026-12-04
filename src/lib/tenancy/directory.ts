@@ -12,7 +12,7 @@ import { quiet as quietDb } from "@/lib/db/quiet";
 // demo). The only place that answers who may open which dealer (src/lib/tenancy/current.ts).
 // `profile`: the dealer's facts, plan, stock source and rules (profile.ts), read with the dealer, so it costs no second read.
 export type Dealer = { id: string; name: string; binding: string; demo: boolean; status: "active" | "paused"; createdAt: number; profile: DealerProfile };
-export type Member = { dealerId: string; email: string; role: Role; addedAt: number };
+export type Member = { dealerId: string; email: string; role: Role; name?: string | null; addedAt: number }; // name: empty shows the email
 
 // D1 or memory, for the whole app at once: with the directory bound (the Worker) every store is D1 and a dealer whose database is missing
 // fails; with no Cloudflare bindings at all (next dev, next start for the E2E run, unit tests) every store is in memory, kept per dealer.
@@ -31,11 +31,11 @@ const SEED_DEALERS: Row[] = [
 // The demo's made-up team (TEAM_SEED in src/lib/admin/collections.ts) and the open app's person, who is at both dealers.
 const SEED_MEMBERS: Member[] = [
   ...[
-    ["aoife@example.com", "Owner"],
-    ["conor@example.com", "Sales"],
-    ["niamh@example.com", "Finance"],
-    ["ciara@example.com", "Manager"],
-  ].map(([email, role], i): Member => ({ dealerId: DEMO_DEALER, email, role: role as Role, addedAt: i })),
+    ["aoife@example.com", "Owner", "Aoife Brennan"],
+    ["conor@example.com", "Sales", "Conor Doyle"],
+    ["niamh@example.com", "Finance", "Niamh Kavanagh"],
+    ["ciara@example.com", "Manager", "Ciara Walsh"],
+  ].map(([email, role, name], i): Member => ({ dealerId: DEMO_DEALER, email, role: role as Role, name, addedAt: i })),
   { dealerId: DEMO_DEALER, email: DEV_EMAIL, role: "Owner", addedAt: 10 },
   { dealerId: "test-motors", email: DEV_EMAIL, role: "Owner", addedAt: 11 },
 ];
@@ -130,17 +130,18 @@ export async function membersOf(dealerId: string): Promise<Member[]> {
   return (await quiet(db().select().from(members).where(eq(members.dealerId, dealerId)).orderBy(asc(members.addedAt)), "membersOf")).map(toMember);
 }
 
-// Adds the person, or changes their role. Lower case, so a signed-in address always matches.
-export async function putMember(dealerId: string, email: string, role: Role): Promise<void> {
+// Adds the person, or changes their role, and their name when one is given (undefined keeps it). Lower case, so a signed-in address always matches.
+export async function putMember(dealerId: string, email: string, role: Role, name?: string | null): Promise<void> {
   const e = email.trim().toLowerCase();
+  const set = name === undefined ? { role } : { role, name: name?.trim() || null };
   if (!hasD1()) {
     const m = mem();
     const cur = m.members.find((x) => x.dealerId === dealerId && x.email === e);
-    if (cur) cur.role = role;
-    else m.members.push({ dealerId, email: e, role, addedAt: Date.now() });
+    if (cur) Object.assign(cur, set);
+    else m.members.push({ dealerId, email: e, name: null, ...set, addedAt: Date.now() });
     return;
   }
-  await quiet(db().insert(members).values({ dealerId, email: e, role }).onConflictDoUpdate({ target: [members.dealerId, members.email], set: { role } }), "putMember");
+  await quiet(db().insert(members).values({ dealerId, email: e, ...set }).onConflictDoUpdate({ target: [members.dealerId, members.email], set }), "putMember");
 }
 
 export async function removeMember(dealerId: string, email: string): Promise<void> {

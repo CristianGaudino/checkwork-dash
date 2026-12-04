@@ -61,7 +61,7 @@ One JSON file per dealer, kept **outside the repo** (it is the dealer's, and the
 {
   "id": "example-motors",
   "name": "Example Motors",
-  "staff": [{ "email": "owner@example.com", "role": "Owner" }, { "email": "sales@example.com", "role": "Sales" }],
+  "staff": [{ "name": "Aoife Brennan", "email": "owner@example.com", "role": "Owner" }, { "name": "Conor Doyle", "email": "sales@example.com", "role": "Sales" }],
   "logo": { "onLight": "example-motors-logo-on-light.svg", "onDark": "example-motors-logo.svg" },
   "siteKey": "Main website",
   "contract": { "term": 2, "freeMonth": "2026-12" },
@@ -69,6 +69,7 @@ One JSON file per dealer, kept **outside the repo** (it is the dealer's, and the
     "siteUrl": "https://www.example.com",
     "phone": "+353 45 000 000",
     "email": "sales@example.com",
+    "vatNumber": "IE1234567T",
     "address": { "street": "Main Street", "town": "Naas", "county": "Co. Kildare", "eircode": "W91 XXXX" },
     "hours": [{ "day": "Monday", "opens": "09:00", "closes": "18:00" }, { "day": "Tuesday", "opens": "09:00", "closes": "18:00" }, { "day": "Wednesday", "opens": "09:00", "closes": "18:00" }, { "day": "Thursday", "opens": "09:00", "closes": "18:00" }, { "day": "Friday", "opens": "09:00", "closes": "18:00" }, { "day": "Saturday", "opens": "10:00", "closes": "16:00" }, { "day": "Sunday" }],
     "plan": "both",
@@ -80,13 +81,15 @@ One JSON file per dealer, kept **outside the repo** (it is the dealer's, and the
 ```
 
 - `id`: a slug; its binding is the id in capitals with underscores (`DB_EXAMPLE_MOTORS`). `name`: the business name.
-- `staff`: the first people, each with a role (`Owner`, `Manager`, `Sales` or `Finance`), at least one Owner. The owner adds the rest
-  later in Settings, Team.
+- `staff`: the first people, each with a name (what the dashboard calls them), an email and a role (`Owner`, `Manager`, `Sales` or
+  `Finance`), at least one Owner. The owner adds the rest later in Settings, Team. The name is kept in the directory with the membership.
 - `profile`: their facts, plan, stock source and rules (every field: `src/lib/tenancy/profile.ts`; "Each dealer's profile" in
   `docs/dealer-admin.md`). Leave out what they do not have; anything left out is the default (the dashboard alone, stock kept here, the
   usual rules, no website). `plan` is what they pay for (`website`, `dashboard` or `both`), a billing fact only: every dealer has every
   part (#212). `stock.source` is `checkwork` (kept here) or `donedeal` (synced from `stock.listingSite`, `DoneDeal` or `CarsIreland`,
   with `stock.listingUrl` their page there: see below before setting it). `placeId`: their Google place, for their reviews.
+  `vatNumber` (optional): their Irish VAT number (`IE1234567T`; spaces, lower case and the old form are fine, it is kept as `IE` and
+  the number). It shows in Settings, Business and on their bills; they can change it there.
 - `logo` (optional): the files of their wide logo for a light and a dark background, `.svg`, `.png` or `.webp`, paths from the
   onboarding file. Without one the menu shows the name.
 - `siteKey` (optional): if their website is ours, the label of its website key (`docs/site-api.md`).

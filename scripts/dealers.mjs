@@ -77,26 +77,37 @@ export const wrangler = (...args) => execFileSync("npx", ["wrangler", ...args], 
 
 // A dealer's profile from a JSON file (src/lib/tenancy/profile.ts has every field): an object whose keys are the profile's, so a typo is
 // caught here rather than ignored by the app. Returned as the JSON text the directory keeps.
-export const PROFILE_KEYS = ["siteUrl", "phone", "email", "address", "hours", "social", "logo", "mark", "plan", "stock", "rules", "placeId", "leadEmail"];
+export const PROFILE_KEYS = ["siteUrl", "phone", "email", "address", "hours", "social", "logo", "mark", "plan", "stock", "rules", "placeId", "leadEmail", "vatNumber"];
 export const readProfile = (path) => checkProfile(JSON.parse(readFileSync(path, "utf8")), path);
 export function checkProfile(p, where) {
   if (!p || typeof p !== "object" || Array.isArray(p)) throw new Error(`${where} is not a JSON object`);
-  const unknown = Object.keys(p).filter((k) => !PROFILE_KEYS.includes(k));
+  const unknown = Object.keys(p).filter((k) => !PROFILE_KEYS.includes(k)); // vatNumber: kept as vatNumberOf gives it
   if (unknown.length) throw new Error(`Not profile fields: ${unknown.join(", ")} (the fields: ${PROFILE_KEYS.join(", ")})`);
   // The plan billed (src/lib/billing/rules.ts PLANS): a billing fact only, every dealer sees every part.
   if (p.plan !== undefined && !["website", "dashboard", "both"].includes(p.plan)) throw new Error('plan must be "website", "dashboard" or "both"');
   // Shown as links and images: the website and the listing page on https, the logo and mark from this app (its image policy).
   for (const [k, v] of [["siteUrl", p.siteUrl], ["stock.listingUrl", p.stock?.listingUrl]]) if (v && !/^https:\/\/[^\s"<>]+$/.test(v)) throw new Error(`${k} must be an https address`);
   for (const [k, v] of [["logo.onLight", p.logo?.onLight], ["logo.onDark", p.logo?.onDark], ["mark", p.mark]]) if (v && !/^\/[\w./-]+$/.test(v)) throw new Error(`${k} must be a path on this app, like ${LOGO_ROUTE}brand/logo-on-light-<hash>.svg`);
+  if (p.vatNumber !== undefined) {
+    const vat = typeof p.vatNumber === "string" ? vatNumberOf(p.vatNumber) : null;
+    if (!vat) throw new Error("vatNumber must be an Irish VAT number, like IE1234567T");
+    p = { ...p, vatNumber: vat };
+  }
   return JSON.stringify(p);
 }
+// An Irish VAT number as the app keeps it (IE1234567T), or null: the same pattern as vatNumberOf in src/lib/tenancy/profile.ts.
+export const vatNumberOf = (v) => {
+  const s = v.toUpperCase().replace(/[\s.-]/g, "");
+  return /^(IE)?(\d{7}[A-Z]{1,2}|\d[A-Z+*]\d{5}[A-Z])$/.test(s) ? (s.startsWith("IE") ? s : `IE${s}`) : null;
+};
 // SQL text in single quotes.
 export const sqlText = (v) => `'${String(v).replaceAll("'", "''")}'`;
-// The directory rows of a new dealer and its people ([email, role] pairs), as add-dealer.mjs and onboard.mjs write them. INSERT OR IGNORE:
-// an existing dealer or member is left as it is, so either script may run again. `profile` is the JSON text (readProfile, checkProfile).
+// The directory rows of a new dealer and its people ([email, role, name?]; with no name their email shows), as add-dealer.mjs and onboard.mjs
+// write them. INSERT OR IGNORE: an existing dealer or member is left as it is, so either script may run again. `profile` is the JSON text
+// (readProfile, checkProfile).
 export const membersSql = (id, people, now = Date.now()) =>
-  people.map(([e, role], i) => `INSERT OR IGNORE INTO members (dealer_id, email, role, added_at) VALUES (${sqlText(id)}, ${sqlText(e)}, ${sqlText(role)}, ${now + i});`).join("\n");
-/** @param {{ id: string, name: string, demo?: boolean, profile?: string, people?: [string, string][], now?: number }} d */
+  people.map(([e, role, name], i) => `INSERT OR IGNORE INTO members (dealer_id, email, role, name, added_at) VALUES (${sqlText(id)}, ${sqlText(e)}, ${sqlText(role)}, ${name ? sqlText(name) : "NULL"}, ${now + i});`).join("\n");
+/** @param {{ id: string, name: string, demo?: boolean, profile?: string, people?: string[][], now?: number }} d */
 export const dealerSql = ({ id, name, demo = false, profile = "{}", people = [], now = Date.now() }) =>
   [
     `INSERT OR IGNORE INTO dealers (id, name, binding, demo, status, created_at, profile) VALUES (${sqlText(id)}, ${sqlText(name)}, ${sqlText(bindingOf(id))}, ${demo ? 1 : 0}, 'active', ${now}, ${sqlText(profile)});`,
@@ -235,12 +246,14 @@ export function checkOnboarding(o, where) {
   if (unknown.length) throw new Error(`Not onboarding fields: ${unknown.join(", ")}`);
   if (typeof o.id !== "string" || !DEALER_ID.test(o.id) || o.id.length > 64) throw new Error("id is a slug: lower case letters, digits and single dashes, e.g. example-motors");
   if (typeof o.name !== "string" || !o.name.trim() || o.name.length > 80) throw new Error("name is the dealer's business name");
-  if (!Array.isArray(o.staff) || !o.staff.length) throw new Error('staff is a list of { "email", "role" }, with an Owner');
+  if (!Array.isArray(o.staff) || !o.staff.length) throw new Error('staff is a list of { "name", "email", "role" }, with an Owner');
   const staff = o.staff.map((s) => {
     const email = typeof s?.email === "string" ? s.email.trim().toLowerCase() : "";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Each staff member needs an email");
     if (!ROLES.includes(s.role)) throw new Error(`role is one of ${ROLES.join(", ")}`);
-    return [email, s.role];
+    const name = typeof s.name === "string" ? s.name.trim() : "";
+    if (!name || name.length > 100) throw new Error("Each staff member needs a name, up to 100 characters"); // as Settings, Team asks
+    return [email, s.role, name];
   });
   if (!staff.some(([, r]) => r === "Owner")) throw new Error("staff needs an Owner");
   if (new Set(staff.map(([e]) => e)).size !== staff.length) throw new Error("staff lists an email twice");

@@ -8,7 +8,7 @@ import { card } from "@/components/ui";
 import { perPage } from "@/lib/admin/paging";
 import { ACTIVITY_AREAS, AREA_LABELS, PERSONAL_KINDS, listActivity, type ActivityArea, type ActivityEntry } from "@/lib/admin/activity";
 import { refView } from "@/lib/admin/activity-refs";
-import { alertsStore, customersStore, drivesStore, leadsStore, reviewsStore } from "@/lib/admin/collections";
+import { alertsStore, customersStore, drivesStore, getSettings, leadsStore, reviewsStore } from "@/lib/admin/collections";
 import { addDays, dublinDay, fmtDateTime, fmtDay, fmtNum, fmtTime, dublinMs } from "@/lib/admin/format";
 import { adminCars } from "@/lib/admin/stock-admin";
 import { can } from "@/lib/permissions";
@@ -71,13 +71,15 @@ async function Changes({ sp, area }: { sp: Params; area?: ActivityArea }) {
   const actor = first.actors.includes(sp.who ?? "") ? sp.who : undefined; // an unknown name is dropped, like a bad filter elsewhere
   const pageCount = Math.max(1, Math.ceil(first.total / size));
   const page = Math.min(askedPage, pageCount);
-  const result = page === askedPage && actor === sp.who ? first : await listActivity({ area, actor, since }, page, size);
+  const [result, { team }] = await Promise.all([page === askedPage && actor === sp.who ? first : listActivity({ area, actor, since }, page, size), getSettings()]);
+  // A change made before the person had a name was recorded under their email: shown by their name now. The filter keeps what was recorded.
+  const who = (actor: string) => team.find((t) => t.email === actor.toLowerCase())?.name ?? actor;
   const href = (p: Partial<Params>) => {
     const q = new URLSearchParams(Object.entries({ area, who: actor, period: period[0] === "all" ? undefined : period[0], per: sp.per, ...p }).filter((e): e is [string, string] => Boolean(e[1])));
     return `/activity${q.size ? `?${q}` : ""}`;
   };
   // When, as four plain choices always in view; who, in the Filters panel (a list of names can be long). The area stays as the tiles.
-  const filters: FilterGroup[] = result.actors.length > 1 ? [{ name: "who", label: "Who made the change", any: "Everyone", options: result.actors.map((a) => [a, a] as const) }] : [];
+  const filters: FilterGroup[] = result.actors.length > 1 ? [{ name: "who", label: "Who made the change", any: "Everyone", options: result.actors.map((a) => [a, who(a)] as const) }] : [];
   const view = await refViews(result.rows);
   const total = Object.values(result.byArea).reduce((s, n) => s + (n ?? 0), 0);
   const days = byDay(result.rows);
@@ -120,11 +122,11 @@ async function Changes({ sp, area }: { sp: Params; area?: ActivityArea }) {
               <ul className={`${card} flex flex-col divide-y divide-hairline`}>
                 {entries.map((e) => (
                   <li key={e.id} className="flex items-start gap-3 px-4 py-3">
-                    <Avatar name={e.actor} className="mt-0.5" />
+                    <Avatar name={who(e.actor)} className="mt-0.5" />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="text-body">{e.summary}</span>
                       <span className="text-meta text-text-2 [overflow-wrap:anywhere]">
-                        <span className="font-medium text-text">{e.actor}</span>
+                        <span className="font-medium text-text">{who(e.actor)}</span>
                         {", "}
                         <time dateTime={new Date(e.at).toISOString()} title={fmtDateTime(e.at)}>{fmtTime(e.at)}</time>
                         {view(e) && <>{", "}{record(e)}</>}
