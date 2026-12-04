@@ -305,7 +305,10 @@ with no D1). The actor is the signed-in person (`currentMember`), or a named one
   site or the dealer's own; or a web address in the name) the lead stays new with `maybeSpam`:
   "Possible spam" on the list and To answer now, with Spam and Not spam in the row's menu (as buttons on the lead). Careful by design: a name in any language, a short or empty
   message, no phone, or a link to a car or photos never count against a lead.
-- **Test drives** still to happen can move to another time (Change time on the booking, in the house dialog), by the same rules as a new booking.
+- **Test drives** still to happen can move to another time (Change time on the booking, in the house dialog), by the same rules as a new booking. Change time is also in each row's menu (Today, and the List on a laptop). The List opens on today and what is to come, soonest first, then the past.
+  Mark done asks how it went (`outcome` on the booking: interested, not for them, wants finance, wants to think, and an optional note), logs the outcome (never the note),
+  and offers a follow-up on their open lead (found by email or phone). The booking and the lead show it. Confirm sends the customer nothing, and says so; with no salesperson yet it asks who takes them out.
+  Booking at the desk searches customers on file (name, phone, email) to fill in the form. No Book a test drive on a service or warranty request.
 - **First reply** (#160): on a new lead, Email and WhatsApp (the lead's buttons, Leads rows and To do) open with a short reply filled in
   (`firstReplies`, `src/lib/leads/first-replies.ts`; the text in `first-reply.ts`): who it is from, the car, its price and its full link on the dealer's website. No price
   for a sold car (it says it has sold), a reserved one (it says so) or one on request, no link without a website or a page there, and neither for a lead about no car.

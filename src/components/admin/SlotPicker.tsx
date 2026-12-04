@@ -75,16 +75,20 @@ export function SlotPicker({ days, taken, windowMin, now, date, time, onChange, 
           ) : (
             <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
               {states.map(([t, s]) => (
+                // Taken is said in words and a dashed edge as well as dimmed, never by colour alone; a time gone is only faded. Both are
+                // disabled, and their names say why ("11:00, booked").
                 <button
                   key={t}
                   type="button"
                   aria-pressed={t === time}
                   disabled={s !== "open"}
+                  aria-label={s === "open" ? undefined : `${t}, ${s === "taken" ? "booked" : "gone"}`}
                   title={s === "taken" ? "The car is out then" : undefined}
                   onClick={() => onChange(date, t)}
-                  className={`min-h-11 rounded-control border text-meta font-medium tabular-nums disabled:border-transparent disabled:bg-transparent disabled:text-text-2 disabled:line-through disabled:opacity-60 ${t === time ? "border-accent bg-accent text-on-accent" : "border-hairline bg-card"} ${press}`}
+                  className={`flex min-h-11 flex-col items-center justify-center rounded-control border text-meta font-medium tabular-nums ${s === "taken" ? "border-dashed border-text-2/40 bg-transparent text-text-2" : s === "past" ? "border-transparent text-text-2 opacity-50" : t === time ? "border-accent bg-accent text-on-accent" : "border-hairline bg-card"} ${press}`}
                 >
-                  {t}
+                  <span className={s === "open" ? "" : "line-through"}>{t}</span>
+                  {s === "taken" && <span className="text-[0.6875rem] font-normal leading-none">Booked</span>}
                 </button>
               ))}
             </div>

@@ -4,8 +4,8 @@ import { DEMO_PROFILE } from "@/lib/tenancy/profile";
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => ({ get: () => null }) }));
-const { addDriveAction, assignDriveAction, moveDriveAction, setDriveStatusAction } = await import("./actions");
-const { drivesStore, getSettings, leadsStore, leadStatusSteps } = await import("@/lib/admin/collections");
+const { addDriveAction, assignDriveAction, driveStepAction, findCustomersAction, moveDriveAction, setDriveStatusAction } = await import("./actions");
+const { customersStore, drivesStore, getSettings, leadsStore, leadStatusSteps } = await import("@/lib/admin/collections");
 const { noticesStore } = await import("@/lib/admin/notifications");
 const { listActivity } = await import("@/lib/admin/activity");
 const { adminCars } = await import("@/lib/admin/stock-admin");
@@ -139,5 +139,48 @@ describe("giving a test drive to someone", () => {
     const before = await count();
     await assignDriveAction(drive.id, form({ assignedTo: name }));
     expect(await count()).toBe(before + 1);
+  });
+});
+
+describe("a step asked about in a dialog", () => {
+  it("Mark done keeps how it went and the note, logs the outcome but never the note, and sets a follow-up on their open lead", async () => {
+    const lead = (await leadsStore.list()).find((l) => (l.status === "new" || l.status === "contacted") && l.type !== "warranty" && l.email && !l.followUpOn)!;
+    const id = "drive-outcome-test";
+    await drivesStore.put({ id, name: lead.name, email: lead.email, phone: "", carSlug: "car-1", carTitle: "Car", startsAt: Date.now() - 3_600_000, status: "confirmed", notes: "", createdAt: 0 });
+    expect(await driveStepAction(id, form({ status: "completed", from: "confirmed" }))).toEqual({ error: "Choose how it went" });
+    expect((await drivesStore.get(id))!.status).toBe("confirmed");
+    await driveStepAction(id, form({ status: "completed", from: "confirmed", outcome: "wants-finance", note: "Asked about 48 months", in: "3" }));
+    expect(await drivesStore.get(id)).toMatchObject({ status: "completed", outcome: "wants-finance", outcomeNote: "Asked about 48 months" });
+    expect((await leadsStore.get(lead.id))!.followUpOn).toBe(addDays(today, 3));
+    const logged = (await listActivity({ area: "test-drives" }, 1, 50)).rows.find((r) => r.refId === id);
+    expect(logged?.summary).toBe("Changed the test drive from Confirmed to Completed: Wants finance");
+    // Undo: back to Confirmed, and how it went goes with it.
+    await driveStepAction(id, form({ status: "confirmed", from: "completed" }));
+    const back = (await drivesStore.get(id))!;
+    expect([back.status, back.outcome, back.outcomeNote]).toEqual(["confirmed", undefined, undefined]);
+  });
+  it("refuses an outcome it does not know", async () => {
+    const id = "drive-outcome-bad";
+    await drivesStore.put({ id, name: "X", email: "", phone: "", carSlug: "car-1", carTitle: "Car", startsAt: Date.now() - 3_600_000, status: "confirmed", notes: "", createdAt: 0 });
+    expect(await driveStepAction(id, form({ status: "completed", from: "confirmed", outcome: "loved-it" }))).toEqual({ error: "Choose how it went" });
+  });
+  it("Confirm gives it to who takes them out, and its Undo takes it back off them", async () => {
+    const drive = (await drivesStore.list()).find((d) => d.status === "requested" && !d.assignedTo)!;
+    const name = (await getSettings()).team[1].name;
+    await driveStepAction(drive.id, form({ status: "confirmed", from: "requested", assignedTo: name }));
+    expect(await drivesStore.get(drive.id)).toMatchObject({ status: "confirmed", assignedTo: name });
+    await driveStepAction(drive.id, form({ status: "requested", from: "confirmed", assignedTo: "" }));
+    const back = (await drivesStore.get(drive.id))!;
+    expect([back.status, back.assignedTo]).toEqual(["requested", undefined]);
+  });
+});
+
+describe("finding a customer to book", () => {
+  it("finds them by name, and sends only what fills the form", async () => {
+    const c = (await customersStore.list())[0];
+    const found = await findCustomersAction(c.name.split(" ")[0]);
+    expect(found).toContainEqual({ id: c.id, name: c.name, phone: c.phone, email: c.email });
+    expect(Object.keys(found[0]).sort()).toEqual(["email", "id", "name", "phone"]);
+    expect(await findCustomersAction("a")).toEqual([]);
   });
 });

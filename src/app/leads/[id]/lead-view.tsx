@@ -10,7 +10,7 @@ import { LeadStatusBadge } from "@/components/admin/badges";
 import { AITextarea } from "@/components/admin/AIWriter";
 import { Badge, Facts, PageHeader, Panel, adminButton, adminButtonQuiet, rowButton } from "@/components/admin/kit";
 import { LOST_REASONS, drivesStore, getSettings, leadStatusLabel, leadStatusSteps, leadsStore, statusBack } from "@/lib/admin/collections";
-import { isOpenDrive } from "@/lib/admin/drives";
+import { DRIVE_OUTCOME_LABELS, isOpenDrive } from "@/lib/admin/drives";
 import { matchesAny, parsePersonQuery, type PersonQuery } from "@/lib/admin/person-match";
 
 import { adminCars } from "@/lib/admin/stock-admin";
@@ -36,7 +36,7 @@ import { VisitPanel } from "@/components/admin/VisitPanel";
 import { askedCar } from "@/lib/leads/journey";
 import { ContactButtons } from "@/components/admin/ContactButtons";
 import { firstReply, replyFrom } from "@/lib/leads/first-reply";
-import { LeadKind, LeadTags, leadChips } from "@/components/admin/LeadKind";
+import { LeadKind, LeadTags, canBookDrive, leadChips } from "@/components/admin/LeadKind";
 import { LeadMenu, SpamButton } from "@/components/admin/LeadActions";
 import { readLead } from "@/lib/leads/lead-text";
 
@@ -54,6 +54,8 @@ export async function LeadView({ id }: { id: string }) {
   // Their next test drive, today or later, found by their email or phone: shown in place of Book a test drive.
   const qs = [lead.email, lead.phone].map((v) => (v ? parsePersonQuery(v) : null)).filter((q): q is PersonQuery => q !== null);
   const drive = qs.length ? drives.filter((d) => isOpenDrive(d) && dublinDay(d.startsAt) >= today && matchesAny(d, qs)).sort((a, b) => a.startsAt - b.startsAt)[0] : undefined;
+  // Their last test drive that went ahead, with how it went (asked on Mark done).
+  const tried = qs.length ? drives.filter((d) => d.outcome && matchesAny(d, qs)).sort((a, b) => b.startsAt - a.startsAt)[0] : undefined;
   // What puts the follow-up back as it was, for Undo: none, or its day (a day that has passed cannot be set again).
   // And the status as it was, with the follow-up day and the lost or closed reason a move clears.
   const reason = lead.lostReason ?? lead.closedReason;
@@ -89,7 +91,7 @@ export async function LeadView({ id }: { id: string }) {
           <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:*:grow">
           <ContactButtons phone={lead.phone} email={lead.email} main={main === "reply" ? replyVia(lead) : undefined} whatsapp={lead.whatsappOptIn !== false} reply={lead.status === "new" ? firstReply({ name: lead.name, from: replyFrom(me), dealer, title: lead.carTitle, car, siteUrl }) : undefined} />
           {/* Booking a drive from the lead carries their car, name and number into the form. */}
-          {lead.type !== "warranty" && isOpenLead(lead) &&
+          {canBookDrive(lead.type, lead.topic) && isOpenLead(lead) &&
             (drive ? (
               <Link href={`/test-drives/${drive.id}`} className={adminButtonQuiet}>
                 <CalendarIcon className="shrink-0 size-4" />
@@ -216,6 +218,18 @@ export async function LeadView({ id }: { id: string }) {
                   back={lead.lostReason && { reason: lead.lostReason }}
                   done="Lost: "
                 />
+              </div>
+            )}
+            {tried?.outcome && (
+              <div className="flex flex-col gap-1">
+                <h3 className="text-meta font-semibold">Test drive</h3>
+                <p className="text-body">
+                  <Link href={`/test-drives/${tried.id}`} className="font-medium text-accent-text hover:underline">
+                    {fmtDay(dublinDay(tried.startsAt), "weekday")} {fmtDay(dublinDay(tried.startsAt), "day")} {fmtDay(dublinDay(tried.startsAt), "month")}
+                  </Link>
+                  : {DRIVE_OUTCOME_LABELS[tried.outcome]}
+                  {tried.outcomeNote && `. ${tried.outcomeNote}`}
+                </p>
               </div>
             )}
             {/* Salesperson, and the day to get back to them (only while the lead is open: won and lost need none). */}

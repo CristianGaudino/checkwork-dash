@@ -242,10 +242,11 @@ export const demoLeads = seedLeadsWithEdges;
 
 // ---- Test drives ----
 // The statuses live with the pure drive rules (drives.ts), so the overview and the pages share them without the stores.
-import { DRIVE_STATUSES, DRIVE_STATUS_LABELS, seededSlot, settleSeededDrive, type DriveStatus } from "./drives";
+import { DRIVE_STATUSES, DRIVE_STATUS_LABELS, seededSlot, settleSeededDrive, type DriveOutcome, type DriveStatus } from "./drives";
 export { DRIVE_STATUSES, DRIVE_STATUS_LABELS, type DriveStatus };
 // assignedTo: the team member taking the customer out (a name, as on a lead). A website request has nobody until someone takes it.
-export type TestDrive = { id: string; name: string; email: string; phone: string; carSlug: string; carTitle: string; startsAt: number; status: DriveStatus; notes: string; assignedTo?: string; createdAt: number };
+// outcome and outcomeNote: how it went, asked on Mark done; cleared if the drive is moved off Completed.
+export type TestDrive = { id: string; name: string; email: string; phone: string; carSlug: string; carTitle: string; startsAt: number; status: DriveStatus; notes: string; assignedTo?: string; createdAt: number; outcome?: DriveOutcome; outcomeNote?: string };
 // Who takes the seeded bookings out, by index, so the random sequence of the seeds is unchanged.
 const DRIVERS = ["Conor Doyle", "Ciara Walsh", "Aoife Brennan"];
 

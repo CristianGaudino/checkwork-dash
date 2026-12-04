@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchesPerson, parsePersonQuery } from "./person-match";
+import { matchesPerson, parsePersonQuery, searchPeople } from "./person-match";
 
 describe("finding a person", () => {
   it("takes an email or a phone, and nothing too short to be either", () => {
@@ -23,5 +23,21 @@ describe("widen", () => {
     const { widen } = await import("./person-match");
     const q = parsePersonQuery("pat@example.com")!;
     expect(widen([q], [{ email: "Pat@example.com", phone: "087 123 4567" }, { email: "pat@example.com", phone: "+353 87 123 4567" }])).toEqual([q, { phone: "871234567" }]);
+  });
+});
+
+describe("searching people on file", () => {
+  const p = (name: string, email: string, phone: string, lastContactAt: number) => ({ name, email, phone, lastContactAt });
+  const people = [p("Mary Byrne", "mary@x.ie", "087 123 4567", 1), p("Sean Byrne", "sean@x.ie", "+353 86 555 0000", 2), p("Aoife Kelly", "ak@y.ie", "", 3)];
+  it("matches a name, an email or a phone written any way, the most recently in touch first", () => {
+    expect(searchPeople(people, "byrne").map((x) => x.name)).toEqual(["Sean Byrne", "Mary Byrne"]);
+    expect(searchPeople(people, "AK@Y").map((x) => x.name)).toEqual(["Aoife Kelly"]);
+    expect(searchPeople(people, "+353 87 123").map((x) => x.name)).toEqual(["Mary Byrne"]);
+    expect(searchPeople(people, "086 555").map((x) => x.name)).toEqual(["Sean Byrne"]);
+  });
+  it("needs two characters, and keeps to the limit", () => {
+    expect(searchPeople(people, "b")).toEqual([]);
+    expect(searchPeople(people, "e", 1)).toHaveLength(0); // one character
+    expect(searchPeople(people, "ne", 1)).toHaveLength(1);
   });
 });

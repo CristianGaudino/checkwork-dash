@@ -8,8 +8,9 @@ import { Dialog } from "./Dialog";
 import { FormActions, adminButton, adminButtonQuiet, choicePill, dangerButton as danger } from "./kit";
 
 // `safe`: the yes deletes or loses nothing (post it now, mark it arrived), so it is the main button, not the red one. `show`: what is about
-// to go, seen before the yes (a post's preview, #301).
-export type Confirm = { title: string; text?: string; yes: string; safe?: boolean; show?: React.ReactNode };
+// to go, seen before the yes (a post's preview, #301). `no`: the button that leaves it as it is, when "Cancel" would read as the yes
+// ("Keep it" beside "Cancel test drive").
+export type Confirm = { title: string; text?: string; yes: string; no?: string; safe?: boolean; show?: React.ReactNode };
 
 // One dashboard button that runs a server action. Two safety nets, chosen per button:
 // - `confirm`: something that cannot be taken back (a delete, a send) asks first, in a native modal dialog. Escape or Cancel does nothing.
@@ -66,7 +67,7 @@ export function ConfirmDialog({ open, confirm, onYes, onClose, yesClassName = da
         {confirm.show && <div className="mb-4">{confirm.show}</div>}
         <FormActions>
           {/* Focus starts on Cancel, the choice that loses nothing. Nothing here to ask about, so it closes as Escape does. */}
-          <button type="button" data-autofocus onClick={(e) => e.currentTarget.closest("dialog")?.close()} className={adminButtonQuiet}>Cancel</button>
+          <button type="button" data-autofocus onClick={(e) => e.currentTarget.closest("dialog")?.close()} className={adminButtonQuiet}>{confirm.no ?? "Cancel"}</button>
           <button type="button" onClick={(e) => (e.currentTarget.closest("dialog")?.close(), onYes())} className={yesClassName}>{confirm.yes}</button>
         </FormActions>
       </Dialog>

@@ -180,14 +180,17 @@ test("Book a test drive on a lead fills in their name and number", async ({ page
   await page.getByRole("link", { name: "Book a test drive" }).click();
   await expect(page).toHaveURL(/test-drives\/new\?lead=lead-4000/);
   await page.getByRole("main").locator("li > button[aria-pressed]").first().click();
+  await page.getByRole("group", { name: /^Time on / }).locator("button:enabled").first().click(); // no time is picked for them
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Fiona Byrne");
 });
 
-test("a phone lead's main button is Call, and Book a test drive is not filled", async ({ page }) => {
-  await page.goto("/leads/lead-2004"); // came in by phone, and no other spec changes it
+test("a phone lead's main button is Call; a service request has no Book a test drive, a buying lead's is not filled", async ({ page }) => {
+  await page.goto("/leads/lead-2004"); // a service request that came in by phone, and no other spec changes it
   const filled = /(^|\s)bg-accent(\s|$)/;
   await expect(page.getByRole("link", { name: "Call", exact: true })).toHaveClass(filled);
+  await expect(page.getByRole("link", { name: "Book a test drive" })).toHaveCount(0);
+  await page.goto("/leads/lead-4000"); // buying: the reply is the main job
   await expect(page.getByRole("link", { name: "Book a test drive" })).not.toHaveClass(filled);
 });
 

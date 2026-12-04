@@ -3,7 +3,7 @@
 import { useDealerFacts } from "@/components/DealerFacts";
 import { driveTimes } from "@/lib/leads/constants";
 import { useKeptForm } from "@/components/admin/useKeptForm";
-import { useState } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Stepper, useStepFade, useStepHeading } from "@/components/leads/Stepper";
 import { showToast } from "@/components/toast";
@@ -14,12 +14,13 @@ import { EditDialog } from "@/components/admin/EditDialog";
 import { PersonPicker } from "@/components/admin/PersonPicker";
 import { CarPicker } from "@/components/admin/CarPicker";
 import { SlotPicker } from "@/components/admin/SlotPicker";
-import { addDriveAction, moveDriveAction, type DriveFormState } from "@/app/test-drives/actions";
+import { addDriveAction, findCustomersAction, moveDriveAction, type DriveFormState } from "@/app/test-drives/actions";
 import type { CarCard } from "@/lib/admin/car-cards";
 import { DRIVE_LIMITS, drivePhoneError } from "@/lib/admin/drives";
 import { NAME_REQUIRED } from "@/lib/copy";
 import { slugId } from "@/lib/admin/stock-admin-pure";
 import { firstOpen } from "@/lib/admin/slots";
+import { dublinDateTime, fmtDay } from "@/lib/admin/format";
 
 // What the slot picker is given (slotData on the server, `taken` by car id) and the length of a slot from Settings.
 export type Slots = { days: string[]; taken: Record<string, string[]>; now: string; windowMin: number };
@@ -55,9 +56,12 @@ export function BookDriveForm({ cars, team, me, slots, initialCar, person }: { c
     setFixes({ of: state, e: { ...(fixes.of === state ? fixes.e : {}), [t.name]: error } });
   };
   const [car, setCar] = useState(start);
-  // The picker opens on the car's first free time, never on a day with nothing left (#238).
+  // The picker opens on the car's first day with a free time, never on a day with nothing left (#238), and no time picked: the customer's.
   const { hours } = useDealerFacts();
-  const firstFor = (slug: string) => firstOpen(slots.days, slots.taken[slugId(slug)] ?? [], slots.windowMin, slots.now, (d) => driveTimes(d, hours)) ?? { date: slots.days[0] ?? "", time: "" };
+  const firstFor = (slug: string) => ({ date: firstOpen(slots.days, slots.taken[slugId(slug)] ?? [], slots.windowMin, slots.now, (d) => driveTimes(d, hours))?.date ?? slots.days[0] ?? "", time: "" });
+  // Someone already on file, picked from the search: fills in the name, phone and email (the fields are drawn afresh with them).
+  const [found, setFound] = useState<Person>();
+  const who = found ?? person;
   const [when, setWhen] = useState(() => firstFor(start));
 
   const heading = useStepHeading(step);
@@ -89,14 +93,25 @@ export function BookDriveForm({ cars, team, me, slots, initialCar, person }: { c
       </section>
 
       <section hidden={step !== 2} onChange={recheck} className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${fade}`}>
+        {/* What was picked in the first two steps, read before booking; Back changes it. */}
+        {picked && when.time && (
+          <p className="text-body sm:col-span-2">
+            <span className="font-semibold">{picked.title}</span>
+            <span className="text-text-2">
+              {" "}
+              · {fmtDay(when.date)}, {when.time}
+            </span>
+          </p>
+        )}
+        {!person && <FindCustomer onPick={setFound} />}
         <Field label="Name" error={e.name}>
-          <input name="name" defaultValue={person?.name} className={adminInput} autoComplete="off" maxLength={DRIVE_LIMITS.name} />
+          <input key={found?.id} name="name" defaultValue={who?.name} className={adminInput} autoComplete="off" maxLength={DRIVE_LIMITS.name} />
         </Field>
         <Field label="Phone" error={e.phone}>
-          <input name="phone" type="tel" defaultValue={person?.phone} className={adminInput} autoComplete="off" maxLength={DRIVE_LIMITS.phone} />
+          <input key={found?.id} name="phone" type="tel" defaultValue={who?.phone} className={adminInput} autoComplete="off" maxLength={DRIVE_LIMITS.phone} />
         </Field>
         <Field label="Email (optional)" error={e.email}>
-          <input name="email" type="email" defaultValue={person?.email} className={adminInput} autoComplete="off" />
+          <input key={found?.id} name="email" type="email" defaultValue={who?.email} className={adminInput} autoComplete="off" />
         </Field>
         <Field label="Who takes them out">
           <PersonPicker label="Who takes them out" team={team} value={team.includes(me) ? me : ""} me={me} />
@@ -128,16 +143,61 @@ export function BookDriveForm({ cars, team, me, slots, initialCar, person }: { c
   );
 }
 
-// Moving a booking: a new free time for the same car, by the same rules as a new one, in the house dialog (#141) opened from the booking.
-export function MoveDrive({ id, carSlug, slots }: { id: string; carSlug: string; slots: Slots }) {
+type Person = Awaited<ReturnType<typeof findCustomersAction>>[number];
+
+// Someone already on file, found by name, phone or email as it is typed (findCustomersAction, a few at a time), so a returning customer
+// is not typed in again. Picking one fills the form; the search clears. Not a form field: it sends nothing with the booking.
+function FindCustomer({ onPick }: { onPick: (p: Person) => void }) {
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState<{ q: string; people: Person[] }>({ q: "", people: [] });
+  const [, start] = useTransition();
+  const latest = useRef("");
+  const search = (v: string) => {
+    setQ(v);
+    latest.current = v;
+    if (v.trim().length < 2) return;
+    start(async () => {
+      const people = await findCustomersAction(v);
+      if (latest.current === v) setHits({ q: v, people }); // an answer to what was typed before is dropped
+    });
+  };
+  const shown = hits.q === q ? hits.people : [];
   return (
-    <EditDialog title="Change the time" text="A free time for the same car" label="Change time">
-      {(done) => <MoveDriveForm id={id} carSlug={carSlug} slots={slots} done={done} />}
+    <div className="flex flex-col gap-1 sm:col-span-2">
+      <label htmlFor="find-customer" className="text-meta font-semibold">
+        Find a customer
+      </label>
+      <input id="find-customer" type="search" value={q} onChange={(e) => search(e.target.value)} placeholder="Name, phone or email" autoComplete="off" className={adminInput} />
+      {q.trim().length >= 2 && hits.q === q && (
+        <ul aria-label="Customers found" className="-mx-2 flex flex-col">
+          {shown.length === 0 && <li className="px-2 py-2 text-meta text-text-2">No one found. Fill in their details below.</li>}
+          {shown.map((p) => (
+            <li key={p.id}>
+              <button type="button" onClick={() => (onPick(p), setQ(""))} className="flex min-h-11 w-full flex-wrap items-center gap-x-3 rounded-control px-2 text-left text-body hover:bg-hairline">
+                <span className="font-medium">{p.name}</span>
+                <span className="text-meta text-text-2 tabular-nums">{[p.phone, p.email].filter(Boolean).join(" · ")}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// Moving a booking: a new free time for the same car, by the same rules as a new one, in the house dialog (#141) opened from the booking or
+// a row's menu (`inMenu`). `startsAt`: its time now, left free in `slots` (the page's own slots, shared by every row).
+export function MoveDrive({ id, carSlug, startsAt, slots, inMenu = false }: { id: string; carSlug: string; startsAt: number; slots: Slots; inMenu?: boolean }) {
+  const own = dublinDateTime(startsAt);
+  const taken = (slots.taken[slugId(carSlug)] ?? []).filter((t) => t !== own);
+  return (
+    <EditDialog title="Change the time" text="A free time for the same car" label="Change time" portal={inMenu}>
+      {(done) => <MoveDriveForm id={id} taken={taken} slots={slots} done={done} />}
     </EditDialog>
   );
 }
 
-function MoveDriveForm({ id, carSlug, slots, done }: { id: string; carSlug: string; slots: Slots; done: () => void }) {
+function MoveDriveForm({ id, taken, slots, done }: { id: string; taken: string[]; slots: Slots; done: () => void }) {
   const router = useRouter();
   const [when, setWhen] = useState({ date: "", time: "" });
   const [state, action, pending] = useKeptForm<DriveFormState>(async (prev, data) => {
@@ -151,7 +211,7 @@ function MoveDriveForm({ id, carSlug, slots, done }: { id: string; carSlug: stri
   }, undefined);
   return (
     <form {...action} noValidate className="flex flex-col gap-4">
-      <SlotPicker days={slots.days} taken={slots.taken[slugId(carSlug)] ?? []} windowMin={slots.windowMin} now={slots.now} date={when.date} time={when.time} onChange={(date, time) => setWhen({ date, time })} errors={state?.errors} />
+      <SlotPicker days={slots.days} taken={taken} windowMin={slots.windowMin} now={slots.now} date={when.date} time={when.time} onChange={(date, time) => setWhen({ date, time })} errors={state?.errors} />
       <FormActions>
         <DialogCancel />
         <button type="submit" disabled={pending || !when.time} aria-busy={pending || undefined} className={`${adminButton} ${BUSY} disabled:opacity-50`}>
