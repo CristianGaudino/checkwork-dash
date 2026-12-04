@@ -119,3 +119,26 @@ test("a confirmed drive still to come has no Mark done; a booking that is over i
   await expect(page).toHaveURL(/\/test-drives\/new\?rebook=/);
   await expect(page.locator('input[name="name"]')).toHaveValue(name); // on the last step, hidden until then
 });
+
+test("Change time asks before Cancel only once a time is picked: tapping through the days is no change (#297)", async ({ page }) => {
+  await page.goto("/test-drives");
+  await page.getByRole("region", { name: /^Still to confirm/ }).getByRole("listitem").filter({ has: page.locator('a[href*="/test-drives/drive-"]') }).last().locator("[data-name]").click();
+  await expect(page).toHaveURL(/\/test-drives\/drive-/);
+  let asked = 0;
+  page.on("dialog", (d) => {
+    asked++;
+    void d.dismiss();
+  });
+  const move = page.getByRole("dialog", { name: "Change the time" });
+  await page.getByRole("button", { name: "Change time" }).click();
+  await move.locator("button[aria-pressed]").first().click(); // a day
+  await move.getByRole("button", { name: "Cancel" }).click();
+  await expect(move).toBeHidden();
+  expect(asked).toBe(0);
+  await page.getByRole("button", { name: "Change time" }).click();
+  await move.locator("button[aria-pressed]").first().click();
+  await move.locator("fieldset").nth(1).locator("button:enabled").first().click(); // a free time that day
+  await move.getByRole("button", { name: "Cancel" }).click();
+  await expect.poll(() => asked).toBe(1);
+  await expect(move).toBeVisible(); // No keeps the choice
+});

@@ -93,7 +93,7 @@ describe("a booking made from a lead", () => {
 
 describe("a booking's status and who takes it out", () => {
   it("moves only to a known status", async () => {
-    const drive = (await drivesStore.list()).find((d) => d.status === "requested")!;
+    const drive = (await drivesStore.list()).find((d) => d.status === "requested" && d.startsAt > Date.now())!;
     await setDriveStatusAction(drive.id, "hacked");
     expect((await drivesStore.get(drive.id))!.status).toBe("requested");
     await setDriveStatusAction(drive.id, "confirmed", "requested");
@@ -106,9 +106,17 @@ describe("a booking's status and who takes it out", () => {
     expect((await drivesStore.get(drive.id))!.status).toBe("cancelled");
   });
   it("refuses a second press from an old page, so its Undo can never revert a colleague's", async () => {
-    const drive = (await drivesStore.list()).find((d) => d.status === "requested")!;
+    const drive = (await drivesStore.list()).find((d) => d.status === "requested" && d.startsAt > Date.now())!;
     await setDriveStatusAction(drive.id, "confirmed", "requested");
     expect(await setDriveStatusAction(drive.id, "confirmed", "requested")).toMatchObject({ error: expect.any(String) });
+  });
+  it("refuses to confirm a request whose time has passed; cancelling it still works", async () => {
+    const past = (await drivesStore.list()).find((d) => d.status === "requested" && d.startsAt <= Date.now()) ?? (await drivesStore.list()).find((d) => d.status === "requested")!;
+    await drivesStore.update(past.id, (d) => ({ ...d, startsAt: Date.now() - 60_000 }));
+    expect(await setDriveStatusAction(past.id, "confirmed", "requested")).toEqual({ error: "This time has passed. Book a new time or cancel it." });
+    expect((await drivesStore.get(past.id))!.status).toBe("requested");
+    await setDriveStatusAction(past.id, "cancelled", "requested");
+    expect((await drivesStore.get(past.id))!.status).toBe("cancelled");
   });
   it("is someone on the team, or nobody; any other name is refused", async () => {
     const drive = (await drivesStore.list())[0];

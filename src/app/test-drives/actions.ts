@@ -28,6 +28,8 @@ import { STALE_STATUS, changedSince } from "@/lib/admin/stale";
 // `id`: the booking made, so the page can open it.
 export type DriveFormState = { errors?: Record<string, string>; done?: string; id?: string } | undefined;
 
+const DRIVE_PASSED = "This time has passed. Book a new time or cancel it.";
+
 // `from`: the status the button showed; a press from a page loaded before someone else moved the drive is refused, never undoing it.
 export async function setDriveStatusAction(id: string, status: string, from?: string) {
   await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
@@ -36,6 +38,7 @@ export async function setDriveStatusAction(id: string, status: string, from?: st
   if (!next || !drive) return;
   if (changedSince(from, drive.status)) return { error: STALE_STATUS }; // first: a second press from an old page is refused, not "done"
   if (drive.status === next) return;
+  if (drive.status === "requested" && next === "confirmed" && drive.startsAt <= Date.now()) return { error: DRIVE_PASSED }; // as driveSteps offers
   let moved = false; // only if nobody moved it between the read and the write
   if (!(await drivesStore.update(id, (d) => ((moved = d.status === drive.status) ? { ...d, status: next } : d)))) return;
   if (!moved) return { error: STALE_STATUS };

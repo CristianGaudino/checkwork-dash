@@ -36,19 +36,23 @@ test("the search runs as you type, the cross clears it, and a header sorts the w
   await expect.poll(async () => { const n = await names(); return n.length > 10 && n.every((x, i) => i === 0 || n[i - 1].localeCompare(x, "en-IE", { sensitivity: "base" }) <= 0); }).toBe(true);
 });
 
-test("a filter narrows the list and stays in the link", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/leads");
-  // Every filter behind one button; a choice applies at once and shows as a chip that takes it off.
-  await page.getByRole("button", { name: "Filters" }).click();
-  await page.getByRole("radio", { name: "No one yet" }).check();
-  await expect(page).toHaveURL(/with=none/);
-  await page.getByRole("button", { name: "Done", exact: true }).click();
-  await expect(page.getByRole("list", { name: "Leads" }).getByRole("listitem").first()).toContainText("No one yet");
-  const chip = page.getByRole("group", { name: "Filters on" }).getByRole("link", { name: /Salesperson: No one yet/ });
-  await expect(chip).toBeVisible();
-  await chip.click();
-  await expect(page).not.toHaveURL(/with=/);
+test.describe("with a mouse", () => {
+  test.use({ viewport: { width: 1280, height: 900 }, isMobile: false, hasTouch: false });
+
+  test("a filter narrows the list and stays in the link; its chip, 44px tall, comes off with a press on its cross", async ({ page }) => {
+    await page.goto("/leads");
+    // Every filter behind one button; a choice applies at once and shows as a chip that takes it off.
+    await page.getByRole("button", { name: "Filters" }).click();
+    await page.getByRole("radio", { name: "No one yet" }).check();
+    await expect(page).toHaveURL(/with=none/);
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(page.getByRole("list", { name: "Leads" }).getByRole("listitem").first()).toContainText("No one yet");
+    const chip = page.getByRole("group", { name: "Filters on" }).getByRole("link", { name: /Salesperson: No one yet/ });
+    await expect(chip).toBeVisible();
+    expect((await chip.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await chip.locator("svg").click(); // the cross: the whole chip is the target (#297)
+    await expect(page).not.toHaveURL(/with=/);
+  });
 });
 
 test("every table pages at its foot, with its rows a page and its CSV of the list as filtered", async ({ page }) => {
