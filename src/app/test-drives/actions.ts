@@ -6,10 +6,9 @@ import { z } from "zod";
 import { logActivity } from "@/lib/admin/activity";
 import { notify } from "@/lib/admin/notifications";
 import { currentMember } from "@/lib/permissions";
-import { DRIVE_STATUS_LABELS, customersStore, drivesStore, getSettings, leadStatusLabel, leadStatusSteps, leadsStore } from "@/lib/admin/collections";
-import { DRIVE_LIMITS, DRIVE_OUTCOME_LABELS, clashes, drivePhoneError, parseDriveOutcome, parseDriveStatus, samePerson, type DriveOutcome } from "@/lib/admin/drives";
+import { DRIVE_STATUS_LABELS, type TestDrive, customersStore, drivesStore, getSettings, leadStatusLabel, leadStatusSteps, leadsStore } from "@/lib/admin/collections";
+import { DRIVE_LIMITS, DRIVE_OUTCOME_LABELS, clashes, drivePhoneError, parseDriveOutcome, parseDriveStatus, linked, type DriveOutcome } from "@/lib/admin/drives";
 import { searchPeople } from "@/lib/admin/person-match";
-import { isOpenLead } from "@/lib/admin/leads";
 import { setFollowUpAction } from "@/app/leads/actions";
 import { adminCars } from "@/lib/admin/stock-admin";
 import { askedCar } from "@/lib/leads/journey";
@@ -70,7 +69,7 @@ export async function driveStepAction(id: string, data: FormData) {
   if (status === "completed" && days) {
     // Their lead, found by the booking's email or phone, never an id from the page; still open, as the follow-up needs.
     const drive = await drivesStore.get(id);
-    const lead = drive && samePerson(drive, (await leadsStore.list()).filter((l) => isOpenLead(l) && l.type !== "warranty"));
+    const lead = drive && linked(drive.leadId, drive, (await leadsStore.list()).filter((l) => isOpenLead(l) && l.type !== "warranty"));
     const f = new FormData();
     f.set("in", days);
     if (lead) await setFollowUpAction(lead.id, f);
@@ -174,13 +173,19 @@ export async function addDriveAction(_prev: DriveFormState, data: FormData): Pro
     revalidatePath("/leads");
   }
   // Someone new, booked at the desk (#294): their lead (at the appointment) and customer too, unless an open lead of theirs is already here.
+  // The booking keeps the lead's id (and the customer's, when made here), so its page links them without matching by email or phone.
+  let link: Pick<TestDrive, "leadId" | "customerId"> = lead ? { leadId: lead.id } : {};
   if (!lead) {
     const qs = [b.phone, b.email].flatMap((v) => (v && parsePersonQuery(v)) || []);
-    if (!(await leadsStore.list()).some((l) => isOpenLead(l) && matchesAny(l, qs))) {
-      await addHandLead({ name: b.name, phone: b.phone, email: b.email ?? "", type: "test-drive", message: b.notes ?? "", source: "Other", carSlug: car.slug, carTitle: carName(car), assignedTo: who, status: "appointment" }, (await currentMember()).name);
+    const theirs = (await leadsStore.list()).find((l) => isOpenLead(l) && matchesAny(l, qs));
+    if (theirs) link = { leadId: theirs.id };
+    else {
+      const made = await addHandLead({ name: b.name, phone: b.phone, email: b.email ?? "", type: "test-drive", message: b.notes ?? "", source: "Other", carSlug: car.slug, carTitle: carName(car), assignedTo: who, status: "appointment" }, (await currentMember()).name);
+      link = { leadId: made.lead.id, customerId: made.customerId };
       revalidatePath("/leads");
     }
   }
+  if (link.leadId) await drivesStore.update(id, (d) => ({ ...d, ...link }));
   revalidatePath("/test-drives");
   return { done: `Booked ${b.name} for ${carName(car)}.`, id };
 }

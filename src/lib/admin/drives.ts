@@ -99,4 +99,8 @@ export function samePerson<T extends { email?: string; phone?: string; createdAt
   return qs.length ? recs.filter((r) => matchesAny(r, qs)).sort((a, b) => b.createdAt - a.createdAt)[0] : undefined;
 }
 
+// The record a booking points to by its id (`leadId`, `customerId`), else, for one made without it, the newest with its email or phone.
+export const linked = <T extends { id: string; email?: string; phone?: string; createdAt: number }>(id: string | undefined, d: Pick<TestDrive, "email" | "phone">, recs: T[]): T | undefined =>
+  (id ? recs.find((r) => r.id === id) : undefined) ?? samePerson(d, recs);
+
 export const parseDriveStatus = (v: unknown): DriveStatus | undefined => (DRIVE_STATUSES as readonly unknown[]).includes(v) ? (v as DriveStatus) : undefined;

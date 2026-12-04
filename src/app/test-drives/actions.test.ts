@@ -73,8 +73,14 @@ describe("a booking for someone new (#294)", () => {
     const theirs = async () => (await leadsStore.list()).filter((l) => l.name === "New Driver");
     expect(await theirs()).toMatchObject([{ name: "New Driver", type: "test-drive", status: "appointment", source: "Other" }]);
     expect((await customersStore.list()).filter((c) => c.phone === phone)).toHaveLength(1);
-    await addDriveAction(undefined, form(await base({ name: "New Driver", phone: "083 555 0199", date: open(40) }))); // the same number, written another way
+    const second = await addDriveAction(undefined, form(await base({ name: "New Driver", phone: "083 555 0199", date: open(40) }))); // the same number, written another way
     expect(await theirs()).toHaveLength(1);
+    // Both bookings keep the lead's id; the first, which made the customer, keeps theirs too (#299).
+    const [lead] = await theirs();
+    const customer = (await customersStore.list()).find((c) => c.phone === phone)!;
+    const drives = (await drivesStore.list()).filter((d) => d.name === "New Driver");
+    expect(drives.map((d) => d.leadId)).toEqual([lead.id, lead.id]);
+    expect(drives.find((d) => d.id !== second?.id)?.customerId).toBe(customer.id);
   });
 });
 

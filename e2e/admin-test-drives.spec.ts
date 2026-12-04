@@ -124,7 +124,8 @@ test("a booking for someone on file: the last step shows the car and time, and t
   await expect(page.getByText(`${fmtDay(day)}, ${at}`)).toBeVisible();
   const search = page.getByRole("searchbox", { name: "Find a customer" });
   await search.fill("ex"); // every seeded customer's email is at example.com
-  const hit = page.getByRole("list", { name: "Customers found" }).getByRole("button").first();
+  // One with a phone: a booking needs one, and a customer from an email-only lead has none.
+  const hit = page.getByRole("list", { name: "Customers found" }).getByRole("button").filter({ hasText: /\+353|0\d{2} / }).first();
   const name = (await hit.locator("span").first().textContent())!.trim();
   await hit.click();
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue(name);
@@ -132,7 +133,7 @@ test("a booking for someone on file: the last step shows the car and time, and t
   await page.getByRole("button", { name: "Book test drive" }).click();
   await expect(page).toHaveURL(/\/test-drives\/drive-/);
   // Their customer record is linked from the booking.
-  await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute("href", /^\/customers\/cust-/);
+  await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute("href", /^\/customers\//);
 });
 
 test("the list opens on today and what is to come, soonest first, and a row can change its time", async ({ page }) => {

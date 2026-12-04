@@ -5,7 +5,7 @@ import { DriveSteps } from "@/components/admin/DriveSteps";
 import { Badge, DataTable, EmptyState, PageHeader, Panel, PanelLink, Segmented, TableFooter, WhoseSwitch, TableToolbar, adminButton, pageOf, sortRows, type Column, type FilterGroup } from "@/components/admin/kit";
 import { PlusIcon } from "@/components/stock/icons";
 import { DRIVE_STATUSES, DRIVE_STATUS_LABELS, drivesStore, getSettings, leadsStore, type TestDrive } from "@/lib/admin/collections";
-import { filterDrives, isOpenDrive, samePerson, slotData, upcomingFirst, waitingDrives } from "@/lib/admin/drives";
+import { filterDrives, isOpenDrive, linked, slotData, upcomingFirst, waitingDrives } from "@/lib/admin/drives";
 import { driveSteps } from "@/lib/admin/drive-steps";
 import { isOpenLead } from "@/lib/admin/leads";
 import type { Slots } from "@/components/admin/AddDriveForm";
@@ -39,7 +39,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
   // Mark done, whether they have an open lead to follow up (looked up only for those few).
   const due = drives.filter((d) => driveSteps(d).some(([to]) => to === "completed"));
   const openLeads = due.length ? (await leadsStore.list()).filter((l) => isOpenLead(l) && l.type !== "warranty") : []; // read only when one is due
-  const withLead = new Set(due.filter((d) => samePerson(d, openLeads)).map((d) => d.id));
+  const withLead = new Set(due.filter((d) => linked(d.leadId, d, openLeads)).map((d) => d.id));
   const ctx: RowCtx = { gone, me: me.name, team, withLead, slots: { ...slotData(all, hours), windowMin: settings.driveSlotMinutes } };
   const today = dublinDay();
   const link = (over: Partial<Params>) => {

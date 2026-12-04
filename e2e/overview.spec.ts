@@ -12,6 +12,8 @@ test("the overview opens with the main jobs, and a test drive is confirmed from 
   const confirm = todo.getByRole("button", { name: /^Confirm: .+$/ }).first();
   const name = (await confirm.getAttribute("aria-label"))!.replace(/^Confirm: (.+)$/, "$1");
   await confirm.click();
+  // A request nobody has yet asks who takes them out (#299); You, by default.
+  await page.getByRole("dialog", { name: `Confirm ${name}'s test drive` }).getByRole("button", { name: "Confirm", exact: true }).click();
   const toast = page.getByTestId("toast");
   await expect(toast).toContainText(`${name}: Confirmed`);
   await toast.hover(); // held, as a person does, so its six seconds cannot run out before Undo

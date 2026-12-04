@@ -8,7 +8,7 @@ import { DriveStatusBadge } from "@/components/admin/badges";
 import { DriveSteps } from "@/components/admin/DriveSteps";
 import { Badge, Facts, PageHeader, Panel } from "@/components/admin/kit";
 import { customersStore, drivesStore, getSettings, leadsStore } from "@/lib/admin/collections";
-import { DRIVE_OUTCOME_LABELS, isOpenDrive, samePerson, slotData } from "@/lib/admin/drives";
+import { DRIVE_OUTCOME_LABELS, isOpenDrive, linked, slotData } from "@/lib/admin/drives";
 import { isOpenLead } from "@/lib/admin/leads";
 import { leadKind } from "@/components/admin/LeadKind";
 import { dublinDay, fmtDateTime, fmtDay, fmtTime } from "@/lib/admin/format";
@@ -28,9 +28,9 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const d = await drivesStore.get(id);
   if (!d) notFound();
   const [cars, drives, settings, { hours }, me, leads, customers] = await Promise.all([adminCars(), drivesStore.list(), getSettings(), dealerProfile(), currentMember(), leadsStore.list(), customersStore.list()]);
-  // Their lead and customer record, by the booking's email or phone. Never a warranty request or spam: those are not about a drive.
-  const lead = samePerson(d, leads.filter((l) => l.type !== "warranty" && l.status !== "spam"));
-  const customer = samePerson(d, customers);
+  // Their lead and customer: by the ids the booking keeps, else by its email or phone. Never a warranty request or spam: not about a drive.
+  const lead = linked(d.leadId, d, leads.filter((l) => l.type !== "warranty" && l.status !== "spam"));
+  const customer = linked(d.customerId, d, customers);
   const car = askedCar(cars, d.carSlug); // by its id: an edit to the make, model or year gives the car a new slug
   const open = isOpenDrive(d);
   const team = settings.team.map((t) => t.name);

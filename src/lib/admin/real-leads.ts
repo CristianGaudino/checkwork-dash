@@ -47,27 +47,29 @@ async function customerId(p: Person): Promise<string> {
 }
 
 // One customer per person, however the lead came: the same email (else phone, else name) is the same customer, from the website or the desk
-// (#294). A new one is made with where they came from; a known one has their last contact moved on.
-export async function keepCustomer(p: Person, source: string, at: number): Promise<void> {
+// (#294). A new one is made with where they came from; a known one has their last contact moved on. Returns the customer's id.
+export async function keepCustomer(p: Person, source: string, at: number): Promise<string> {
   const id = await customerId(p);
   const blank: Customer = { id, name: p.name, email: p.email ?? "", phone: p.phone ?? "", source, marketingConsent: false, createdAt: at, lastContactAt: 0 };
   // On the customer as they are now, so a staff edit at the same moment (marketing consent) is kept.
   await customersStore.update(id, (c) => ({ ...c, lastContactAt: at }), blank);
+  return id;
 }
 
 // A lead taken by hand (#294): a phone call or a walk-in (Add a lead), or someone new booked for a test drive at the desk. Kept as a website
 // lead is: the lead, its customer made or matched, and a line in Activity. A new one is told as a website lead is (the bell, a pop-up, an
 // email), or to its salesperson as a lead given to them; never to `by`, who added it. An appointment (a booked drive) is told to nobody.
 export type HandLead = Pick<Lead, "name" | "email" | "phone" | "type" | "message" | "source" | "carSlug" | "carTitle" | "assignedTo"> & { status: "new" | "appointment" };
-export async function addHandLead(h: HandLead, by: string): Promise<Lead> {
+// Returns the lead and its customer's id, so a booking made with it can keep both (#299).
+export async function addHandLead(h: HandLead, by: string): Promise<{ lead: Lead; customerId: string }> {
   const at = Date.now();
   const lead: Lead = { ...h, id: newId("lead"), notes: [], createdAt: at };
   await leadsStore.put(lead);
-  await keepCustomer(lead, lead.source, at);
+  const customerId = await keepCustomer(lead, lead.source, at);
   await logActivity("leads", "Added a lead", { kind: "lead", id: lead.id });
   if (lead.status === "new" && lead.assignedTo && lead.assignedTo !== by) await notify({ kind: "assigned", for: lead.assignedTo, text: `${by || "Someone"} gave you a lead`, detail: leadLine(lead), href: `/leads/${lead.id}` }, at);
   else if (lead.status === "new" && !lead.assignedTo) await notify(noticeOfLead(lead), at, eventOfLead(lead.type));
-  return lead;
+  return { lead, customerId };
 }
 
 

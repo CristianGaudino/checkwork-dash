@@ -136,8 +136,8 @@ test("a lead marked spam from To answer now stays in place as Spam until reload,
   await page.setViewportSize({ width: 1263, height: 900 });
   await page.goto("/leads");
   const todo = page.getByRole("list", { name: "Leads" });
-  // The last row shown, as the other tests work the first.
-  const href = (await todo.getByRole("listitem").last().locator('a[href^="/leads/lead-"]').first().getAttribute("href"))!;
+  // The last seeded lead shown, as the other tests work the first; leads the site API spec sends (real-…) may come after it.
+  const href = (await todo.getByRole("listitem").filter({ has: page.locator('a[href^="/leads/lead-"]') }).last().locator('a[href^="/leads/lead-"]').first().getAttribute("href"))!;
   const row = todo.getByRole("listitem").filter({ has: page.locator(`a[href="${href}"]`) });
   // A second tab, so the toast's Undo stays on the first.
   const other = await context.newPage();
