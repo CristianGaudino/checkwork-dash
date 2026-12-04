@@ -39,7 +39,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
   const onDay = (iso: string) => drives.filter((d) => dublinDay(d.startsAt) === iso).sort((a, b) => a.startsAt - b.startsAt);
   const waiting = waitingDrives(drives);
   const later = waiting.filter((d) => dublinDay(d.startsAt) !== today);
-  // The next six days' confirmed bookings, by day: the diary ahead. Requests are under Still to confirm, so none shows twice.
+  // The next six days' confirmed bookings, by day: the diary ahead. Requests are under To confirm after today, so none shows twice.
   const ahead = Array.from({ length: 6 }, (_, i) => addDays(today, i + 1))
     .map((iso) => [iso, onDay(iso).filter((d) => d.status === "confirmed")] as const)
     .filter(([, list]) => list.length > 0);
@@ -73,9 +73,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
           <Panel title="Today" text={fmtDay(today)} count={onDay(today).length || undefined}>
             <Agenda drives={onDay(today)} gone={gone} me={me.name} empty={driveTimes(today, hours).length ? "Nothing booked today." : "We're closed today."} />
           </Panel>
-          {/* Today's are listed above with their buttons; this is the rest, so no booking shows twice. */}
+          {/* Today's are listed above with their buttons; this is the rest, so no booking shows twice. Named for it, so its count and
+              today's requests add up to the Overview's Test drives to confirm (waitingDrives, #296). */}
           {later.length > 0 && (
-            <Panel title="Still to confirm" count={later.length}>
+            <Panel title="To confirm after today" count={later.length}>
               <Agenda drives={later.slice(0, 8)} gone={gone} me={me.name} status="requested" withDay />
               {later.length > 8 && <PanelLink href={link({ view: "list", status: "requested", when: "ahead" })}>See all {later.length}</PanelLink>}
             </Panel>

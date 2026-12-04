@@ -7,7 +7,7 @@ import { CLAIM_STATUSES, claimOpen, claimsStore, customersStore, leadsStore, typ
 import { openWarrantyRequests } from "@/lib/admin/leads";
 import { fmtAgo, fmtDate } from "@/lib/admin/format";
 
-export const metadata = { title: "Warranty claims" };
+export const metadata = { title: "Warranty" };
 
 // Warranty requests from the website, then the claims, open first. Each row opens its record; a claim's customer name is read from their
 // record, so an erased customer shows none. A request becomes a claim with Open a claim on it.
@@ -53,7 +53,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ v
   return (
     <>
       <PageHeader
-        title="Warranty claims"
+        title="Warranty"
         text="Requests from your website show first"
         actions={
           <Link href="/aftersales/new" className={adminButton}>

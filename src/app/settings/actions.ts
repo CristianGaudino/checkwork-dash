@@ -63,7 +63,7 @@ export async function saveTargetsAction(_p: SettingsState, data: FormData): Prom
   const { leadSlaHours, driveSlotMinutes } = r.data;
   await change((s) => ({ ...s, leadSlaHours, driveSlotMinutes }));
   if (was.leadSlaHours !== leadSlaHours) await logActivity("settings", `Changed the lead reply target from ${was.leadSlaHours} to ${leadSlaHours} hours`);
-  if (was.driveSlotMinutes !== driveSlotMinutes) await logActivity("settings", `Changed the test drive slot from ${was.driveSlotMinutes} to ${driveSlotMinutes} minutes`);
+  if (was.driveSlotMinutes !== driveSlotMinutes) await logActivity("settings", `Changed the test drive length from ${was.driveSlotMinutes} to ${driveSlotMinutes} minutes`);
   return { saved: true };
 }
 

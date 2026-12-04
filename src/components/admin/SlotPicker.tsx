@@ -90,6 +90,8 @@ export function SlotPicker({ days, taken, windowMin, now, date, time, onChange, 
             </div>
           )}
           {errors?.time && <p className="text-meta text-destructive">{errors.time}</p>}
+          {/* The drive's length against the half-hour starts, said plainly (#296), in Settings' Timings words. */}
+          <p className="text-meta text-text-2">Each test drive is {windowMin} minutes, so a car out at one time cannot be booked again until it is back.</p>
         </fieldset>
       )}
     </div>

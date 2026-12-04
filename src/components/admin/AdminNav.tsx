@@ -119,8 +119,9 @@ function NavSection({ group, open, holdsCurrent, onToggle, current }: { group: N
 // the safe area (above the home indicator, clear of the notch on a phone on its side).
 function TabBar({ items, adds, label, current }: { items: NavItem[]; adds: NavItem[]; label: string; current: (it: NavItem) => boolean }) {
   const tabs = items.filter((i) => TABS.includes(i.href));
-  // Each item under its sidebar group, so More shows the same headings. An everyday place that is not a tab (Marketing) gets one too.
-  const more = items.map((it) => ({ ...it, section: it.group ?? "Daily work" })).filter((i) => !TABS.includes(i.href));
+  // Each item under its sidebar group, so More shows the same headings; an everyday place that is not a tab (Marketing) has none, as in
+  // the sidebar (#241).
+  const more = items.map((it) => ({ ...it, section: it.group })).filter((i) => !TABS.includes(i.href));
   const inMore = more.some(current);
   const { siteUrl } = useDealerFacts();
   const tab = (on: boolean) => `flex min-h-14 min-w-0 flex-col px-0.5 items-center justify-center gap-0.5 text-[0.75rem] font-medium leading-tight ${on ? "text-accent-text group-has-data-pending/nav:not-has-data-pending:text-text-2" : "text-text-2 has-data-pending:text-accent-text"} ${press}`;

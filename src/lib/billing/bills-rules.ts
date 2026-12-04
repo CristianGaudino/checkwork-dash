@@ -1,11 +1,11 @@
-import { KINDS, PAID, SERVICE_LABELS, UNIT_PRICE_EUR, VAT_PCT, round2, usageCosts, type Allowance, type Scope, type Service } from "./rules";
+import { KINDS, PAID, SERVICE_LABELS, UNIT_PRICE_EUR, VAT_PCT, round2, usageCosts, type Allowance, type Scope, type Service, type ServiceCost } from "./rules";
 
 // The Billing page's pure rules: reading the limits form, and what a bill is made of. No server code,
 // so the forms (browser) and the tests use them too.
 
 // Money as the page writes it: whole euros bare, anything else with cents.
 import { eur } from "./rules";
-import { dublinDay } from "@/lib/admin/format";
+import { dublinDay, fmtNum, plural } from "@/lib/admin/format";
 export { eur };
 
 // Us, as every bill says it. A real site reads these from the billing program (#62).
@@ -77,6 +77,13 @@ export function usageLines(counts: { service: Service; kind: string; count: numb
 
 // What the plan's allowance counts, per paid service, in words: "500 alerts included" (only WhatsApp alerts are, never replies).
 export const INCLUDED: Record<Scope, string> = { lookup: "lookups", history: "checks", whatsapp: "alerts" };
+const USE_WORD: Record<Scope, [string, string]> = { lookup: ["lookup", "lookups"], history: ["check", "checks"], whatsapp: ["message", "messages"] };
+// One service's use this month in words, for Billing and Settings: "40 messages, 16 paid, 500 alerts included a month". How many are paid
+// is said beside an allowance, so a cost next to "500 alerts included" (WhatsApp replies are always paid) is explained (#296).
+export function usedLine(s: Scope, c: ServiceCost, allowance = 0): string {
+  const paid = c.count - c.kinds.reduce((n, k) => n + k.included, 0);
+  return [plural(c.count, ...USE_WORD[s]), allowance > 0 && paid > 0 && `${fmtNum(paid)} paid`, allowance > 0 && `${fmtNum(allowance)} ${INCLUDED[s]} included a month`].filter(Boolean).join(", ");
+}
 
 export const fmtMonth = (id: string) => new Intl.DateTimeFormat("en-IE", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${id}-01T12:00:00Z`));
 

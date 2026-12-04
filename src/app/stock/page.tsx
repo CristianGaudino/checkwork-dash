@@ -67,7 +67,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sto
   ];
 
   // What needs doing about the stock, at the top, each with the button that does it. Every sold car with no sale, as the overview and the
-  // Sold view's Record sale buttons count them; photos and price drops for the cars still to sell. Drafts only in our version.
+  // Sold view's Add sale details buttons count them; photos and price drops for the cars still to sell. Drafts only in our version.
   const toRecord = all.filter((c) => isSold(c) && !sales.has(c.id)).sort((a, b) => a.soldAt!.localeCompare(b.soldAt!));
   const needPhotos = all.filter((c) => !isSold(c) && c.photos.length < FEW_PHOTOS);
   const old = all.filter((c) => STOCK_VIEWS.old.test(c));
@@ -79,7 +79,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sto
     // One at a time, oldest first: the row and its button open the next sale to record, so the count and the page behind it agree.
     toRecord.length > 0 && (
       <Task key="sale" urgency="now" icon={<ReceiptIcon />} count={toRecord.length} title={one(toRecord, "sold cars with no sale recorded", "sold car with no sale recorded")} detail={phoneless("Add the buyer and the price, so your reports are right.")} href={`/stock/${toRecord[0].id}/sale`}
-        action={<Link href={`/stock/${toRecord[0].id}/sale`} aria-label={`Record sale: ${carName(toRecord[0])}`} className={rowButtonStrong}>Record sale</Link>} />
+        action={<Link href={`/stock/${toRecord[0].id}/sale`} aria-label={`Add sale details: ${carName(toRecord[0])}`} className={rowButtonStrong}>Add sale details</Link>} />
     ),
     !synced && needPhotos.length > 0 && (
       <Task key="photos" urgency="soon" icon={<CameraIcon />} count={needPhotos.length} title={one(needPhotos, "cars need more photos", "car needs more photos")} detail={phoneless(`Cars with ${FEW_PHOTOS} or more photos get more enquiries.`)} href={href("photos")}
@@ -215,8 +215,8 @@ async function StockTable({ sp, matching, sales, view, q, synced, canUndo, siteU
   // A sold car with no sale recorded gets the button: Mark sold in our version records it; after the DoneDeal sync it is asked for here.
   const recordSale = (c: Car) =>
     isSold(c) && !sales.has(c.id) ? (
-      <Link href={`/stock/${c.id}/sale`} aria-label={`Record sale: ${carName(c)}`} className={rowButtonStrong}>
-        Record sale
+      <Link href={`/stock/${c.id}/sale`} aria-label={`Add sale details: ${carName(c)}`} className={rowButtonStrong}>
+        Add sale details
       </Link>
     ) : null;
   // The margin column is for staff with the margins permission; without it the costs are not even read.
@@ -342,7 +342,7 @@ async function StockTable({ sp, matching, sales, view, q, synced, canUndo, siteU
       header: "",
       hide: "sm", // on a phone the row opens the car, and its page has these at the top
       cell: (c) => (
-        // Above the row's own link, so these buttons are what a press on them hits. A button only for a step that is due (Record sale, a
+        // Above the row's own link, so these buttons are what a press on them hits. A button only for a step that is due (Add sale details, a
         // price drop), and the rest under the row's menu, Mark sold first (#95).
         <div className="relative z-10 flex justify-end gap-2">
           {recordSale(c)}

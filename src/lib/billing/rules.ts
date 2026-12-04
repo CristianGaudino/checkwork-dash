@@ -145,6 +145,9 @@ export function monthEndEstimate(sofarEur: number, today: string): number {
   return round2((sofarEur / day) * days);
 }
 
+// What is spent so far this month on what is paid as you go (AI writing is never billed). Billing and Settings both say it from here.
+export const spentSoFar = (c: ReturnType<typeof usageCosts>) => round2(PAID.reduce((n, s) => n + c[s].costEur, 0));
+
 // The month's usage at month end: each count at its pace, less the allowance, each service stopped at its own limit; never less than what
 // is already spent (a limit lowered mid-month).
 export function usageEstimate(counts: UsageCount[], allowance: Allowance, b: BillingSettings, today: string): number {

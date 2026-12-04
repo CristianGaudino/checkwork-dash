@@ -347,7 +347,7 @@ export const pageOf = <T,>(rows: T[], sp: { page?: string; per?: string }) => pa
 const rowBase = `inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-control px-3 text-meta font-medium transition-colors ${press}`;
 // Tertiary: text only, for the rest of a row's actions, See all, More.
 export const rowButton = `${rowBase} text-accent-text hover:bg-accent-soft`;
-// The row's most used action (Call, Confirm, Record sale): tonal, one per row.
+// The row's most used action (Call, Confirm, Add sale details): tonal, one per row.
 export const rowButtonStrong = `${rowBase} bg-accent-soft text-accent-text hover:bg-accent-soft-hover`;
 // Delete or remove in a row: red text, a red tint on hover.
 export const rowDanger = `${rowBase} text-bad hover:bg-bad-soft`;
