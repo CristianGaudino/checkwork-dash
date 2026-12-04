@@ -50,7 +50,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
                 ["Phone", d.phone],
                 ["Email", d.email ? <span key="e" className="[overflow-wrap:anywhere]">{d.email}</span> : "Not given"],
                 ...(d.notes ? [["Notes", d.notes] as const] : []),
-                ...(d.outcome ? [["How it went", d.outcomeNote ? `${DRIVE_OUTCOME_LABELS[d.outcome]}. ${d.outcomeNote}` : DRIVE_OUTCOME_LABELS[d.outcome]] as const] : []),
+                ...(d.outcome || d.outcomeNote ? [["How it went", [d.outcome && DRIVE_OUTCOME_LABELS[d.outcome], d.outcomeNote].filter(Boolean).join(". ")] as const] : []),
                 ...(lead ? [["Lead", <Link key="l" href={`/leads/${lead.id}`} className="font-medium text-accent-text hover:underline">{leadKind(lead.type, lead.topic).label}, {fmtDay(dublinDay(lead.createdAt), "day")} {fmtDay(dublinDay(lead.createdAt), "month")}</Link>] as const] : []),
                 ...(customer ? [["Customer", <Link key="c" href={`/customers/${customer.id}`} className="font-medium text-accent-text hover:underline">{customer.name}</Link>] as const] : []),
                 ["Booked", fmtDateTime(d.createdAt)],
