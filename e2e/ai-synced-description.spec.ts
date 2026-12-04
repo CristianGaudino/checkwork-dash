@@ -26,7 +26,12 @@ test("a synced car's description is improved with AI and copied for DoneDeal", a
   await expect(box).not.toHaveValue(first);
   const text = await box.inputValue();
   expect(text).not.toMatch(/[—–]/);
-  await dialog.getByRole("button", { name: "Done" }).click();
+  // The editor has its own Copy, as its line says (#301).
+  await expect(dialog).toContainText("copy it into DoneDeal");
+  await dialog.getByRole("button", { name: "Copy for DoneDeal" }).click();
+  await expect(dialog.getByRole("button", { name: "Copied" })).toBeVisible();
+  expect((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r/g, "")).toBe(text);
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
   await expect(dialog).toBeHidden();
   // Done keeps it on the page, says the website and DoneDeal still have the old text, and copies it for the ad.
   expect((await shown.innerText()).trim()).not.toBe(was.trim());
@@ -48,14 +53,14 @@ test("a synced car's description is improved with AI and copied for DoneDeal", a
   // Back on the car, the text is the listing site's again (nothing was stored): make the change again and copy it.
   await panel.getByRole("button", { name: "Edit description" }).click();
   await box.fill(text);
-  await dialog.getByRole("button", { name: "Done" }).click();
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
   await notice.getByRole("button", { name: "Copy for DoneDeal" }).click();
   await expect(notice.getByRole("button", { name: "Copied" })).toBeVisible();
   // An edit since is not what was copied.
   await panel.getByRole("button", { name: "Edit description" }).click();
   await box.press("End");
   await box.pressSequentially(" Ask about finance.");
-  await dialog.getByRole("button", { name: "Done" }).click();
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
   await expect(notice.getByRole("button", { name: "Copy for DoneDeal" })).toBeVisible();
   // The new text lives on this page only, so leaving asks first; No stays.
   const asked = page.waitForEvent("dialog").then(async (d) => (await d.dismiss(), d.message()));

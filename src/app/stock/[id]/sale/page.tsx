@@ -29,6 +29,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   if (was && !(await can("settings"))) notFound(); // changing a sale is for owners and managers (actions.ts)
   const today = dublinDay();
   const title = titleOf(was, isSold(car));
+  const back = isSold(car) ? { href: "/stock?view=sold", label: "Sold cars" } : { href: "/stock", label: "Stock" };
   // A deposit on the car: its buyer and salesperson start the form, and it becomes part of the sale.
   const held = heldFor(reservations, car.id);
   // The review tick, on a new sale only and with a review link: the customers who can be asked tick it by default.
@@ -38,13 +39,14 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const askable = !was && (await reviewPlace()) ? customers.filter((c) => reviewReach(c, theirLeads(c), whatsapp)).map((c) => c.id) : undefined;
   return (
     <>
-      <PageHeader title={title} text={was ? carName(car) : `${carName(car)}, ${priceLabel(car)}`} back={isSold(car) ? { href: "/stock?view=sold", label: "Sold cars" } : { href: "/stock", label: "Stock" }} />
+      <PageHeader title={title} text={was ? carName(car) : `${carName(car)}, ${priceLabel(car)}`} back={back} />
       <Panel>
         {held && <p className="max-w-measure text-body">A deposit of {fmtEur(held.depositEur)} was paid on this car. It is recorded as part of this sale.</p>}
         <SaleForm
           carId={car.id}
           today={today}
           submit={was ? "Save the sale" : isSold(car) ? "Add sale details" : "Mark sold"}
+          cancel={back.href}
           askable={askable}
           serviceMonths={(await currentDealer()).profile.rules.serviceMonths}
           team={team.map((t) => t.name)}

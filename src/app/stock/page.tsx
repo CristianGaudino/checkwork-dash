@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { NoticeToast } from "@/components/admin/NoticeToast";
 import { DataTable, EmptyState, FormActions, Notice, PageHeader, Panel, SummaryTabs, TableFooter, TableToolbar, Task, TaskList, adminButton, adminButtonQuiet, pageOf, rowButton, rowButtonStrong, sortRows, type Column, type FilterGroup } from "@/components/admin/kit";
 import { CarFlags, ListingButton, PostToSocial, ViewOnSite, daysInStock } from "@/components/admin/CarActions";
 import { ActButton } from "@/components/admin/ActButton";
@@ -133,35 +134,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sto
           )}
         </div>
       )}
-      {sync && sp.synced && !sync.problem && <Notice>Stock refreshed. {counts(sync.result ?? { added: 0, changed: 0, takenDown: 0 }, "No changes")}.</Notice>}
-      {saved && (
-        <Notice>
-          Saved {carName(saved)}.
-          {!synced && saved.photos.length === 0 && (
-            <>
-              {" "}
-              <Link href={`/stock/${saved.id}#photos`} className="font-semibold underline">Add its photos</Link>
-            </>
-          )}
-        </Notice>
-      )}
-      {saleFor && (
-        <Notice>
-          Sale recorded for {carName(saleFor)}.
-          {/* The car taken as a trade-in is the next car in stock: start it from its registration. Our version only. */}
-          {!synced && tradeIn && (
-            <>
-              {" "}
-              <Link href={`/stock/new?reg=${encodeURIComponent(tradeIn.reg)}`} className="font-semibold underline">Add the trade-in, {tradeIn.reg}, to stock</Link>
-            </>
-          )}
-        </Notice>
-      )}
-      {saleFor && sp.review === "failed" && <Notice tone="warn">The review request did not go.</Notice>}
-      {saleFor && sp.review === "none" && <Notice tone="neutral">No review request went.</Notice>}
-      {sp.deleted && <Notice tone="neutral">Car deleted.</Notice>}
-      {reservedNow && <Notice>Deposit taken. {carName(reservedNow)} shows as Reserved on the website.</Notice>}
-      {undoneNow && <Notice tone="neutral">Sale undone for {carName(undoneNow)}. The record is kept.</Notice>}
+      {/* What went through is said in the toast (#301), with its next step as a link; a failing sync above stays in view. */}
+      {sync && sp.synced && !sync.problem && <NoticeToast text={`Stock refreshed. ${counts(sync.result ?? { added: 0, changed: 0, takenDown: 0 }, "No changes")}.`} params={["synced"]} />}
+      {saved && <NoticeToast text={`Saved ${carName(saved)}.`} link={!synced && saved.photos.length === 0 ? { href: `/stock/${saved.id}#photos`, label: "Add its photos" } : undefined} params={["saved"]} />}
+      {/* The car taken as a trade-in is the next car in stock: start it from its registration. Our version only. */}
+      {saleFor && <NoticeToast text={`Sale recorded for ${carName(saleFor)}.${sp.review === "failed" ? " The review request did not go." : sp.review === "none" ? " No review request went." : ""}`} link={!synced && tradeIn ? { href: `/stock/new?reg=${encodeURIComponent(tradeIn.reg)}`, label: `Add the trade-in, ${tradeIn.reg}` } : undefined} params={["sale", "review"]} />}
+      {sp.deleted && <NoticeToast text="Car deleted." params={["deleted"]} />}
+      {reservedNow && <NoticeToast text={`Deposit taken. ${carName(reservedNow)} shows as Reserved on the website.`} params={["reserved"]} />}
+      {undoneNow && <NoticeToast text={`Sale undone for ${carName(undoneNow)}. The record is kept.`} params={["undone"]} />}
       {/* DoneDeal does not say why an ad came down, so the car is hidden until the dealer says. Above the table, so a phone has it too. */}
       {takenDown.length > 0 && (
         <Panel title={`Ads taken down on ${listingSite}`}>

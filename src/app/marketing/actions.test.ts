@@ -65,6 +65,37 @@ describe("the post composer action", () => {
     expect(await adsStore.list()).toHaveLength(1);
   });
 
+  it("posts to Facebook and Instagram together: a record each, with each one's own words, and one ad (#301)", async () => {
+    const [car] = (await adminCars()).filter(forSale);
+    const n = await notice(() => composeAction(form({ carSlug: car.slug, network: ["Facebook", "Instagram"], text: "On Facebook", "text-Instagram": "On Instagram", intent: "publish", timing: "now", photos: car.photos[0].src, ad: "on", platform: "Meta", budgetEur: "100" })));
+    expect(n).toBe("both-published-ad");
+    const posts = await postsStore.list();
+    expect(posts.map((p) => [p.network, p.text, p.status]).sort()).toEqual([["Facebook", "On Facebook", "posted"], ["Instagram", "On Instagram", "posted"]]);
+    expect(new Set(posts.map((p) => p.id)).size).toBe(2);
+    expect(posts.every((p) => p.photos?.[0] === car.photos[0].src)).toBe(true);
+    expect(await adsStore.list()).toHaveLength(1);
+  });
+
+  it("saves over a draft as its own network's post and adds the other; refuses TikTok with another, or a second network's empty words", async () => {
+    const [car] = (await adminCars()).filter(forSale);
+    await notice(() => composeAction(form({ carSlug: car.slug, network: "Facebook", text: "Draft", intent: "draft", timing: "now" })));
+    const [draft] = await postsStore.list();
+    expect(await notice(() => composeAction(form({ id: draft.id, carSlug: car.slug, network: ["Instagram", "Facebook"], text: "Both", "text-Instagram": "Both", intent: "draft", timing: "now" })))).toBe("both-post-draft");
+    const posts = await postsStore.list();
+    expect(posts).toHaveLength(2);
+    expect(posts.find((p) => p.id === draft.id)?.network).toBe("Facebook"); // the draft stays its own network's record
+    await notice(() => composeAction(form({ carSlug: car.slug, network: "Instagram", text: "Insta", intent: "draft", timing: "now" })));
+    const insta = (await postsStore.list()).find((p) => p.text === "Insta")!;
+    await notice(() => composeAction(form({ id: insta.id, carSlug: car.slug, network: ["Facebook", "Instagram"], text: "FB", "text-Instagram": "IG", intent: "draft", timing: "now" })));
+    expect((await postsStore.get(insta.id))?.network).toBe("Instagram"); // not turned into the Facebook one
+    expect((await postsStore.get(insta.id))?.text).toBe("IG");
+    for (const p of await postsStore.list()) if (p.id !== draft.id && !posts.some((x) => x.id === p.id)) await postsStore.remove(p.id);
+    expect(await notice(() => composeAction(form({ carSlug: car.slug, network: ["Facebook", "TikTok"], text: "x", "text-TikTok": "x", intent: "draft", timing: "now" })))).toBe("invalid");
+    expect(await notice(() => composeAction(form({ carSlug: car.slug, network: ["Facebook", "Instagram"], text: "x", intent: "draft", timing: "now" })))).toBe("invalid");
+    expect(await notice(() => composeAction(form({ carSlug: car.slug, network: ["Facebook", "Facebook"], text: "x", intent: "draft", timing: "now" })))).toBe("invalid");
+    expect(await postsStore.list()).toHaveLength(2);
+  });
+
   it("refuses an empty text or an unknown car", async () => {
     const [car] = (await adminCars()).filter(forSale);
     expect(await notice(() => composeAction(form({ carSlug: car.slug, network: "Facebook", text: " ", intent: "draft", timing: "now" })))).toBe("invalid");

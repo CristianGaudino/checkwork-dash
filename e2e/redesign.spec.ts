@@ -52,9 +52,8 @@ test.describe("DoneDeal stock", () => {
     await page.goto("/stock");
     await expect(page.getByRole("region", { name: "Cars from DoneDeal" })).toHaveCount(0);
     await page.getByRole("button", { name: "Refresh stock" }).click();
-    await expect(page).toHaveURL(/\/stock\?synced=1$/);
     // The demo's feed is the stock itself, so a sync finds nothing to change.
-    await expect(page.getByRole("status").filter({ hasText: "Stock refreshed. No changes." })).toBeVisible();
+    await expect(page.getByTestId("toast")).toContainText("Stock refreshed. No changes.");
   });
 
   test("the overview has no Add car and no sync card; Settings shows the DoneDeal connection", async ({ page }) => {

@@ -32,17 +32,19 @@ const localNow = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60
 const card = (on: boolean) => `rounded-card border bg-card text-left ${on ? "border-accent ring-2 ring-accent" : "border-hairline"} ${press}`;
 const chip = (on: boolean) => `inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-meta font-medium ${on ? "border-accent bg-accent text-on-accent" : "border-control bg-card text-text"} ${press}`;
 
-// A post (and its ad) in four steps, one per screen on a phone: pick the car from photo cards, pick where it goes, edit the suggested text and
-// photos, then choose when. The preview sits beside the steps on a wide screen and comes in the last step on a phone. Every field stays in
+// A post (and its ad) in four steps, one per screen on a phone: pick the car from photo cards, pick where it goes (Facebook and Instagram
+// together, #301: one post for each, saved as their own records, as the networks, the calendar and the figures count them), edit the
+// suggested text and photos, then choose when. The preview sits beside the steps on a wide screen and comes in the last step on a phone. Every field stays in
 // one form, so going back keeps what was typed; `action` is a server action and validates every field. With `post` it opens filled in from
 // that saved post, on its words and photos, and saving updates it.
-export function PostComposer({ cars, initialSlug, initialFormat = "post", initialLayout = "just-in", post, library, action, load }: { cars: CarCard[]; initialSlug: string; initialFormat?: PostFormat; initialLayout?: StoryLayout; post?: ComposerPost; library: LibraryFile[]; action: (data: FormData) => void | Promise<void>; load: (slug: string) => Promise<ComposerCar | null> }) {
+export function PostComposer({ cars, initialSlug, initialFormat = "post", initialLayout, post, library, action, load }: { cars: CarCard[]; initialSlug: string; initialFormat?: PostFormat; initialLayout?: StoryLayout; post?: ComposerPost; library: LibraryFile[]; action: (data: FormData) => void | Promise<void>; load: (slug: string) => Promise<ComposerCar | null> }) {
   const start = cars.some((c) => c.slug === initialSlug) ? initialSlug : "";
   const [step, setStep] = useState(start ? (post ? 2 : 1) : 0);
   const [slug, setSlug] = useState(start);
-  const [network, setNetwork] = useState<Network>(post?.network ?? "Facebook");
+  const [networks, setNetworks] = useState<Network[]>([post?.network ?? "Facebook"]);
+  const network = networks[0] ?? "Facebook"; // the first picked: its text is in the box, its shapes in the photo editor
   const [format, setFormat] = useState<PostFormat>(post?.format ?? initialFormat);
-  const [layout, setLayout] = useState<StoryLayout>(post?.layout ?? initialLayout);
+  const [layoutPick, setLayout] = useState<StoryLayout | undefined>(post?.layout ?? initialLayout);
   const [video, setVideo] = useState(post?.video ?? "");
   const [added, setAdded] = useState<string[]>(post?.photos ?? []); // library photos picked or just uploaded, and a saved post's own (an edited copy among them)
   const [loaded, setLoaded] = useState<ComposerCar | null>(null);
@@ -55,16 +57,21 @@ export function PostComposer({ cars, initialSlug, initialFormat = "post", initia
     };
   }, [slug, load]);
   const car = loaded && slug && slugId(loaded.slug) === slugId(slug) ? loaded : undefined; // by id: the car may have been edited since
+  const layout = layoutPick ?? (car?.was ? "price-drop" : "just-in"); // a reduced car's story starts as a price drop (#301)
   const limits = FORMAT_LIMITS[format];
   // A story is a few words over the photo, led by the layout; the other formats start from the car's facts for this network.
   const storyLine = car ? (layout === "price-drop" && car.was ? `Now ${car.price}, was ${car.was}.` : `${car.price}.`) : "";
-  const suggestion = car ? (format === "story" ? [`${LAYOUT_LABELS[layout]}: ${car.title}.`, storyLine].filter(Boolean).join("\n") : car.byFormat[format][network]) : "";
+  const suggestionFor = (n: Network) => (car ? (format === "story" ? [`${LAYOUT_LABELS[layout]}: ${car.title}.`, storyLine].filter(Boolean).join("\n") : car.byFormat[format][n]) : "");
+  const suggestion = suggestionFor(network);
   // The text follows the suggestion until the dealer types; "Use the suggestion" brings it back.
   const [typed, setTyped] = useState<string | null>(post?.text ?? null);
   const [busy, setBusy] = useState(false); // hide "Use the suggestion" mid-write: remounting the writer would leave its AI text unlabelled
   const [writer, setWriter] = useState(0); // a new key drops the AI writer's draft, so the suggestion is not labelled as AI
   const text = typed ?? suggestion;
-  const [chosen, setChosen] = useState<string[] | null>(post?.photos ?? null);
+  // Each network's words: what was typed goes on every one; untouched, each has its own suggestion (a link on Facebook, Link in bio on Instagram).
+  const textFor = (n: Network) => typed ?? suggestionFor(n);
+  // A draft saved without photos starts with the same ones a new post does (#301).
+  const [chosen, setChosen] = useState<string[] | null>(post?.photos?.length ? post.photos : null);
   // Pictures come from the car's own photos and the dealer's library (the photos of this car first). A reel has no pictures, only its video.
   const ofCar = (m: LibraryFile) => Boolean(slug && m.carSlug && slugId(m.carSlug) === slugId(slug)); // by id: an edit gives the car a new slug
   const mine = library.filter((m) => m.kind === "image").sort((a, b) => Number(ofCar(b)) - Number(ofCar(a)));
@@ -81,10 +88,12 @@ export function PostComposer({ cars, initialSlug, initialFormat = "post", initia
   const heading = useStepHeading(step);
   const fade = useStepFade(step);
 
-  const canNext = step === 0 ? Boolean(slug) : step === 2 ? Boolean(car && text.trim() && (format === "reel" ? clip : photos.length >= limits.photos[0])) : true;
-  const pick = (n: Network, f: PostFormat) => {
-    setNetwork(n);
-    setFormat(FORMATS_FOR[n].includes(f) ? f : "post");
+  const canNext = step === 0 ? Boolean(slug) : step === 1 ? networks.length > 0 : step === 2 ? Boolean(car && text.trim() && (format === "reel" ? clip : photos.length >= limits.photos[0])) : true;
+  // Facebook and Instagram go together; TikTok (held until it approves us) goes on its own.
+  const pick = (n: Network) => {
+    const next = networks.includes(n) ? networks.filter((x) => x !== n) : n === "TikTok" ? [n] : [...networks.filter((x) => x !== "TikTok"), n];
+    setNetworks(NETWORKS.filter((x) => next.includes(x)));
+    if (next[0] && !FORMATS_FOR[next[0]].includes(format)) setFormat("post");
     setChosen(null);
   };
 
@@ -95,7 +104,8 @@ export function PostComposer({ cars, initialSlug, initialFormat = "post", initia
         <Stepper titles={STEPS} step={step} headingRef={heading} />
         {post && <input type="hidden" name="id" value={post.id} />}
         <input type="hidden" name="carSlug" value={slug} />
-        <input type="hidden" name="network" value={network} />
+        {networks.map((n) => <input key={n} type="hidden" name="network" value={n} />)}
+        {networks.slice(1).map((n) => <input key={n} type="hidden" name={`text-${n}`} value={textFor(n)} />)}
         <input type="hidden" name="format" value={format} />
         <input type="hidden" name="layout" value={layout} />
         <input type="hidden" name="video" value={clip} />
@@ -135,11 +145,12 @@ export function PostComposer({ cars, initialSlug, initialFormat = "post", initia
         </section>
 
         <section hidden={step !== 1} className={`flex flex-col gap-3 ${fade}`}>
-          <div role="radiogroup" aria-label="Where" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <p id="where-hint" className="text-meta text-text-2">Pick one, or Facebook and Instagram together.</p>
+          <div role="group" aria-label="Where" aria-describedby="where-hint" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {NETWORKS.map((n) => (
-              <button key={n} type="button" role="radio" aria-checked={network === n} onClick={() => pick(n, format)} className={`${card(network === n)} flex min-h-14 items-center justify-between gap-3 px-4 text-body font-medium`}>
+              <button key={n} type="button" role="checkbox" aria-checked={networks.includes(n)} onClick={() => pick(n)} className={`${card(networks.includes(n))} flex min-h-14 items-center justify-between gap-3 px-4 text-body font-medium`}>
                 <span className="inline-flex items-center gap-2"><BrandIcon name={n} className="size-5" />{n}</span>
-                {network === n && <CheckIcon className="shrink-0 size-4 text-accent-text" />}
+                {networks.includes(n) && <CheckIcon className="shrink-0 size-4 text-accent-text" />}
               </button>
             ))}
           </div>
@@ -173,7 +184,10 @@ export function PostComposer({ cars, initialSlug, initialFormat = "post", initia
           )}
           {car && limits.photos[1] > 0 && (
             <fieldset className="flex min-w-0 flex-col gap-2">
-              <legend className="mb-2 text-meta font-medium">{format === "carousel" ? `Photos, ${limits.photos[0]} to ${limits.photos[1]}` : format === "story" ? "Photo" : `Photos, up to ${limits.photos[1]}`}</legend>
+              <legend className="mb-2 text-meta font-medium">
+                {format === "carousel" ? `Photos, ${limits.photos[0]} to ${limits.photos[1]}` : format === "story" ? "Photo" : `Photos, up to ${limits.photos[1]}`}
+                <span className="font-normal text-text-2">. Tap to pick</span>
+              </legend>
               <div className="flex gap-2 overflow-x-auto pb-1">
                 {[...added, ...car.photos.map((p) => p.src), ...mine.map((m) => m.src)].filter((src, i, all) => all.indexOf(src) === i).map((src) => {
                   const on = photos.includes(src);
@@ -245,18 +259,23 @@ export function PostComposer({ cars, initialSlug, initialFormat = "post", initia
 
       {/* Beside the steps from 1024px once a car is chosen, across both rows; on a phone, at the top of the last step, so the post is seen
           before it is sent. */}
-      <figure aria-label="Preview" className={`${step === 3 ? "flex" : "hidden"} ${slug ? "wide:flex" : "wide:hidden"} min-w-0 flex-col self-start overflow-hidden rounded-card border border-hairline bg-card wide:sticky wide:top-24 wide:col-start-2 wide:row-span-2 wide:row-start-1`}>
-        <figcaption className="flex items-center gap-1.5 px-4 py-3 text-meta font-medium"><BrandIcon name={network} />{network}{format !== "post" && ` ${FORMAT_LABELS[format].toLowerCase()}`}</figcaption>
-        <div className="px-4 pb-4">
-          <PostPreview network={network} format={format} layout={layout} text={text} photos={photos} video={clip || undefined} title={picked?.title ?? ""} price={car?.price} was={car?.was} />
-        </div>
+      <figure aria-label="Preview" className={`${step === 3 ? "flex" : "hidden"} ${slug ? "wide:flex" : "wide:hidden"} min-w-0 flex-col gap-4 self-start overflow-hidden rounded-card border border-hairline bg-card pb-4 wide:sticky wide:top-24 wide:col-start-2 wide:row-span-2 wide:row-start-1`}>
+        <figcaption className="flex items-center gap-1.5 px-4 pt-3 text-meta font-medium"><BrandIcon name={networks.join(" ")} />{networks.join(" and ")}{format !== "post" && ` ${FORMAT_LABELS[format].toLowerCase()}`}</figcaption>
+        {/* One preview for each network it goes on, with that network's own words. */}
+        {networks.map((n) => (
+          <div key={n} className="flex flex-col gap-2 px-4">
+            {networks.length > 1 && <p className="text-meta text-text-2">On {n}</p>}
+            <PostPreview network={n} format={format} layout={layout} text={textFor(n)} photos={photos} video={clip || undefined} title={picked?.title ?? ""} price={car?.price} was={car?.was} />
+          </div>
+        ))}
       </figure>
 
       {/* Step 1 has no buttons (picking a car moves on), so nothing here either. */}
       <div className={`${step > 0 ? "flex" : "hidden"} min-w-0 flex-col gap-5 self-start wide:col-start-1`}>
         <section hidden={step !== 3} className={`flex flex-col gap-4 ${fade}`}>
           <div role="radiogroup" aria-label="When" className="grid grid-cols-[repeat(auto-fit,minmax(min(8rem,100%),1fr))] gap-3">
-            {([[false, "Post now"], [true, "Schedule post"]] as const).map(([on, label]) => (
+            {/* Now and Later, so "Post now" is said once, on the button that sends it (#301). */}
+            {([[false, "Now"], [true, "Later"]] as const).map(([on, label]) => (
               <button key={label} type="button" role="radio" aria-checked={later === on} onClick={() => setLater(on)} className={`${card(later === on)} flex min-h-14 items-center gap-2 whitespace-nowrap px-3 text-body font-medium sm:px-4`}>
                 {on && <CalendarIcon className="size-5 shrink-0" />}
                 {label}

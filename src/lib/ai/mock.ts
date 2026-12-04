@@ -1,4 +1,4 @@
-import { postText } from "@/lib/admin/marketing";
+import { postLead, postText } from "@/lib/admin/marketing";
 import { RESERVED_LINE } from "@/lib/leads/first-reply";
 import { ADJUSTS, type Adjust, type CarFacts, type FactsOf, type Task } from "./tasks";
 
@@ -26,7 +26,7 @@ function post(f: FactsOf["post"], a: Adjust | undefined, current: string): strin
     if (a === "urgency") return lines(`${head}: ${c.name}.`, drop, "Message us today.");
     return lines(`${head}: ${c.name}.`, drop, "See it on our site.");
   }
-  const lead = { post: "Just in", story: "Just in", reel: "Walkaround", carousel: "More photos" }[format];
+  const lead = postLead(c, format);
   const plain = clean(postText(c, network, voice, format)); // the free writer's text (src/lib/admin/marketing.ts): only the buttons write differently
   const base = [`${lead}: ${c.name}.`, specs(c) && `${specs(c)}.`, price, voice.signOff.trim(), link, network === "Facebook" ? "" : voice.hashtags.trim()];
   switch (a) {
