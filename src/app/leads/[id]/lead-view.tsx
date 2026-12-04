@@ -30,6 +30,7 @@ import { ActSelect } from "@/components/admin/ActSelect";
 import { PersonPicker } from "@/components/admin/PersonPicker";
 import { FollowUp } from "./FollowUp";
 import { TheirCar } from "./TheirCar";
+import { LeadHistory } from "./History";
 import { HistoryPanel } from "@/components/admin/HistoryPanel";
 import { checkHistoryAction } from "@/app/history-action";
 import { saveTheirCarAction } from "./car-actions";
@@ -262,6 +263,7 @@ export async function LeadView({ id }: { id: string }) {
             </div>
           </Panel>
           <Notes notes={lead.notes} action={addNoteAction.bind(null, lead.id)} edit={editNoteAction.bind(null, lead.id)} remove={deleteNoteAction.bind(null, lead.id)} me={me.name} manage={manage} />
+          <LeadHistory id={lead.id} came={{ at: lead.createdAt, from: sourceText(lead) }} me={me.name} />
         </div>
         {(lead.journey || hasCar) && (
           <div className="flex min-w-0 flex-col gap-6 wider:col-start-1 wider:row-start-2">

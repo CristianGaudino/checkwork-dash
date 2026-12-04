@@ -142,6 +142,15 @@ export async function listActivity(filter: ActivityFilter, page: number, size: n
   return { rows: rows as ActivityEntry[], total: n, byArea: Object.fromEntries(areas.map((a) => [a.area, a.n])), actors: actors.map((a) => a.actor) };
 }
 
+// One record's history (#298): its entries, newest first, at most `limit`. Summaries only, never a customer's words (see the top).
+// shortcut: no index on ref_kind and ref_id, so D1 scans the log (months of a dealer's changes); add one if a lead page grows slow.
+export async function activityFor(kind: RefKind, id: string, limit = 50): Promise<ActivityEntry[]> {
+  const mem = await ready();
+  if (mem) return mem.filter((e) => e.refKind === kind && e.refId === id).reverse().sort((a, b) => b.at - a.at).slice(0, limit);
+  const db = await getDb();
+  return (await db.select().from(activity).where(and(eq(activity.refKind, kind), eq(activity.refId, id))).orderBy(desc(activity.at), desc(sql`rowid`)).limit(limit)) as ActivityEntry[];
+}
+
 // "Reset demo data": the history goes back to the seed with the rest of the demo. Demo only (the caller checks).
 export async function resetActivity(): Promise<void> {
   const dealer = await currentDealer();

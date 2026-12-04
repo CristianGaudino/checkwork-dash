@@ -144,5 +144,7 @@ describe("editing and deleting a note (#298)", () => {
     expect((await leadsStore.get(lead.id))!.notes).toEqual([{ at: 2000, text: "Keep me" }]);
     expect(await logged(lead.id)).toBe("Deleted a note");
     expect(await deleteNoteAction(lead.id, form({ at: "1000" }))).toEqual({ error: "That note can't be deleted." }); // gone already
+    const { activityFor } = await import("@/lib/admin/activity");
+    expect((await activityFor("lead", lead.id)).slice(0, 2).map((e) => e.summary)).toEqual(["Deleted a note", "Edited a note"]); // the lead's History
   });
 });
