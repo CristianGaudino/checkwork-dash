@@ -56,8 +56,9 @@ npx wrangler secret put CRON_KEY                     # a dev secret
 npx wrangler secret put CRON_KEY --env production    # a production secret
 ```
 
-The migrations run before the new code goes live, so they may only add things (`scripts/check-migrations.sh`). Adding a dealer:
-`docs/new-dealer.md`, once in each environment.
+The migrations run before the new code goes live, so they may only add things, and an `UPDATE` or `DELETE` needs an
+`-- allow-data-change:` line (`scripts/check-migrations.sh`). Adding a dealer: `docs/new-dealer.md`, once in each environment.
+Backups, and restoring one dealer: `docs/backups.md`.
 
 ### GitHub Actions: CI, releases and deploys
 
@@ -68,6 +69,7 @@ The migrations run before the new code goes live, so they may only add things (`
 | `deploy.yml` | a merge to `main` (dev), a manual run, `release.yml`, `preview.yml` | lint and unit tests, then `npm run deploy` (dev) or `deploy:prod`, then checks the site answers |
 | `release.yml` | by hand, from `main` | next version, pre-release with notes, deploy that tag to production, then mark it latest |
 | `preview.yml` | by hand | deploys a chosen branch to dev |
+| `backup.yml` | nightly once turned on, or by hand | exports every D1 database of dev and production to its private backup bucket (`docs/backups.md`) |
 
 The flow: a pull request runs CI and E2E. A merge deploys **dev**. A **release** puts `main` into production: Actions,
 Release, Run workflow, pick major, minor or patch (the first is `v1.0.0`). The release stays a pre-release until its deploy and the check
@@ -108,5 +110,6 @@ Owner checklist, once (Settings of the repo on GitHub):
   Settings says notifications are not set up yet and nothing is sent.
 - [ ] The GitHub secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` for the deploy workflow (checklist above).
 - [ ] The first deploy and migrations of each: `npm run deploy`, then `npm run deploy:prod`.
+- [ ] Backups: the two backup buckets, their 90-day rule, a test restore on dev, then `BACKUPS` = `on` (`docs/backups.md`).
 - [ ] The demo dealer in each directory: `node scripts/add-dealer.mjs checkwork-motors "Checkwork Motors" <owner email> --remote --demo`
   (add `--env production`), then its stock: `npm run stock:seed && npm run db:seed` (`db:seed:prod`).

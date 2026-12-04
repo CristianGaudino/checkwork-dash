@@ -1,5 +1,5 @@
 // Shared by the dealer scripts: the D1 bindings in wrangler.jsonc, and running wrangler. No dependencies.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -94,9 +94,9 @@ export const sqlText = (v) => `'${String(v).replaceAll("'", "''")}'`;
 // The rows a statement on the directory returns. A remote --file runs through D1's import, which returns no rows, so this is a --command,
 // run by node from wrangler's own bin with no shell, so the SQL stays one argument on every platform.
 // `where` is target().args.
+const wranglerBin = () => join(dirname(fileURLToPath(import.meta.resolve("wrangler/package.json"))), "bin", "wrangler.js");
 export function directoryRows(sql, where) {
-  const bin = join(dirname(fileURLToPath(import.meta.resolve("wrangler/package.json"))), "bin", "wrangler.js");
-  const out = execFileSync(process.execPath, [bin, "d1", "execute", "DIRECTORY", ...where, "--command", sql, "--json"], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+  const out = execFileSync(process.execPath, [wranglerBin(), "d1", "execute", "DIRECTORY", ...where, "--command", sql, "--json"], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
   return JSON.parse(out).flatMap((r) => r.results ?? []);
 }
 // Runs SQL on the directory from a file: on Windows npx runs through a shell, which would split a --command at its spaces.
@@ -107,5 +107,43 @@ export function runDirectorySql(sql, where) {
     wrangler("d1", "execute", "DIRECTORY", ...where, "--file", join(dir, "directory.sql"));
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// wrangler with no shell (arguments may hold spaces), its output kept rather than printed, so runs side by side don't interleave.
+// Resolves { ok, out, stdout }: out is stdout and stderr together, in order. No terminal, so wrangler asks no questions.
+export function wranglerQuiet(...args) {
+  return new Promise((resolve) => {
+    const p = spawn(process.execPath, [wranglerBin(), ...args], { stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    let stdout = "";
+    p.stdout.on("data", (d) => ((out += d), (stdout += d)));
+    p.stderr.on("data", (d) => (out += d));
+    p.on("error", (e) => resolve({ ok: false, out: out + e.message, stdout }));
+    p.on("close", (code) => resolve({ ok: code === 0, out, stdout }));
+  });
+}
+
+// fn over every item, at most `limit` at a time; the results in the items' order.
+export async function eachLimit(items, limit, fn) {
+  const results = new Array(items.length);
+  let next = 0;
+  const lane = async () => {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i], i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, lane));
+  return results;
+}
+
+// The bookmark from `wrangler d1 time-travel info <db> --json` ({ "bookmark": "...", ... }), or undefined.
+export function bookmarkOf(stdout) {
+  try {
+    const b = JSON.parse(stdout.slice(stdout.indexOf("{"))).bookmark;
+    return typeof b === "string" && b ? b : undefined;
+  } catch {
+    return undefined;
   }
 }
