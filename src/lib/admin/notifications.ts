@@ -7,10 +7,13 @@ import { defineCollection } from "./docs";
 import { newId } from "./ids";
 import { after } from "next/server";
 import { pushToTeam } from "@/lib/push";
-import type { NotifyEvent } from "@/lib/notify-rules";
+import { gets, type NotifyEvent } from "@/lib/notify-rules";
+import { leadRecipients, madeUp, sendTo } from "@/lib/leads/mail";
+import { people, type Person } from "@/lib/people";
+import { appUrl } from "@/lib/site";
 import { currentDealer } from "@/lib/tenancy/current";
 
-// The dashboard's own notifications: the bell. In the app only, never emailed. Each says what happened (`text`, the heading) and what it
+// The dashboard's own notifications: the bell. In the app, and as a pop-up and an email to those who keep them on (notify). Each says what happened (`text`, the heading) and what it
 // is about (`detail`, under it: the request's topic and the car, the service near its limit), and links to it.
 // Never a customer's name or details, only the kind of request and the car, so they are not personal data (nothing to erase, nothing to
 // purge for privacy). `for` is a team member's name when it is theirs alone (a lead given to them); otherwise everyone sees it.
@@ -56,11 +59,27 @@ export async function notify(n: Omit<Notice, "id" | "at">, at = Date.now(), even
   if (!PUSH_KINDS.has(n.kind)) return;
   const dealer = await currentDealer().catch(() => null);
   if (!dealer) return;
-  const send = () => pushToTeam({ title: n.text, body: n.detail ? `${dealer.name}: ${n.detail}` : dealer.name, url: `/dealers/open?${new URLSearchParams({ dealer: dealer.id, to: n.href })}` }, n.for, event ?? KIND_EVENT[n.kind]);
+  const url = `/dealers/open?${new URLSearchParams({ dealer: dealer.id, to: n.href })}`;
+  const e = event ?? KIND_EVENT[n.kind];
+  const send = () => Promise.all([pushToTeam({ title: n.text, body: n.detail ? `${dealer.name}: ${n.detail}` : dealer.name, url }, n.for, e), e && emailTeam(n, dealer.name, url, e)]);
   try {
     after(send);
   } catch {
     await send(); // outside a request (a test, a script): now
+  }
+}
+
+// The same by email (#295), to whoever keeps email on for it (Settings, Notifications): the bell's words and a link, never the customer.
+// Not to an address that already gets the dealer's lead emails (Settings, Where leads go), which carry the whole lead, nor to a made-up demo
+// address (sendTo would turn it into the lead inbox, which has had the lead already). Best effort, as a push: it never throws.
+export const emailsFor = (team: Pick<Person, "name" | "email" | "role" | "prefs">[], n: Pick<Notice, "for">, event: NotifyEvent, skip: Set<string>) =>
+  [...new Set(team.filter((p) => (!n.for || p.name === n.for) && gets(p.prefs, p.role, "email", event)).map((p) => p.email.trim().toLowerCase()))].filter((e) => e && !skip.has(e) && !madeUp(e));
+async function emailTeam(n: Omit<Notice, "id" | "at">, dealer: string, url: string, event: NotifyEvent): Promise<void> {
+  try {
+    const to = emailsFor(await people(), n, event, new Set((await leadRecipients()).map((e) => e.toLowerCase())));
+    if (to.length) await sendTo(to, { subject: `${dealer}: ${n.text}`, text: [n.detail, `Open it: ${appUrl()}${url}`].filter(Boolean).join("\n\n") });
+  } catch {
+    console.warn(JSON.stringify({ email: "failed" })); // never the error: it can carry an address
   }
 }
 

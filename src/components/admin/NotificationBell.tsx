@@ -14,7 +14,7 @@ type Data = Awaited<ReturnType<typeof loadNotices>>;
 const ICON = { lead: InboxIcon, drive: CalendarIcon, warranty: WrenchIcon, "taken-down": CarIcon, sync: SyncIcon, assigned: UsersIcon, usage: ReceiptIcon, whatsapp: WhatsAppIcon, help: HelpIcon } as const;
 const POLL_MS = 60_000;
 
-// The bell: what has come in, in the app only. Loaded when the page changes and once a minute, so a new request shows without a reload.
+// The bell: what has come in. Loaded when the page changes and once a minute, so a new request shows without a reload.
 // A native popover, placed under the bell like the row menus (RowMenu.tsx) on a desktop and a sheet from the foot of the screen over a
 // dimmed page on a phone, like the table filters: the browser closes it on Escape or a press outside. New ones come first, tinted, and
 // Earlier below them. Each shows what happened as its heading, with when beside it, and what it is about under it.

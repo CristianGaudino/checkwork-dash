@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LimitsEdit } from "@/components/admin/BillingForms";
 import { AddPersonEdit, BusinessEdit, LeadEmailsEdit, MarketingEdit, NotificationsEdit, PersonEdit, ProfileEdit, TargetsEdit, TestEmail } from "@/components/admin/SettingsForms";
-import { Badge, DataTable, Facts, FormActions, PageHeader, Panel, dangerButton, rowButton, rowDanger, tapArea } from "@/components/admin/kit";
+import { Badge, DataTable, Facts, FormActions, Notice, PageHeader, Panel, dangerButton, rowButton, rowDanger, tapArea } from "@/components/admin/kit";
 import { formatHours } from "@/lib/dealer";
 import { ActButton } from "@/components/admin/ActButton";
 import { RowMenu } from "@/components/admin/RowMenu";
@@ -88,14 +88,22 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
       emails: mine ? reachLine(mine.prefs, mine.role, { devices: devices.some((d) => d.email === mine.email.toLowerCase()), whatsapp: waOn && Boolean(mine.phone) }, rows.map((r) => r.id)) : "",
       business: name,
       team: team.length === 1 ? "1 person" : `${team.length} people`,
-      routing: s.leadEmails.length ? (s.leadEmails.length === 1 ? s.leadEmails[0] : `${s.leadEmails[0]} and ${s.leadEmails.length - 1} more`) : profile.leadEmail ? "The site's own address" : "Not set",
+      routing: s.leadEmails.length ? (s.leadEmails.length === 1 ? s.leadEmails[0] : `${s.leadEmails[0]} and ${s.leadEmails.length - 1} more`) : profile.leadEmail ? "The site's own address" : "Not set, so new leads are not emailed",
       services: `${INTEGRATIONS.filter((i) => (i.id !== "donedeal" || synced) && modes.get(i.id) !== "off").length} connected`,
       targets: `Reply within ${plural(s.leadSlaHours, "hour")}`,
       limits: usage ? `${eur(PAID.reduce((t, k) => t + usage[k].costEur, 0))} spent this month` : "",
     };
+    // Said plainly, first (#295): with no address for the lead emails, a new lead is emailed to nobody, and WhatsApp's fallback goes nowhere.
+    const noLeadEmail = edit && !s.leadEmails.length && !profile.leadEmail;
     return (
       <>
         <PageHeader title="Settings" />
+        {noLeadEmail && (
+          <Notice tone="warn">
+            No email address gets your new leads.{" "}
+            <Link href="/settings?section=routing" className={`font-medium underline underline-offset-2 ${tapArea}`}>Add one in Where leads go</Link>
+          </Notice>
+        )}
         <nav aria-label="Settings" className="@container flex flex-col gap-6">
           {[["Your account", ACCOUNT], ["Dealership", dealership]].map(([group, items]) =>
             (items as typeof all).length === 0 ? null : (
@@ -198,7 +206,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
 
           {section === "routing" && (
             <Panel label="Where leads go">
-              <Facts items={[["Send new leads to", s.leadEmails.length ? s.leadEmails.join(", ") : profile.leadEmail ? "The site's own address" : "Not set, so new leads cannot be sent yet", "[overflow-wrap:anywhere]"]]} />
+              {!s.leadEmails.length && !profile.leadEmail && <Notice tone="warn">No email address gets your new leads. Press Edit to add one.</Notice>}
+              <Facts items={[["Send new leads to", s.leadEmails.length ? s.leadEmails.join(", ") : profile.leadEmail ? "The site's own address" : "Not set", "[overflow-wrap:anywhere]"]]} />
               <TestEmail />
             </Panel>
           )}
