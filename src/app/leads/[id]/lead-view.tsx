@@ -185,7 +185,7 @@ export async function LeadView({ id }: { id: string }) {
                       done={`${lead.name}: `}
                     />
                   </div>
-                  <span className="flex items-center gap-2">
+                  <span className="flex min-w-0 flex-wrap items-center gap-2">
                     {canClose(lead) && <CloseLead lead={{ id: lead.id, name: lead.name, status: lead.status, followUpOn: lead.followUpOn }} sale={sale} className={adminButtonQuiet} />}
                     {!possibleSpam(lead) && <LeadMenu lead={lead} />}
                   </span>
