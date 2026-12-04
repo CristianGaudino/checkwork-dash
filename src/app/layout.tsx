@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { NavProgress } from "@/components/NavProgress";
@@ -60,6 +60,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // Which dealer this is, from the directory (src/lib/tenancy). With none open, the page is the chooser or "No access" and nothing else: no
   // menu, no page. Every store refuses without a dealer too, and every action (requireStaff), so this is not the only lock.
   const access = await dealerAccess();
+  // The nonce of this page's content policy (set by the proxy, src/lib/csp.ts): the theme script is ours, so it carries it itself.
+  const nonce = /'nonce-([^']+)'/.exec((await headers()).get("content-security-policy") ?? "")?.[1];
   // A page the proxy gives no path (the sign-in pages, the proxy's own 404) is drawn bare, with its own content. A signed-out page load under our
   // sign-in has already gone to sign in (dealerAccess).
   const gate = await pageGate();
@@ -70,7 +72,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     return (
       <html lang="en-IE" className={`${sora.variable} ${inter.variable}`} suppressHydrationWarning>
         <head>
-          <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+          <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
           {appHead}
         </head>
         <body className="flex min-h-dvh flex-col">
@@ -91,7 +93,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="en-IE" className={`${sora.variable} ${inter.variable}`} suppressHydrationWarning>
       <head>
         {/* Sets a stored dark choice before first paint. */}
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         {appHead}
       </head>
       <body className="flex min-h-dvh flex-col">

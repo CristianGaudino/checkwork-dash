@@ -481,8 +481,8 @@ their own, so each has its own audience tag and its own list of people.
    The policy is **Allow** for **named emails only** (an Emails include, or an Access group of them): never Everyone, never a
    whole email domain. The dashboard is private: sign-in only, with no sign-up and no public demo (owner, 2026-11-22). Which dealer a
    person opens, and as what, is still the app's decision, from the directory (#4).
-   On each host, give `/api/owner/*` and `/api/site/*` their own applications with a **Bypass** policy (each brings its own token or key,
-   `docs/owner-api.md`, `docs/site-api.md`): four Bypass applications in all.
+   On each host, give `/api/site/*` its own application with a **Bypass** policy (it brings its own key, `docs/site-api.md`), and
+   `/api/owner/*` its own with a **Service Auth** policy (a service token as well as the owner token, `docs/owner-api.md`): four applications in all.
 2. **Adding a person** takes both, until our own sign-in replaces Access (#10): they are added in Settings, Team (the directory), and their
    email is added to the Access policy (ours to do). Removing someone: take them off both. Dev has its own directory and policy.
 3. Copy each application's Audience tag. Your team domain is `<team>.cloudflareaccess.com` (the same for both).

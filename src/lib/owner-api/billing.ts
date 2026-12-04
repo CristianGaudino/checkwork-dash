@@ -22,7 +22,8 @@ const body = (thisMonth: string) => {
 const ERROR = 'Send {"term": 1 or 2, "freeMonth": "YYYY-MM" or null}: the free month from this month to 12 months ahead';
 
 export async function ownerBilling(req: Request, dealerId: string): Promise<Response> {
-  if (!ownerAuth(req).ok) return say(404);
+  const auth = await ownerAuth(req);
+  if (!auth.ok) return say(auth.status);
   const dealer = await dealerById(dealerId);
   if (!dealer) return say(404, "No dealer with that id");
   const read = async () => {

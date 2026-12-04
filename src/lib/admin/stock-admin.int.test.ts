@@ -38,4 +38,13 @@ describe("stock admin (D1 path, on SQLite)", () => {
   });
 
   carRaceCases();
+
+  it("a failed query is rethrown with what it was doing, never the car's values (#279)", async () => {
+    const bad = { ...car("12", 5000), id: null as unknown as string, notes: "Seller pat@example.com" };
+    const err = await saveCar(bad).catch((e: Error) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toBe("cars save failed");
+    expect((err as Error).cause).toBeUndefined();
+    expect(JSON.stringify(err) + String((err as Error).stack)).not.toContain("pat@example.com");
+  });
 });

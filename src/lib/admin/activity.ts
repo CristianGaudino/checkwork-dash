@@ -1,6 +1,7 @@
 import "server-only";
 import { and, count, desc, eq, gte, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
+import { quiet } from "@/lib/db/quiet";
 import { activity, adminDocs } from "@/lib/db/schema";
 import { currentDealer, hasD1 } from "@/lib/tenancy/current";
 import { currentMember } from "@/lib/permissions";
@@ -92,11 +93,11 @@ async function ready(): Promise<ActivityEntry[] | undefined> {
   if (!hasD1()) return memory.get(dealer.id) ?? memory.set(dealer.id, demoRecordsFor(dealer) ? seedActivity() : []).get(dealer.id)!;
   if (seededHere.has(dealer.id) || !demoRecordsFor(dealer)) return;
   const db = await getDb();
-  const done = await db.select({ id: adminDocs.id }).from(adminDocs).where(and(eq(adminDocs.collection, SEEDED), eq(adminDocs.id, "activity"))).limit(1);
+  const done = await quiet(db.select({ id: adminDocs.id }).from(adminDocs).where(and(eq(adminDocs.collection, SEEDED), eq(adminDocs.id, "activity"))).limit(1), "activity ready");
   if (!done.length) {
     const rows = seedActivity();
-    for (let i = 0; i < rows.length; i += 10) await db.insert(activity).values(rows.slice(i, i + 10)).onConflictDoNothing(); // D1: 100 bound values a statement
-    await db.insert(adminDocs).values({ collection: SEEDED, id: "activity", data: {} }).onConflictDoNothing();
+    for (let i = 0; i < rows.length; i += 10) await quiet(db.insert(activity).values(rows.slice(i, i + 10)).onConflictDoNothing(), "activity seed"); // D1: 100 bound values a statement
+    await quiet(db.insert(adminDocs).values({ collection: SEEDED, id: "activity", data: {} }).onConflictDoNothing(), "activity seed");
   }
   seededHere.add(dealer.id);
 }
@@ -133,12 +134,12 @@ export async function listActivity(filter: ActivityFilter, page: number, size: n
   const db = await getDb();
   const base = [filter.actor ? eq(activity.actor, filter.actor) : undefined, filter.since ? gte(activity.at, filter.since) : undefined];
   const where = and(...base, filter.area ? eq(activity.area, filter.area) : undefined);
-  const [rows, [{ n }], areas, actors] = await Promise.all([
+  const [rows, [{ n }], areas, actors] = await quiet(Promise.all([
     db.select().from(activity).where(where).orderBy(desc(activity.at), desc(sql`rowid`)).limit(size).offset(offset), // rowid: newest written first on a tie
     db.select({ n: count() }).from(activity).where(where),
     db.select({ area: activity.area, n: count() }).from(activity).where(and(...base)).groupBy(activity.area),
     db.selectDistinct({ actor: activity.actor }).from(activity).orderBy(activity.actor),
-  ]);
+  ]), "activity list");
   return { rows: rows as ActivityEntry[], total: n, byArea: Object.fromEntries(areas.map((a) => [a.area, a.n])), actors: actors.map((a) => a.actor) };
 }
 
@@ -150,8 +151,8 @@ export async function resetActivity(): Promise<void> {
     return;
   }
   const db = await getDb();
-  await db.delete(activity);
-  await db.delete(adminDocs).where(and(eq(adminDocs.collection, SEEDED), eq(adminDocs.id, "activity")));
+  await quiet(db.delete(activity), "activity reset");
+  await quiet(db.delete(adminDocs).where(and(eq(adminDocs.collection, SEEDED), eq(adminDocs.id, "activity"))), "activity reset");
   seededHere.delete(dealer.id);
   await ready(); // at once: other Worker isolates still remember the log as seeded
 

@@ -371,11 +371,9 @@ One email carries both. The code is for the device that asked; the link is for w
   address of Access's own page while it is open. We accept that for the weeks of `both`: Access is Cloudflare's, which we already trust
   with sign-in then, and the person spends the token a minute later. Our own team uses codes during the dev trial.
 - **No analytics on `/sign-in/*`.** Our CSP allows `static.cloudflareinsights.com`, and the zone's Web Analytics can inject its beacon,
-  which reports the page address. `/sign-in/:path*` gets its own `Content-Security-Policy`, built in `next.config.ts` from the same list
-  as the main one with the two analytics origins left out, so `frame-ancestors 'none'`, `form-action 'self'` and the rest stay. It must be
-  the whole policy: in `headers()`, when two rules set the same key on a path, the last one wins and replaces the first
-  (`node_modules/next/dist/docs/01-app/03-api-reference/05-config/01-next-config-js/headers.md`, "Header Overriding Behavior"), so the
-  sign-in rule comes after the general one. A test pins that `/sign-in/link` sends `frame-ancestors 'none'` and no `cloudflareinsights`.
+  which reports the page address. `/sign-in/*` and `/sign-out` get their own `Content-Security-Policy` from the proxy, built by `csp()` in
+  `src/lib/csp.ts` from the same list as the main one with the two analytics origins left out, so `frame-ancestors 'none'`,
+  `form-action 'self'` and the rest stay. A test pins that `/sign-in/link` sends `frame-ancestors 'none'` and no `cloudflareinsights`.
   These pages load nothing from another site.
 
 ### Phones
@@ -659,8 +657,8 @@ Between the two halves of the right order the app is stricter, never looser: wit
 3. PR: dev's `SIGN_IN` to `both`. Deploy. Each of us signs in through Access, then through our sign-in (email code; a passkey once step 5 is built) on
    a laptop, an iPhone (the browser and the home screen app) and an Android phone.
 4. PR: dev's `SIGN_IN` to `own`. Deploy. Then the owner: on dev's Access application, add a policy **Bypass, Everyone** at the top (Access
-   then stops checking, and the application and its other policies stay for rollback). Do the same on dev's two Bypass applications for
-   `/api/owner/*` and `/api/site/*` (nothing changes for them).
+   then stops checking, and the application and its other policies stay for rollback). Leave dev's applications for
+   `/api/owner/*` (Service Auth) and `/api/site/*` (Bypass) as they are.
 5. Run for a week: sign in and out on each device, a lost phone drill (sign out everywhere from a laptop), a removal from a team, the
    lockout, and a push notification tap while signed out (it must reach sign-in and then the lead).
 
@@ -670,7 +668,7 @@ Between the two halves of the right order the app is stricter, never looser: wit
 7. PR: production's `SIGN_IN` to `both`. Every real person signs in once through our sign-in (and adds a passkey once step 5 is built) while Access still guards
    the app. We check in the directory that each has one.
 8. PR: production's `SIGN_IN` to `own`. Deploy, then the owner adds Bypass, Everyone on production's Access application.
-9. Two weeks later, if nothing went wrong: the owner deletes the Access applications (dev and production, and the four Bypass ones), and a
+9. Two weeks later, if nothing went wrong: the owner deletes the Access applications (dev and production, and the two Bypass ones for `/api/site/*`; keep the Service Auth ones for `/api/owner/*`), and a
    last PR removes `src/lib/access.ts`, the `CF_ACCESS_*` vars, the `access` and `both` modes, and the Access sections of
    `docs/dealer-admin.md` and `docs/new-dealer.md` (step 5 there becomes "they get an invitation email"). From then on an unset or
    unknown `SIGN_IN` has no Access to fall back to, so that PR makes it refuse everyone instead.
@@ -712,7 +710,7 @@ The rate limit namespaces are config in `wrangler.jsonc`, in a PR, not a dashboa
 | CSRF and login CSRF | Server actions: Next's Origin check, plus our own where Next lets a missing Origin through (section 4). No GET changes state. The link page names the email it signs in | None known |
 | The link token leaking | In the fragment, never sent; cleared from the address bar at once; no analytics beacon, no third-party loads, no referrer, no redirect on that page | A mail scanner that runs script can spend the link (not the code) |
 | The service worker caching a signed-in page | `public/sw.js` caches only the offline screen and the icon; page loads always go to the network. That rule stays, and a unit test pins the worker's cache list. Signed-in pages are dynamic, which Next sends with `no-store` (step 3 adds a test that pins it). Sign out sends `Clear-Site-Data: "cache"` | `"storage"` is not sent: it would also remove the service worker and with it the device's notifications |
-| An XSS in the app | HttpOnly keeps the cookie from script. React escapes output. The CSP allows scripts from our own origin only (`next.config.ts`). Adding a passkey needs a recent confirmation and the device's own prompt, so script cannot add one quietly | The CSP allows `'unsafe-inline'` scripts (no nonce, for static pages), so an injected inline script would run and could act as the person while the page is open. Removing `'unsafe-inline'` is separate work |
+| An XSS in the app | HttpOnly keeps the cookie from script. React escapes output. The CSP allows scripts from our own origin, and inline scripts only with the page's nonce (`src/lib/csp.ts`, #279), so an injected inline script does not run. Adding a passkey needs a recent confirmation and the device's own prompt, so script cannot add one quietly | A script tag pointing at a file on our own origin would still run; uploads are checked as images or video and sent with nosniff |
 | A subdomain cookie leak (`demo.checkwork.ie`, `www.checkwork.ie`, dev) | `__Host-` cookies have no `Domain`, so they go to their own host only and no other host can set one. Origin checks stop a POST from another `checkwork.ie` host even though browsers count it as the same site. Separate RP ids and origins per environment | The dealer choice cookie (`checkwork-dealer`) is not `__Host-`; a sibling host could set it, but it is only a preference checked against memberships. It moves to `__Host-` in step 3 anyway |
 
 ## 9. Build plan
