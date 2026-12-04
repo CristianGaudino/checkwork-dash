@@ -110,12 +110,14 @@ describe("stock synced from DoneDeal", () => {
     expect((await adminCar(b.id))?.takenDownAt).toBeUndefined();
   });
 
-  it("with our own stock the same press does mark the car sold", async () => {
+  it("with our own stock the same press puts a sold car with no sale back on sale, and never marks one sold (#272)", async () => {
     stockCookie = "checkwork";
     const car = (await adminCars()).find((c) => !c.soldAt)!;
+    await toggleSoldAction(car.id); // posted by hand on a car for sale: nothing, so a car with a deposit held is never sold this way
+    expect((await adminCar(car.id))?.soldAt).toBeUndefined();
+    await saveCar({ ...car, soldAt: "2026-01-05" });
     await expect(toggleSoldAction(car.id)).rejects.toThrow(/redirect/);
-    expect((await adminCar(car.id))?.soldAt).toBeDefined();
-    await expect(toggleSoldAction(car.id)).rejects.toThrow(/redirect/); // put it back for the next test
+    expect((await adminCar(car.id))?.soldAt).toBeUndefined();
   });
 });
 
@@ -263,6 +265,30 @@ describe("deposits and undoing a sale", () => {
     expect((await adminCar(car.id))?.reserved).toBeUndefined();
   });
 
+  it("refuses a sale to someone other than the buyer who paid the deposit, until the reservation is ended (#272)", async () => {
+    const recorded = new Set((await salesStore.list()).map((x) => x.id));
+    const car = (await adminCars()).find((c) => !c.soldAt && !c.listing && !c.reserved && !recorded.has(c.id))!;
+    const [, a, b] = await customersStore.list();
+    await expect(reserveAction(car.id, undefined, form({ depositEur: "500", method: "Card", paidOn: today, until: inDays(7), customerId: a.id }))).rejects.toThrow(/redirect/);
+    expect((await recordSaleAction(car.id, undefined, form({ priceEur: String(car.priceEur), soldOn: today, customerId: b.id })))?.errors?.customerId).toMatch(/End the reservation first/);
+    expect((await recordSaleAction(car.id, undefined, form({ priceEur: String(car.priceEur), soldOn: today, name: "New Person", phone: "087 000 0000" })))?.errors?.customerId).toMatch(/End the reservation first/);
+    expect(await salesStore.get(car.id)).toBeUndefined();
+    expect((await reservationsStore.list()).find((r) => r.carId === car.id)).toMatchObject({ status: "held" });
+    expect((await customersStore.list()).some((c) => c.name === "New Person")).toBe(false); // refused before a customer is made
+  });
+
+  it("moves the day the car was marked sold when the sale's day is changed, so it counts in one month (#272)", async () => {
+    const recorded = new Set((await salesStore.list()).flatMap((x) => [x.id, x.carId]));
+    const car = (await adminCars()).find((c) => !c.soldAt && !c.listing && !c.reserved && !recorded.has(c.id))!;
+    const customer = (await customersStore.list())[0];
+    await expect(recordSaleAction(car.id, undefined, form({ priceEur: "9000", soldOn: inDays(-3), customerId: customer.id }))).rejects.toThrow(/redirect/);
+    expect(await adminCar(car.id)).toMatchObject({ soldAt: inDays(-3) });
+    role = "Owner";
+    await expect(recordSaleAction(car.id, undefined, form({ priceEur: "9000", soldOn: today, customerId: customer.id }))).rejects.toThrow(/redirect/);
+    expect(await salesStore.get(car.id)).toMatchObject({ soldOn: today });
+    expect(await adminCar(car.id)).toMatchObject({ soldAt: today });
+  });
+
   it("lets only owners and managers end a reservation, with the deposit refunded or kept", async () => {
     const car = (await adminCars()).find((c) => !c.soldAt && !c.listing && !c.reserved)!;
     await expect(reserveAction(car.id, undefined, form({ depositEur: "1000", method: "Card", paidOn: today, until: inDays(3), name: "Sam Reid", phone: "+353 83 000 9999" }))).rejects.toThrow(/redirect/);
@@ -274,6 +300,18 @@ describe("deposits and undoing a sale", () => {
     await expect(endReservationAction(car.id, undefined, form({ outcome: "refunded", refundEur: "800" }))).rejects.toThrow(/redirect/);
     expect((await reservationsStore.list()).find((r) => r.carId === car.id)).toMatchObject({ status: "refunded", refundEur: 800 });
     expect((await adminCar(car.id))?.reserved).toBeUndefined();
+  });
+
+  it("never ends a reservation a sale took at the same moment (#271)", async () => {
+    const car = (await adminCars()).find((c) => !c.soldAt && !c.listing && !c.reserved)!;
+    await expect(reserveAction(car.id, undefined, form({ depositEur: "700", method: "Card", paidOn: today, until: inDays(3), name: "Una Ryan", phone: "+353 83 000 7777" }))).rejects.toThrow(/redirect/);
+    role = "Manager";
+    // The sale lands between this action's read and its write: the update sees the reservation as sold.
+    const update = reservationsStore.update.bind(reservationsStore);
+    vi.spyOn(reservationsStore, "update").mockImplementationOnce((id, fn) => update(id, (r) => fn({ ...r, status: "sold", endedOn: today })));
+    expect((await endReservationAction(car.id, undefined, form({ outcome: "kept" })))?.errors?.outcome).toMatch(/no deposit/);
+    expect((await reservationsStore.list()).filter((r) => r.carId === car.id).at(-1)).toMatchObject({ status: "sold", depositEur: 700 });
+    vi.restoreAllMocks();
   });
 
   it("undoes a sale and keeps its record: a car brought back comes back hidden, and the reports leave the sale out", async () => {
@@ -318,6 +356,14 @@ describe("prep costs", () => {
     expect((await savePrepAction(car.id, 1, undefined, form({ kind: "Tyres", eur: "350" })))?.errors?.kind).toMatch(/removed/);
     await removePrepAction(car.id, line.at);
     expect((await carCosts()).get(car.id)!.total).toBe(was.total);
+  });
+
+  it("keeps both lines when two people add one at the same moment (#271)", async () => {
+    role = "Finance";
+    const car = (await adminCars()).find((c) => !c.soldAt)!;
+    const before = (await prepStore.get(car.id))?.lines.length ?? 0;
+    await Promise.all([savePrepAction(car.id, null, undefined, form({ kind: "Tyres", eur: "300" })), savePrepAction(car.id, null, undefined, form({ kind: "Valet", eur: "80" }))]);
+    expect((await prepStore.get(car.id))!.lines.slice(before).map((l) => l.kind).sort()).toEqual(["Tyres", "Valet"]);
   });
 });
 

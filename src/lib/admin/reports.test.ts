@@ -94,12 +94,12 @@ describe("salesCsv", () => {
   ];
   const cars = [car("a", "2026-10-03", { reg: "191-D-12345", make: "Volkswagen", model: "Golf", year: 2019 })];
   const costs = new Map([["a", cost(9000, 600, 400)], ["b", cost(8500)]]);
-  const rows = salesCsv({ sales, cars, costs, months: monthsOf(3, "2026-11-11") }).trim().split("\r\n").map((l) => l.split(","));
+  const rows = salesCsv({ sales, cars, costs, months: monthsOf(3, "2026-11-11") }).trim().split("\r\n").map((l) => l.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((c) => c.replace(/^"(.*)"$/, "$1"))); // a comma inside quotes stays in its cell
   const col = (name: string) => rows.slice(1).map((r) => r[rows[0].indexOf(name)]);
   const total = (name: string) => col(name).reduce((t, v) => t + Number(v || 0), 0);
 
   it("has a row for each sale of the period, oldest first, then the undone ones marked with their refund", () => {
-    expect(rows[0]).toEqual(["Sale date", "Registration", "Make", "Model", "Year", "Sale price (€)", "Cost price (€)", "Prep (€)", "Warranty repairs (€)", "Margin (€)", "Warranty (months)", "Trade-in reg", "Trade-in allowance (€)", "Salesperson", "Returned", "Refund (€)"]);
+    expect(rows[0]).toEqual(["Sale date", "Registration", "Make", "Model", "Year", "Sale price (€)", "Cost price (€)", "Prep (€)", "Warranty repairs (€)", "Margin, VAT included (€)", "Warranty (months)", "Trade-in reg", "Trade-in allowance (€)", "Salesperson", "Returned", "Refund (€)"]);
     expect(rows.slice(1)).toEqual([
       ["2026-10-01", "", "c", "", "", "5000", "", "", "", "", "12", "", "", "", "", ""],
       ["2026-10-20", "", "b", "", "", "9000", "8500", "0", "0", "500", "12", "", "", "Aoife", "", ""],
@@ -109,7 +109,7 @@ describe("salesCsv", () => {
   });
   it("adds up to the same sales, profit and refunds as Reports", () => {
     const r = fullReport({ sales, cars, leads: [], team: [], costs: new Map([...costs].map(([id, c]) => [id, c.total])), prep: [], period: 3, now, oldDays: 120 });
-    expect([total("Sale price (€)"), total("Margin (€)"), col("Margin (€)").filter(Boolean).length, total("Refund (€)")]).toEqual([r.totals.value, r.totals.profit, r.totals.costed, r.returns.refundEur]);
+    expect([total("Sale price (€)"), total("Margin, VAT included (€)"), col("Margin, VAT included (€)").filter(Boolean).length, total("Refund (€)")]).toEqual([r.totals.value, r.totals.profit, r.totals.costed, r.returns.refundEur]);
     expect(col("Returned").filter(Boolean).length).toBe(r.returns.count);
     expect(rows.length - 1 - r.returns.count).toBe(r.totals.sold);
   });

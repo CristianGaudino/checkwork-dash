@@ -79,7 +79,7 @@ export async function setClaimCostAction(id: string, _prev: CostState, data: For
   if (!claim) return { error: "Only staff who see margins can enter the cost" };
   const cost = parseCost(String(data.get("costEur") ?? ""));
   if (cost === "invalid") return { error: BAD_COST };
-  await claimsStore.put({ ...claim, costEur: cost ?? undefined });
+  await claimsStore.update(id, (k) => ({ ...k, costEur: cost ?? undefined })); // on the claim as it is now: a note or a status moved meanwhile stays
   await logActivity("customers", cost === null ? "Cleared the warranty repair cost" : `Set the warranty repair cost to ${fmtEur(cost)}`, carRef(claim));
   paths(id);
   return { saved: Date.now() };

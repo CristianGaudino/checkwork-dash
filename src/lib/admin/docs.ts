@@ -91,21 +91,30 @@ export function defineCollection<T extends Doc>(name: string, demoSeed: (demo: b
     },
     // A change to a record that may be changed at the same time (a note while the status moves): `fn` gets the record as it is now, and
     // the write only lands if nobody wrote it since (updated_at unchanged); one retry on a clash. A record that is gone (erased, purged)
-    // stays gone: nothing is written and it returns undefined.
-    async update(id: string, fn: (doc: T) => T | Promise<T>): Promise<T | undefined> {
+    // stays gone: nothing is written and it returns undefined. With `blank`, a missing record is made from it first (a car's first prep
+    // line, a month's first use), so two first changes at once both land.
+    async update(id: string, fn: (doc: T) => T | Promise<T>, blank?: T): Promise<T | undefined> {
       const w = await ready();
       if (w.mem) {
-        const cur = w.mem.get(id) as T | undefined;
-        if (!cur) return undefined;
-        const next = await fn(cur);
-        if (!w.mem.has(id)) return undefined;
-        w.mem.set(id, next);
-        return next;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const was = w.mem.get(id) as T | undefined;
+          if (!was && !blank) return undefined;
+          const next = await fn(was ?? blank!);
+          if (w.mem.get(id) !== was) continue; // written (or removed) while `fn` ran: read again, as on D1
+          w.mem.set(id, next);
+          return next;
+        }
+        throw new Error(`admin_docs ${name} update clashed`);
       }
       const db = w.db!;
       const where = and(eq(adminDocs.collection, name), eq(adminDocs.id, id));
+      const read = async () => (await quiet(db.select({ data: adminDocs.data, at: adminDocs.updatedAt }).from(adminDocs).where(where).limit(1), "update"))[0];
       for (let attempt = 0; attempt < 2; attempt++) {
-        const [row] = await quiet(db.select({ data: adminDocs.data, at: adminDocs.updatedAt }).from(adminDocs).where(where).limit(1), "update");
+        let row = await read();
+        if (!row && blank) {
+          await quiet(db.insert(adminDocs).values({ collection: name, id, data: blank }).onConflictDoNothing(), "update");
+          row = await read();
+        }
         if (!row) return undefined;
         const next = await fn(row.data as T);
         // At least a millisecond on from the last write, so two writes in the same millisecond still tell apart.

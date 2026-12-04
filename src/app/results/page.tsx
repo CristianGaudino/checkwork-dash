@@ -147,8 +147,8 @@ async function Figures({ w, view, months: choices, now, name, whole }: { w: Wind
 
       {r ? (
         <StatGrid title="Sales">
-          {/* Profit leads (#208): sales value without the margin says little. */}
-          <StatCard lead label="Profit" value={fmtEur(r.totals.profit)} hint={r.totals.costed < r.totals.sold ? `On ${r.totals.costed} of ${plural(r.totals.sold, "car")} with their cost entered` : "Less cost, prep and warranty repairs, before VAT"} />
+          {/* The margin leads (#208): sales value without it says little. VAT included: under the margin scheme the dealer owes 23/123 of it (#290). */}
+          <StatCard lead label="Margin, VAT included" value={fmtEur(r.totals.profit)} hint={r.totals.costed < r.totals.sold ? `On ${r.totals.costed} of ${plural(r.totals.sold, "car")} with their cost entered` : "Sales less cost, prep and warranty repairs"} />
           <StatCard label="Cars sold" value={fmtCompact(sold)} hint={vs(sold, p.stock.sold)} />
           <StatCard label="Sales" value={fmtCompactEur(r.totals.value)} title={fmtEur(r.totals.value)} hint={[unrecorded > 0 && `${plural(unrecorded, "car")} sold with no sale recorded`, r.returns.count > 0 && `Not counting ${plural(r.returns.count, "return")}, ${fmtEur(r.returns.refundEur)} refunded`].filter(Boolean).join(". ") || undefined} />
           <StatCard label="Days to sell" value={r.totals.avgDaysToSell === null ? "None" : fmtNum(r.totals.avgDaysToSell)} hint="On average, from listing to sale" />
@@ -184,7 +184,7 @@ async function Figures({ w, view, months: choices, now, name, whole }: { w: Wind
                       { key: "month", header: "Month", cell: (m) => monthLabel(m.month), nowrap: true },
                       { key: "sold", header: "Cars sold", align: "right", hide: "sm", cell: (m) => fmtNum(m.sold) },
                       { key: "value", header: "Sales", align: "right", cell: (m) => fmtEur(m.value) },
-                      { key: "profit", header: "Profit", align: "right", hide: "sm", cell: (m) => (m.costed ? fmtEur(m.profit) : <span className="text-text-2">No costs entered</span>) },
+                      { key: "profit", header: "Margin, VAT included", align: "right", hide: "sm", cell: (m) => (m.costed ? fmtEur(m.profit) : <span className="text-text-2">No costs entered</span>) },
                     ]}
                   />
                 </div>
@@ -211,7 +211,7 @@ async function Figures({ w, view, months: choices, now, name, whole }: { w: Wind
               { key: "name", header: "Name", cell: (x) => <span className="font-medium">{x.name}</span>, nowrap: true },
               { key: "sold", header: "Cars sold", align: "right", cell: (x) => fmtNum(x.sold) },
               { key: "value", header: "Sales", align: "right", hide: "sm", cell: (x) => fmtEur(x.value) },
-              { key: "profit", header: "Profit", align: "right", hide: "md", cell: (x) => (x.costed ? fmtEur(x.profit) : <span className="text-text-2">No costs entered</span>) },
+              { key: "profit", header: "Margin, VAT included", align: "right", hide: "md", cell: (x) => (x.costed ? fmtEur(x.profit) : <span className="text-text-2">No costs entered</span>) },
               { key: "won", header: "Won / all leads", align: "right", hide: "sm", cell: (x) => `${x.won} of ${x.leads}` },
             ]}
           />

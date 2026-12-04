@@ -43,7 +43,6 @@ export async function usageAllowed(service: Service, kind?: string): Promise<boo
 }
 
 // Counts one use, then tells the owners and managers in the bell if it reached a limit. Best effort: a use is never undone because its count could not be written.
-// shortcut: read then write, so two uses at the same moment can count once. Fine for a dealer's volume; a Durable Object counter if exact.
 export async function recordUsage<S extends Service>(service: S, kind: Kind<S>, n = 1): Promise<void> {
   try {
     const month = monthOf();
@@ -52,12 +51,13 @@ export async function recordUsage<S extends Service>(service: S, kind: Kind<S>, 
     // A demo dealer's AI is real Claude and costs real money: its count is a "real-" record, which the demo reset keeps, so the month's cap holds
     // across the morning reseed and Reset demo data (the seeded lines above it still reset).
     const id = service === "ai" && (await currentDealer()).demo ? `real-${usageId(month, service, kind)}` : usageId(month, service, kind);
-    const prev = before.find((c) => c.id === id);
-    const next: UsageCount = { id, month, service, kind, count: (prev?.count ?? 0) + n };
-    await usageStore.put(next);
-    const after = [...before.filter((c) => c.id !== id), next];
+    // Added to the count as it is now (update), so two uses at the same moment both count. The limits are checked from the count it had.
+    let prev = 0;
+    const next = (await usageStore.update(id, (c) => ({ ...c, count: (prev = c.count) + n }), { id, month, service, kind, count: 0 }))!;
+    const others = before.filter((c) => c.id !== id);
+    const after = [...others, next];
     const allowance = await monthAllowance();
-    const alerts = alertsCrossed(usageCosts(before, allowance), usageCosts(after, allowance), b, month);
+    const alerts = alertsCrossed(usageCosts([...others, { ...next, count: prev }], allowance), usageCosts(after, allowance), b, month);
     if (!alerts.length) return;
     const { team } = await getSettings();
     // Each owner and manager, by the name the bell knows them by (src/lib/permissions.ts): the team's, from the directory (an owner added

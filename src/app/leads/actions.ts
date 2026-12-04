@@ -42,11 +42,12 @@ export async function setStatusAction(id: string, data: FormData) {
   const sentBefore = status.safeParse(data.get("before"));
   const before = sentBefore.success && isOpenLead({ status: sentBefore.data }) ? sentBefore.data : lead.status;
   // A won, lost or closed lead needs no follow-up. Each reason belongs to its own status only: moving it on clears it.
-  const followUpOn = isOpenLead({ status: parsed.data }) ? (lead.followUpOn ?? (isIsoDay(on) ? on : undefined)) : undefined;
-  const lostReason = parsed.data === "lost" ? (lead.lostReason ?? (why.success ? why.data : undefined)) : undefined;
+  // From the lead as it is now, so a follow-up day set at the same moment is kept.
+  const followUpOn = (l: Lead) => (isOpenLead({ status: parsed.data }) ? (l.followUpOn ?? (isIsoDay(on) ? on : undefined)) : undefined);
+  const lostReason = (l: Lead) => (parsed.data === "lost" ? (l.lostReason ?? (why.success ? why.data : undefined)) : undefined);
   // Written only if nobody moved it between the read and the write (the update runs again on a clash).
   let moved = false;
-  if (!(await leadsStore.update(id, (l) => ((moved = l.status === lead.status) ? { ...l, status: parsed.data, followUpOn, lostReason, closedReason, statusBefore: parsed.data === "closed" ? before : undefined } : l)))) return;
+  if (!(await leadsStore.update(id, (l) => ((moved = l.status === lead.status) ? { ...l, status: parsed.data, followUpOn: followUpOn(l), lostReason: lostReason(l), closedReason, statusBefore: parsed.data === "closed" ? before : undefined } : l)))) return;
   if (!moved) return { error: STALE_STATUS };
   await logActivity("leads", `Moved the lead from ${leadStatusLabel(lead.type, lead.status)} to ${leadStatusLabel(lead.type, parsed.data)}${closedReason ? `: ${closedReason}` : ""}`, ref(id));
   revalidatePath("/leads");

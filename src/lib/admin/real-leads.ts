@@ -6,6 +6,7 @@ import type { Journey } from "@/lib/leads/journey";
 import { clashes } from "./drives";
 import { ALERT_KINDS, alertsStore, getSettings, customersStore, drivesStore, leadsStore, type AlertKind, type Customer, type Lead, type LeadType, type StockAlert, type TestDrive } from "./collections";
 import { dublinMs } from "./format";
+import { MIN_PHONE_DIGITS, phoneKey } from "./person-match";
 import { noticeOfLead, notify } from "./notifications";
 import { MINUTE } from "@/lib/time";
 import { sha256Hex } from "@/lib/cron";
@@ -31,9 +32,14 @@ export function messageOf(row: LeadRow): string {
   return [car, row.message].filter(Boolean).join("\n\n");
 }
 
+const idOf = async (key: string) => "real-c-" + (await sha256Hex(key)).slice(0, 16); // the first 8 bytes
+// A customer by their email, else their phone however it was typed ("+353 87 123 4567" and "087 1234567" are one person, #290), else
+// their name. A customer filed before that under the phone as typed (spaces removed) keeps that record while it is the only one.
 async function customerId(row: LeadRow): Promise<string> {
-  const key = (row.email ?? row.phone ?? row.name).toLowerCase().replace(/\s+/g, "");
-  return "real-c-" + (await sha256Hex(key)).slice(0, 16); // the first 8 bytes
+  const typed = await idOf((row.email ?? row.phone ?? row.name).toLowerCase().replace(/\s+/g, ""));
+  if (row.email || !row.phone || row.phone.replace(/\D/g, "").length < MIN_PHONE_DIGITS) return typed;
+  const id = await idOf(`p:${phoneKey(row.phone)}`);
+  return !(await customersStore.get(id)) && (await customersStore.get(typed)) ? typed : id;
 }
 
 
@@ -85,6 +91,9 @@ export function mirrorOf(row: LeadRow, emailed = true, photos = 0, journey?: Jou
   return { lead, drive };
 }
 
+// Whether the lead's inbox copy is there (an alert's copy is a stock alert), so a retry can make a copy that failed.
+export const hasMirror = async (row: Pick<LeadRow, "id" | "type">) => Boolean(await (row.type === "alert" ? alertsStore : leadsStore).get(`real-${row.id}`));
+
 // Best effort: the lead is already stored, so a failure here must never turn into a failed form.
 export async function mirrorLead(row: LeadRow, emailed = true, photos = 0, journey?: Journey, spam?: SpamVerdict): Promise<void> {
   const m = mirrorOf(row, emailed, photos, journey, spam);
@@ -100,9 +109,9 @@ export async function mirrorLead(row: LeadRow, emailed = true, photos = 0, journ
   }
   if (m.lead) {
     const id = await customerId(row);
-    const known = await customersStore.get(id);
-    const c: Customer = known ?? { id, name: row.name, email: row.email ?? "", phone: row.phone ?? "", source: "Website", marketingConsent: false, createdAt: row.consentAt.getTime(), lastContactAt: 0 };
-    await customersStore.put({ ...c, lastContactAt: row.consentAt.getTime() });
+    const blank: Customer = { id, name: row.name, email: row.email ?? "", phone: row.phone ?? "", source: "Website", marketingConsent: false, createdAt: row.consentAt.getTime(), lastContactAt: 0 };
+    // On the customer as they are now, so a staff edit at the same moment (marketing consent) is kept.
+    await customersStore.update(id, (c) => ({ ...c, lastContactAt: row.consentAt.getTime() }), blank);
     await notify(noticeOfLead(m.lead, m.drive), row.consentAt.getTime(), eventOfLead(m.lead.type));
     await alertStaffOnWhatsApp(m.lead);
   }

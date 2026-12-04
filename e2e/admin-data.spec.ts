@@ -33,7 +33,7 @@ test("an owner exports the filtered leads as a CSV, and a manager's stock export
   expect(rows.length).toBeGreaterThan(0);
   expect(rows.every((r) => r.includes(",New,"))).toBe(true);
   await as(context, "Manager");
-  expect((await (await page.request.get("/stock/export")).text()).split("\r\n")[0]).toContain("Cost (€),Prep (€),Warranty repairs (€),Margin (€)");
+  expect((await (await page.request.get("/stock/export")).text()).split("\r\n")[0]).toContain("Cost (€),Prep (€),Warranty repairs (€),\"Margin, VAT included (€)\"");
 });
 
 test("a data request finds a person by email, including what they booked by phone, downloads a copy, and erases them", async ({ page }) => {

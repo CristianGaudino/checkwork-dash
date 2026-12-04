@@ -8,7 +8,7 @@ const HEADLINES = [
   ["/", "New leads"],
   ["/analytics", "Visits"],
   ["/margins", "Expected margin on stock"],
-  ["/results?period=12", "Profit"],
+  ["/results?period=12", "Margin, VAT included"],
   ["/results", "Leads"],
 ] as const;
 

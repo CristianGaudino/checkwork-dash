@@ -96,6 +96,20 @@ describe("POST /api/site/v1/leads", () => {
     expect(await rowsIn("DB_CHECKWORK_MOTORS", l.clientRef)).toHaveLength(1);
   });
 
+  it("makes the inbox copy on a retry when the first try's copy failed (#270)", async () => {
+    const l = lead();
+    vi.spyOn(console, "log").mockImplementation(() => {}); // the mirror_failed line
+    vi.spyOn(leadsStore, "put").mockRejectedValueOnce(new Error("D1 busy"));
+    const first = await send(keyA, body(l));
+    const { id } = await first.json();
+    expect(first.status).toBe(201);
+    expect(await runAsDealer(A, () => leadsStore.get(`real-${id}`))).toBeUndefined();
+    const again = await send(keyA, body(l));
+    expect([again.status, (await again.json()).id]).toEqual([200, id]);
+    expect(await runAsDealer(A, () => leadsStore.get(`real-${id}`))).toMatchObject({ name: NAME, source: "Website", status: "new" });
+    expect(await rowsIn("DB_CHECKWORK_MOTORS", l.clientRef)).toHaveLength(1);
+  });
+
   it("puts a lead sent with B's key in B, never in A, whatever the lead says", async () => {
     const l = lead({ sourcePath: "/contact", details: { dealer: A, channel: "Google" } });
     expect((await send(keyB, body(l))).status).toBe(201);
