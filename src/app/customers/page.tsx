@@ -30,7 +30,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
   // The header first; the tabs (their counts are the lists), the reminders and the list stream in under it (#200). Not keyed: a tab change keeps the old list until the new one lands, so the tabs never turn to bones.
   return (
     <>
-      <PageHeader title="Customers" text="Buyers, and people who signed up for stock alerts" />
+      {/* Who counts (#302): everyone who bought or got in touch, one record each however often; a stock alert alone does not make a customer. */}
+      <PageHeader title="Customers" text="Everyone who bought from you or got in touch, each person once" />
       <Suspense fallback={<Skeleton><TabBones count={TABS.length} hint /><Bone className="h-11 w-full sm:max-w-sm" /><TableBones /></Skeleton>}>
         <Fresh className="flex flex-col gap-6">
           <Lists sp={sp} tab={tab} />
@@ -78,14 +79,15 @@ async function Lists({ sp, tab }: { sp: Params; tab: string }) {
       header: "",
       nowrap: true,
       cell: (a) => (
-        // No next step on an alert: Stop and Remove are under the row's menu (#95).
+        // No next step on an alert: Stop emails and Delete are under the row's menu (#95).
         <div className="flex justify-end">
           <RowMenu label={`More for ${a.email}: ${a.criteria}`}>
-            {/* Stop only: an alert starts again only when the person signs up again (actions.ts). */}
+            {/* Stop keeps the alert, stopped, so the list shows they asked; Delete takes it and their email off the list (#302). An alert
+                starts again only when the person signs up again (actions.ts). */}
             {a.active && (
-              <ActButton act={pauseAlertAction.bind(null, a.id)} confirm={{ title: "Stop this stock alert?", text: "Only the customer can start it again, by signing up on the website.", yes: "Stop" }} className={rowButton}>Stop</ActButton>
+              <ActButton act={pauseAlertAction.bind(null, a.id)} confirm={{ title: "Stop the emails?", text: "No more emails go to them. The alert stays here as Stopped. Only they can start it again, on your website.", yes: "Stop emails" }} className={rowButton}>Stop emails</ActButton>
             )}
-            <ActButton act={removeAlertAction.bind(null, a.id)} confirm={{ title: "Remove this stock alert?", text: "This cannot be undone.", yes: "Remove" }} className={rowDanger}>Remove</ActButton>
+            <ActButton act={removeAlertAction.bind(null, a.id)} confirm={{ title: "Delete this stock alert?", text: "It goes from the list, with their email. Use this for a test or a mistake. This cannot be undone.", yes: "Delete" }} className={rowDanger}>Delete</ActButton>
           </RowMenu>
         </div>
       ),

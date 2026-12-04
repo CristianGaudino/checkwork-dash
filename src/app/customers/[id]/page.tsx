@@ -6,7 +6,7 @@ import { LEAD_TYPE_LABELS, claimOpen, getSettings, claimsStore, coverEnds, custo
 import { dublinDay, fmtDate, fmtEur, fmtTime } from "@/lib/admin/format";
 import { isOpenDrive } from "@/lib/admin/drives";
 import { answerNow, isOpenLead, openWarrantyRequests } from "@/lib/admin/leads";
-import { currentMember } from "@/lib/permissions";
+import { can, currentMember } from "@/lib/permissions";
 import { matchesAny, parsePersonQuery, type PersonQuery } from "@/lib/admin/person-match";
 import { ContactButtons } from "@/components/admin/ContactButtons";
 import { stockSource } from "@/lib/stock-source";
@@ -16,7 +16,9 @@ import { carHistoryStore } from "@/lib/history";
 import { currentDealer } from "@/lib/tenancy/current";
 import { ActButton } from "@/components/admin/ActButton";
 import { doNotContactCheck } from "@/lib/admin/do-not-contact";
-import { stopContactAction } from "../actions";
+import { addCustomerNoteAction, deleteCustomerNoteAction, editCustomerNoteAction, saveCustomerAction, stopContactAction } from "../actions";
+import { CustomerEdit } from "@/components/admin/CustomerEdit";
+import { Notes } from "@/components/admin/Notes";
 
 export const metadata = { title: "Customer" };
 
@@ -119,9 +121,20 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           )}
         </div>
         <div className="flex min-w-0 flex-col gap-6">
-          <Panel title="Details" quiet action={!stopped && <ActButton act={stopContactAction.bind(null, c.id)} confirm={{ title: "Do not contact them?", text: "No more offers, reminders or review requests go to them. Only they can agree to them again.", yes: "Do not contact" }} className={rowButton}>Do not contact</ActButton>}>
-            <Facts items={[...(c.email ? [["Email", c.email] as const] : []), ...(c.phone ? [["Phone", c.phone] as const] : []), ["Marketing", stopped ? "Asked not to be contacted" : c.marketingConsent ? "Agreed" : "No offers"]]} />
+          {/* Their details are changed in the house dialog (#302); Do not contact beside it, while they are not on the list. */}
+          <Panel
+            title="Details"
+            quiet
+            action={
+              <span className="flex min-w-0 flex-wrap justify-end gap-1 *:whitespace-normal">
+                <CustomerEdit act={saveCustomerAction.bind(null, c.id)} email={c.email} phone={c.phone} consent={c.marketingConsent} stopped={stopped} />
+                {!stopped && <ActButton act={stopContactAction.bind(null, c.id)} confirm={{ title: "Do not contact them?", text: "No more offers, reminders or review requests go to them. Only they can agree to them again.", yes: "Do not contact" }} className={rowButton}>Do not contact</ActButton>}
+              </span>
+            }
+          >
+            <Facts items={[["Email", c.email || "Not given", "[overflow-wrap:anywhere]"], ["Phone", c.phone || "Not given"], ["Marketing", stopped ? "Asked not to be contacted" : c.marketingConsent ? "Agreed" : "No offers"]]} />
           </Panel>
+          <Notes notes={c.notes ?? []} action={addCustomerNoteAction.bind(null, c.id)} edit={editCustomerNoteAction.bind(null, c.id)} remove={deleteCustomerNoteAction.bind(null, c.id)} me={me.name} manage={await can("settings")} />
           <Panel title="Leads" quiet>
             {theirLeads.length === 0
               ? none("No leads from them yet.")

@@ -16,7 +16,7 @@ import { askForReview } from "@/lib/admin/review-ask";
 import { logReviewAsk } from "@/lib/log";
 import { COVER_CHOICES, COVER_MONTHS } from "@/lib/admin/deposits";
 import { carTitleOf } from "@/lib/admin/seed-data";
-import { BAD_COST, parseCost } from "@/lib/admin/margins";
+import { costError, parseCost } from "@/lib/admin/margins";
 import { can } from "@/lib/permissions";
 import { addCar, adminCar, adminCarAt, adminCars, freeCarId, removeCar, updateCar } from "@/lib/admin/stock-admin";
 import { droppedPrice, listedOn } from "@/lib/admin/stock-admin-pure";
@@ -64,7 +64,7 @@ export async function saveCarAction(id: string | null, _prev: CarFormState, data
   // The cost belongs to staff with the margins permission: without it the box never came, and a forged one is ignored. A bad figure stops the
   // save, so the car is never saved with a cost the dealer did not mean.
   const cost = (await can("margins")) ? parseCost(String(data.get("costEur") ?? "")) : undefined;
-  if (cost === "invalid") return { errors: { costEur: BAD_COST } };
+  if (cost === "invalid") return { errors: { costEur: costError(String(data.get("costEur"))) } };
   const wasCost = cost === undefined || !id ? undefined : (await costsStore.get(id))?.costEur;
   // An edit lands only if the car is still as it was read above; a new car takes the id still free as it is written.
   const written = opened ? await updateCar(opened.car.id, (_, at) => (at === opened.at ? result.car : null)) : await addCar(result.car);
@@ -106,8 +106,9 @@ export async function saveCostAction(id: string, _prev: CostState, data: FormDat
   await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
   const car = (await can("margins")) ? await adminCar(id) : undefined;
   if (!car) return { error: "Only staff who see margins can enter the cost" };
-  const cost = parseCost(String(data.get("costEur") ?? ""));
-  if (cost === "invalid") return { error: BAD_COST };
+  const raw = String(data.get("costEur") ?? "");
+  const cost = parseCost(raw);
+  if (cost === "invalid") return { error: costError(raw) };
   const was = (await costsStore.get(id))?.costEur;
   if (cost === null) await costsStore.remove(id);
   else await costsStore.put({ id, costEur: cost });

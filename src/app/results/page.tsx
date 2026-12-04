@@ -9,7 +9,7 @@ import { DataTable, PageHeader, Panel, StatCard, StatGrid, adminButtonQuiet, row
 import { PeriodSwitch, comparedWith, readView, viewHref, type View } from "@/components/admin/PeriodSwitch";
 import { NotForRole } from "@/components/admin/NotForRole";
 import { PrintButton } from "./PrintButton";
-import { LEAD_TYPE_LABELS, getSettings, prepStore, type LeadType } from "@/lib/admin/collections";
+import { LEAD_TYPE_LABELS, getSettings, prepStore, salesTeam, type LeadType } from "@/lib/admin/collections";
 import { changeText } from "@/lib/admin/analytics";
 import { carCosts } from "@/lib/admin/costs";
 import { dublinDay, fmtCompact, fmtCompactEur, fmtEur, fmtNum, inEvery, plural } from "@/lib/admin/format";
@@ -35,6 +35,9 @@ export const metadata = { title: "Results" };
 const today = () => Date.now(); // lint: a page may not call Date.now directly
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const none = (text: string) => <p className="text-meta text-text-2">{text}</p>;
+// A row's margin: a dash with no sales (#302), else the margin once a cost is entered.
+const margin = (x: { sold: number; costed: number; profit: number }) =>
+  !x.sold ? <span className="text-text-2"><span aria-hidden="true">–</span><span className="sr-only">No sales</span></span> : x.costed ? fmtEur(x.profit) : <span className="text-text-2">No costs entered</span>;
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ month?: string; period?: string }> }) {
   if (!(await can("reports"))) return <NotForRole title="Results" permission="reports" />;
@@ -103,7 +106,7 @@ async function Figures({ w, view, months: choices, now, name, whole }: { w: Wind
   const months = monthsBetween(w.from.slice(0, 7), w.to.slice(0, 7))!;
   const span = "months" in view ? view.months : undefined;
   const period = span ?? 3; // unused when `months` is given
-  const r = whole ? fullReport({ sales: all.sales, cars: all.cars, leads: all.leads, team: team.map((t) => t.name), costs: new Map([...costs!].map(([id, c]) => [id, c.total])), prep, period, months, now, oldDays }) : undefined;
+  const r = whole ? fullReport({ sales: all.sales, cars: all.cars, leads: all.leads, team: salesTeam(team), costs: new Map([...costs!].map(([id, c]) => [id, c.total])), prep, period, months, now, oldDays }) : undefined;
   const mine = whole ? undefined : personalReport({ name, sales: all.sales, leads: all.leads, period, months, now });
   const followUps = whole ? 0 : data.leads.filter((l) => followUpDue(l, dublinDay(now))).length;
 
@@ -186,7 +189,7 @@ async function Figures({ w, view, months: choices, now, name, whole }: { w: Wind
                       { key: "month", header: "Month", cell: (m) => monthLabel(m.month), nowrap: true },
                       { key: "sold", header: "Cars sold", align: "right", hide: "sm", cell: (m) => fmtNum(m.sold) },
                       { key: "value", header: "Sales", align: "right", cell: (m) => fmtEur(m.value) },
-                      { key: "profit", header: "Margin, VAT included", align: "right", hide: "sm", cell: (m) => (m.costed ? fmtEur(m.profit) : <span className="text-text-2">No costs entered</span>) },
+                      { key: "profit", header: "Margin, VAT included", align: "right", hide: "sm", cell: (m) => margin(m) },
                     ]}
                   />
                 </div>
@@ -213,7 +216,7 @@ async function Figures({ w, view, months: choices, now, name, whole }: { w: Wind
               { key: "name", header: "Name", cell: (x) => <span className="font-medium">{x.name}</span>, nowrap: true },
               { key: "sold", header: "Cars sold", align: "right", cell: (x) => fmtNum(x.sold) },
               { key: "value", header: "Sales", align: "right", hide: "sm", cell: (x) => fmtEur(x.value) },
-              { key: "profit", header: "Margin, VAT included", align: "right", hide: "md", cell: (x) => (x.costed ? fmtEur(x.profit) : <span className="text-text-2">No costs entered</span>) },
+              { key: "profit", header: "Margin, VAT included", align: "right", hide: "md", cell: (x) => margin(x) },
               { key: "won", header: "Won / all leads", align: "right", hide: "sm", cell: (x) => `${x.won} of ${x.leads}` },
             ]}
           />
@@ -227,7 +230,7 @@ async function Figures({ w, view, months: choices, now, name, whole }: { w: Wind
           <StatCard label="Came in while you were closed" value={fmtCompact(s.leads.outOfHours)} hint={s.leads.total ? `${Math.round((s.leads.outOfHours / s.leads.total) * 100)}% of leads` : undefined} />
           <StatCard label="Waited over a day for a reply" value={fmtCompact(s.replies.none)} tone={s.replies.none ? "warn" : undefined} />
         </StatGrid>
-        <Panel title="Where your leads came from">{sources.length ? <BarList items={sources} /> : none("No leads in this period.")}</Panel>
+        <Panel title="Where your leads came from">{sources.length ? <BarList items={sources} sources /> : none("No leads in this period.")}</Panel>
       </div>
 
       {whole && (

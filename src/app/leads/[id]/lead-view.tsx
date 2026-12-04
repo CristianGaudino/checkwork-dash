@@ -9,7 +9,7 @@ import { stopWhatsAppAction } from "@/app/whatsapp/actions";
 import { LeadStatusBadge } from "@/components/admin/badges";
 import { LeadDraftProvider, LeadReplyBox, SendDraft } from "@/components/admin/LeadDraft";
 import { Badge, Facts, PageHeader, Panel, adminButton, adminButtonQuiet, rowButton } from "@/components/admin/kit";
-import { LOST_REASONS, canClose, drivesStore, getSettings, leadStatusLabel, leadStatusSteps, leadsStore, salesStore, statusBack } from "@/lib/admin/collections";
+import { LOST_REASONS, canClose, drivesStore, getSettings, leadStatusLabel, leadStatusSteps, leadsStore, salesStore, statusBack, salesTeam } from "@/lib/admin/collections";
 import { stockSource } from "@/lib/stock-source";
 import { CloseLead } from "@/components/admin/CloseLead";
 import { DRIVE_OUTCOME_LABELS, isOpenDrive } from "@/lib/admin/drives";
@@ -245,12 +245,12 @@ export async function LeadView({ id }: { id: string }) {
                 </p>
               </div>
             )}
-            {/* Salesperson, and the day to get back to them (only while the lead is open: won and lost need none). */}
+            {/* Who has it (Handled by on a warranty request: no sale in it, #302), and the day to get back to them (only while the lead is open: won and lost need none). */}
             <div className="flex flex-col gap-1">
               <label htmlFor="lead-owner" className="text-meta font-semibold">
-                Salesperson
+                {lead.type === "warranty" ? "Handled by" : "Salesperson"}
               </label>
-              <PersonPicker id="lead-owner" team={settings.team.map((t) => t.name)} value={lead.assignedTo} me={me.name} action={assignLeadAction.bind(null, lead.id)} />
+              <PersonPicker id="lead-owner" team={salesTeam(settings.team)} value={lead.assignedTo} me={me.name} action={assignLeadAction.bind(null, lead.id)} />
             </div>
             {isOpenLead(lead) && <FollowUp action={setFollowUpAction.bind(null, lead.id)} on={lead.followUpOn} at={lead.followUpOn ? lead.followUpAt : undefined} today={today} due={followUpDue(lead, today)} back={followUpBack} />}
             {/* They ticked the WhatsApp box on the form: the site's messages reach them there until someone stops it. */}

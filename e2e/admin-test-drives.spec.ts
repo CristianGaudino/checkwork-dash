@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { openDay, pickDay } from "./days";
-import { fmtDay } from "../src/lib/admin/format";
+import { addDays, fmtDay } from "../src/lib/admin/format";
 import { driveTimes } from "../src/lib/leads/constants";
 import { DEMO_PROFILE } from "../src/lib/tenancy/profile";
 
@@ -226,4 +226,26 @@ test("Change time asks before Cancel only once a time is picked: tapping through
   await move.getByRole("button", { name: "Cancel" }).click();
   await expect.poll(() => asked).toBe(1);
   await expect(move).toBeVisible(); // No keeps the choice
+});
+
+// Settings, Business, opening hours are the hours a test drive is booked in (#302): the days the dealer is open, from opening until an
+// hour before closing. The demo's Saturday is 10am to 4pm and its Sunday closed (DEMO_PROFILE), so the picker's Saturday runs 10:00 to
+// 15:00 and has no Sunday at all. Read only: other specs book on this dealer.
+test("the opening hours in Settings set the test drive times", async ({ page }) => {
+  await page.goto("/settings?section=business");
+  const hours = page.getByRole("region", { name: "Business details" });
+  await expect(hours.getByLabel("Opening hours")).toContainText(/Saturday\s*10am to 4pm/);
+  await expect(hours).toContainText("Test drives can be booked on these days, from opening until an hour before closing.");
+  const sat = (() => {
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Dublin" });
+    const days = Array.from({ length: 21 }, (_, i) => new Date(Date.parse(`${today}T12:00:00Z`) + (7 + i) * 86_400_000).toISOString().slice(0, 10));
+    return days.find((d) => new Date(`${d}T12:00:00Z`).getUTCDay() === 6 && driveTimes(d, DEMO_PROFILE.hours).length > 0)!; // not a bank holiday
+  })();
+  await page.goto("/test-drives/new");
+  await page.getByRole("main").locator("li > button[aria-pressed]").first().click();
+  await pickDay(page, sat);
+  const times = page.getByRole("group", { name: /^Time on / }).getByRole("button");
+  await expect(times.first()).toHaveText("10:00");
+  await expect(times.last()).toHaveText("15:00");
+  await expect(page.getByRole("button", { name: fmtDay(addDays(sat, 1)), exact: true })).toHaveCount(0); // Sunday: closed
 });

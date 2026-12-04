@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => ({ get: () => null }) }));
-const { addLeadAction, setSpamAction, setStatusAction } = await import("./actions");
+const { addLeadAction, assignLeadAction, setSpamAction, setStatusAction } = await import("./actions");
 const { customersStore, getSettings, leadsStore, statusBack } = await import("@/lib/admin/collections");
 const { noticesStore } = await import("@/lib/admin/notifications");
 const { adminCars } = await import("@/lib/admin/stock-admin");
@@ -13,6 +13,19 @@ const { listActivity } = await import("@/lib/admin/activity");
 const form = (o: Record<string, string>) => Object.entries(o).reduce((f, [k, v]) => (f.set(k, v), f), new FormData());
 const logged = async (id: string) => (await listActivity({ area: "leads" }, 1, 50)).rows.find((r) => r.refId === id)?.summary;
 const pick = async (test: (l: Awaited<ReturnType<typeof leadsStore.list>>[number]) => boolean) => (await leadsStore.list()).find(test)!;
+
+describe("who can have a lead (#302)", () => {
+  it("gives it to anyone on the team but Finance, who come for the figures", async () => {
+    const lead = await pick((l) => l.type !== "warranty" && l.status === "new");
+    const { team } = await getSettings();
+    const finance = team.find((t) => t.role === "Finance")!.name;
+    const sales = team.find((t) => t.role === "Sales")!.name;
+    expect(await assignLeadAction(lead.id, form({ assignedTo: finance }))).toEqual({ error: `${finance} is in Finance, who are not given leads.` });
+    expect((await leadsStore.get(lead.id))!.assignedTo).toBe(lead.assignedTo);
+    await assignLeadAction(lead.id, form({ assignedTo: sales }));
+    expect((await leadsStore.get(lead.id))!.assignedTo).toBe(sales);
+  });
+});
 
 describe("closing a lead (#55)", () => {
   it("needs a reason from the list, keeps the status it had, clears the follow-up, logs it, and Undo puts it back", async () => {

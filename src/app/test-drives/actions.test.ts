@@ -139,7 +139,7 @@ describe("a booking's status and who takes it out", () => {
 describe("giving a test drive to someone", () => {
   it("tells them in their bell", async () => {
     const drive = (await drivesStore.list())[1];
-    const name = (await getSettings()).team[2].name;
+    const name = (await getSettings()).team[3].name; // a manager: Finance are not given test drives (#302)
     await assignDriveAction(drive.id, form({ assignedTo: "" }));
     const count = async () => (await noticesStore.list()).filter((n) => n.for === name && n.href === `/test-drives/${drive.id}`).length;
     const before = await count();

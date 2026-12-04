@@ -24,6 +24,7 @@ import { NEW_TAB, card } from "@/components/ui";
 import { currentMember, type Member } from "@/lib/permissions";
 import { roleCan, type Role } from "@/lib/permission-rules";
 import { BrandIcon } from "@/components/admin/BrandIcon";
+import { ThemeSwitch } from "@/components/ThemeSwitch";
 import { PushPanel } from "@/components/admin/PushPanel";
 import { pushStore, vapid } from "@/lib/push";
 import { staffIdentity } from "@/lib/staff";
@@ -44,6 +45,7 @@ export const metadata = { title: "Settings" };
 const ACCOUNT = [
   ["profile", "Profile", "Your name and phone"],
   ["emails", "Notifications", "What reaches you, and how"],
+  ["appearance", "Appearance", "Light or dark, on this device"],
 ] as const;
 const DEALERSHIP = [
   ["business", "Business", "Your details, opening hours and how your posts sound"],
@@ -162,6 +164,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
 
           {section === "emails" && <Notifications mine={mine} rows={rows} waOn={waOn} waMode={waMode} />}
 
+          {section === "appearance" && (
+            <Panel label="Appearance">
+              <ThemeSwitch />
+            </Panel>
+          )}
+
           {section === "business" && (
             <>
               {/* Read first, changed in the house dialog (#141). The hours one day to a line, as a shop's door and Google show them. */}
@@ -183,6 +191,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
                     </div>
                   ))}
                 </dl>
+                {/* The hours are what test drives are booked in (driveTimes), here and on the website: said where they are set (#302). */}
+                <p className="max-w-measure text-meta text-text-2">Test drives can be booked on these days, from opening until an hour before closing. Not on bank holidays.</p>
               </Panel>
               <Panel title="How your posts sound" action={<MarketingEdit settings={s} />}>
                 <Facts items={[["How we sound", s.marketing.voice || "Not set"], ["Hashtags", s.marketing.hashtags || "None", "[overflow-wrap:anywhere]"], ["Sign-off line", s.marketing.signOff || "None"]]} />
@@ -349,8 +359,8 @@ async function serviceModes(profileLeadEmail: boolean) {
 // this month's use), then every outside service and whether it is on.
 async function Services({ synced, listingSite, listingUrl, name, profileLeadEmail, team, phones, billing }: { synced: boolean; listingSite: string; listingUrl: string; name: string; profileLeadEmail: boolean; team: number; phones: number; billing: boolean }) {
   const sync = synced ? await syncStatus() : null;
-  // The listing site is a service only for a dealer whose stock comes from there.
-  const services = INTEGRATIONS.filter((i) => i.id !== "donedeal" || synced).map((i) => integrationText(i, { name, site: listingSite }));
+  // The rest of the services: the listing site and WhatsApp have their own panels above, so each is listed once (#302).
+  const services = INTEGRATIONS.filter((i) => i.id !== "donedeal" && i.id !== "whatsapp").map((i) => integrationText(i, { name, site: listingSite }));
   const modes = await serviceModes(profileLeadEmail);
   const mode = (id: IntegrationId) => modes.get(id)!;
   const status = (id: IntegrationId) => (mode(id) !== "off" ? <Badge tone="good">Connected</Badge> : <Badge>Not connected</Badge>);
@@ -395,7 +405,7 @@ async function Services({ synced, listingSite, listingUrl, name, profileLeadEmai
           )}
         </p>
       </Panel>
-      <Panel title="Services we set up">
+      <Panel title="Other services we set up">
         <DataTable
           bare
           rows={services}

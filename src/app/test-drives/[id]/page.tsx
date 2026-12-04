@@ -7,7 +7,7 @@ import { MoveDrive } from "@/components/admin/AddDriveForm";
 import { DriveStatusBadge } from "@/components/admin/badges";
 import { DriveSteps } from "@/components/admin/DriveSteps";
 import { Badge, Facts, PageHeader, Panel } from "@/components/admin/kit";
-import { customersStore, drivesStore, getSettings, leadsStore } from "@/lib/admin/collections";
+import { customersStore, drivesStore, getSettings, leadsStore, salesTeam } from "@/lib/admin/collections";
 import { DRIVE_OUTCOME_LABELS, isOpenDrive, linked, slotData } from "@/lib/admin/drives";
 import { isOpenLead } from "@/lib/admin/leads";
 import { leadKind } from "@/components/admin/LeadKind";
@@ -33,7 +33,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const customer = linked(d.customerId, d, customers);
   const car = askedCar(cars, d.carSlug); // by its id: an edit to the make, model or year gives the car a new slug
   const open = isOpenDrive(d);
-  const team = settings.team.map((t) => t.name);
+  const team = salesTeam(settings.team);
   return (
     <>
       <PageHeader title={d.name} text={`${d.carTitle}, ${fmtDateTime(d.startsAt)}`} back={{ href: "/test-drives", label: "Test drives" }} actions={<ContactButtons phone={d.phone} email={d.email || undefined} />} />

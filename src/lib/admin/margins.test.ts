@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { demoCost, marginOf, marginPrice, parseCost } from "./margins";
+import { costError, demoCost, marginOf, marginPrice, parseCost } from "./margins";
 
 describe("marginOf", () => {
   it("is the price less the cost, and the share of the price", () => {
@@ -46,5 +46,7 @@ describe("parseCost", () => {
   });
   it("refuses anything that is not a sensible amount", () => {
     for (const bad of ["abc", "-1", "1e999", "NaN", "Infinity", "1000001", "12,500", "€500"]) expect(parseCost(bad), bad).toBe("invalid");
+    // Worded as euros() words it (validation.ts): below zero and too high are said as such (#297).
+    expect([costError("-50"), costError("1000001"), costError("abc"), costError("Infinity")]).toEqual(["The amount can't be below zero", "That amount looks too high", "Enter the cost in whole euros, like 12500.", "Enter the cost in whole euros, like 12500."]);
   });
 });

@@ -10,6 +10,7 @@ import { dublinDay, fmtDate } from "@/lib/admin/format";
 import { can, currentMember } from "@/lib/permissions";
 import { addClaimNoteAction, deleteClaimNoteAction, editClaimNoteAction, setClaimCostAction, setClaimStatusAction } from "../actions";
 import { Notes } from "@/components/admin/Notes";
+import { ContactButtons } from "@/components/admin/ContactButtons";
 
 export const metadata = { title: "Warranty claim" };
 
@@ -27,7 +28,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const coverText = !ends ? "" : left <= 0 ? `Ended ${day(ends)}` : `${left === 1 ? "About a month" : `About ${left} months`} left, until ${day(ends)}`;
   return (
     <>
-      <PageHeader title={claim.carTitle} text={`Opened ${day(claim.openedOn)}`} back={{ href: "/aftersales", label: "Warranty" }} />
+      {/* Titled by who it is for, as a lead is (#302), with the car under it; Call, Email and WhatsApp in the header (#213). */}
+      <PageHeader title={buyer?.name ?? claim.carTitle} text={`${buyer ? `${claim.carTitle} · ` : ""}Opened ${day(claim.openedOn)}`} back={{ href: "/aftersales", label: "Warranty" }} actions={buyer && <ContactButtons phone={buyer.phone || undefined} email={buyer.email || undefined} />} />
       <div className="grid grid-cols-1 items-start gap-6 wide:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="flex min-w-0 flex-col gap-6">
           <Panel title="The fault" action={<CoverBadge inCover={claim.inCover} />}>

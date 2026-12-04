@@ -6,7 +6,7 @@ import { z } from "zod";
 import { logActivity } from "@/lib/admin/activity";
 import { notify } from "@/lib/admin/notifications";
 import { currentMember } from "@/lib/permissions";
-import { DRIVE_STATUS_LABELS, type TestDrive, customersStore, drivesStore, getSettings, leadStatusLabel, leadStatusSteps, leadsStore } from "@/lib/admin/collections";
+import { DRIVE_STATUS_LABELS, type TestDrive, customersStore, drivesStore, getSettings, leadStatusLabel, leadStatusSteps, leadsStore, salesTeam } from "@/lib/admin/collections";
 import { DRIVE_LIMITS, DRIVE_OUTCOME_LABELS, clashes, drivePhoneError, parseDriveOutcome, parseDriveStatus, linked, type DriveOutcome } from "@/lib/admin/drives";
 import { searchPeople } from "@/lib/admin/person-match";
 import { setFollowUpAction } from "@/app/leads/actions";
@@ -88,7 +88,7 @@ export async function assignDriveAction(id: string, data: FormData) {
   const name = String(data.get("assignedTo") ?? "").slice(0, LIMITS.name); // a team member's name, up to 100
   const drive = await drivesStore.get(id);
   const { team } = await getSettings();
-  if (!drive || (name && !team.some((t) => t.name === name)) || (drive.assignedTo ?? "") === name) return;
+  if (!drive || (name && !salesTeam(team).includes(name)) || (drive.assignedTo ?? "") === name) return;
   if (!(await drivesStore.update(id, (d) => ({ ...d, assignedTo: name || undefined })))) return;
   await logActivity("test-drives", name ? `Gave the test drive to ${name}` : "Took the test drive off its person", { kind: "drive", id });
   const me = await currentMember();
@@ -157,7 +157,7 @@ export async function addDriveAction(_prev: DriveFormState, data: FormData): Pro
   if ("errors" in slot) return slot;
   const startsAt = slot.startsAt;
   const id = newId("drive");
-  const who = b.assignedTo && (await getSettings()).team.some((t) => t.name === b.assignedTo) ? b.assignedTo : undefined;
+  const who = b.assignedTo && salesTeam((await getSettings()).team).includes(b.assignedTo) ? b.assignedTo : undefined;
   await drivesStore.put({ id, name: b.name, phone: b.phone, email: b.email ?? "", carSlug: car.slug, carTitle: carName(car), startsAt, status: "confirmed", notes: b.notes ?? "", ...(who && { assignedTo: who }), createdAt: Date.now() });
   await logActivity("test-drives", "Booked a test drive", { kind: "drive", id });
   // Booked from a lead: the lead is answered, so it leaves the to-answer lists and shows the appointment.

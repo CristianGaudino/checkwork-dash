@@ -62,7 +62,7 @@ test.describe("DoneDeal stock", () => {
     await expect(page.getByRole("region", { name: "Cars from DoneDeal" })).toHaveCount(0);
     await page.goto("/settings?section=services");
     await expect(page.getByRole("region", { name: "DoneDeal" })).toContainText("Connected");
-    await expect(page.getByRole("cell", { name: "DoneDeal stock" })).toBeVisible();
+    await expect(page.getByRole("cell", { name: "DoneDeal stock" })).toHaveCount(0); // its own panel above, so listed once (#302)
   });
 });
 
