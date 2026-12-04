@@ -35,6 +35,17 @@ describe("who hears that a limit is reached", () => {
   });
 });
 
+describe("two uses at the same moment (#271)", () => {
+  it("both count, and the limit notice still goes once", async () => {
+    const { monthUsage } = await import("./usage");
+    team.list = [{ id: "1", name: "Ciara Walsh", email: "ciara@example.com", role: "Manager" }];
+    await recordUsage("lookup", "dashboard", 100);
+    await Promise.all([recordUsage("lookup", "dashboard", 2), recordUsage("lookup", "dashboard", 2)]); // past the EUR 1 limit together
+    expect((await monthUsage()).lookup.count).toBe(104);
+    expect(notices.filter((n) => n.for === "Ciara Walsh")).toHaveLength(1);
+  });
+});
+
 describe("a record from before the plans (#147)", () => {
   it("reads as one dealership on a 1-year term", async () => {
     const { billingSettings } = await import("./usage");

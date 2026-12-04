@@ -6,7 +6,7 @@ import { carFromForm } from "@/lib/admin/car-form";
 import { logActivity } from "@/lib/admin/activity";
 import { carEditSummary, costText } from "@/lib/admin/activity-text";
 import { z } from "zod";
-import { PREP_KINDS } from "@/lib/admin/prep";
+import { PREP_KINDS, type PrepLine } from "@/lib/admin/prep";
 import { DEPOSIT_METHODS, costsStore, heldFor, leadsStore, postsStore, prepStore, reservationsStore, salesStore, undoSale } from "@/lib/admin/collections";
 import { addMonths, dublinDay, fmtEur } from "@/lib/admin/format";
 import { newId } from "@/lib/admin/ids";
@@ -381,8 +381,9 @@ export async function recordSaleAction(carId: string, _prev: FormState, data: Fo
   const was = await salesStore.get(car.id);
   // A deposit on the car is part of this sale: the reservation ends as sold, and the sale says how much was paid up front.
   const held = heldFor(await reservationsStore.list(), car.id);
-  if (held) await reservationsStore.put({ ...held, status: "sold", endedOn: d.soldOn });
-  const depositEur = held?.depositEur ?? was?.depositEur;
+  // Only if it is still held: ended at the same moment, its money went back or was kept, and is not part of the sale.
+  const took = held && (await reservationsStore.update(held.id, (x) => (x.status === "held" ? { ...x, status: "sold", endedOn: d.soldOn } : x)));
+  const depositEur = (took?.status === "sold" ? took.depositEur : undefined) ?? was?.depositEur;
   // The lead it came from (one on this car, still open or already won) is marked won with it.
   const lead = d.leadId ? await leadsStore.get(d.leadId) : undefined;
   const leadId = lead && isAsked(lead.carSlug, car.id) && lead.status !== "lost" && lead.status !== "spam" ? lead.id : undefined; // spam is no buyer (#56)
@@ -461,7 +462,10 @@ export async function endReservationAction(carId: string, _prev: FormState, data
   if (!r.success) return { errors: fieldErrors(r.error) };
   if (r.data.outcome === "refunded" && r.data.refundEur > held.depositEur) return { errors: { refundEur: `The deposit was ${fmtEur(held.depositEur)}` } };
   const refundEur = r.data.outcome === "refunded" ? r.data.refundEur : undefined;
-  await reservationsStore.put({ ...held, status: r.data.outcome, endedOn: dublinDay(), ...(refundEur && { refundEur }) });
+  // Only if it is still held: a sale recorded at the same moment took the deposit.
+  let ended = false;
+  await reservationsStore.update(held.id, (x) => ((ended = x.status === "held") ? { ...x, status: r.data.outcome, endedOn: dublinDay(), ...(refundEur && { refundEur }) } : x));
+  if (!ended) return { errors: { outcome: "This car has no deposit on it" } };
   const car = await updateCar(carId, (cur) => (cur.reserved ? { ...cur, reserved: undefined } : null)) ?? (await adminCar(carId));
   await logActivity("stock", refundEur ? `Ended the reservation and refunded ${fmtEur(refundEur)}` : `Ended the reservation and kept the deposit of ${fmtEur(held.depositEur)}`, car ? carRef(car) : { kind: "car", id: carId, label: held.carTitle });
   redirect("/stock");
@@ -509,11 +513,14 @@ export async function savePrepAction(carId: string, at: number | null, _prev: Pr
   if (!car) return { errors: { kind: "Only staff who see margins can add prep costs" } };
   const r = prepLine.safeParse(Object.fromEntries(data));
   if (!r.success) return { errors: fieldErrors(r.error) };
-  const prep = (await prepStore.get(carId)) ?? { id: carId, lines: [] };
-  const was = at === null ? undefined : prep.lines.find((l) => l.at === at);
+  const line = { kind: r.data.kind, eur: r.data.eur, ...(r.data.note && { note: r.data.note }), at: at ?? Date.now() };
+  // On the lines as they are now, so a line a colleague adds at the same moment is kept.
+  let was: PrepLine | undefined;
+  await prepStore.update(carId, (prep) => {
+    was = at === null ? undefined : prep.lines.find((l) => l.at === at);
+    return at === null ? { ...prep, lines: [...prep.lines, line] } : { ...prep, lines: prep.lines.map((l) => (l === was ? line : l)) };
+  }, { id: carId, lines: [] });
   if (at !== null && !was) return { errors: { kind: "This cost was removed. Close this and add it again." } };
-  const line = { kind: r.data.kind, eur: r.data.eur, ...(r.data.note && { note: r.data.note }), at: was?.at ?? Date.now() };
-  await prepStore.put({ ...prep, lines: was ? prep.lines.map((l) => (l === was ? line : l)) : [...prep.lines, line] });
   await logActivity("stock", was ? `Changed a prep cost: ${was.kind}, ${fmtEur(was.eur)} to ${line.kind}, ${fmtEur(line.eur)}` : `Added a prep cost: ${line.kind}, ${fmtEur(line.eur)}`, carRef(car));
   revalidatePath(`/stock/${carId}`);
   return { saved: Date.now() }; // a new value each time, so the dialog closes after every save
@@ -523,10 +530,9 @@ export async function savePrepAction(carId: string, at: number | null, _prev: Pr
 export async function removePrepAction(carId: string, at: number) {
   await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
   const car = (await can("margins")) ? await adminCar(carId) : undefined;
-  const prep = car && (await prepStore.get(carId));
-  const line = prep?.lines.find((l) => l.at === at);
-  if (!car || !prep || !line) return;
-  await prepStore.put({ ...prep, lines: prep.lines.filter((l) => l !== line) });
+  let line: PrepLine | undefined;
+  if (car) await prepStore.update(carId, (prep) => ((line = prep.lines.find((l) => l.at === at)) ? { ...prep, lines: prep.lines.filter((l) => l !== line) } : prep));
+  if (!car || !line) return;
   await logActivity("stock", `Removed a prep cost: ${line.kind}, ${fmtEur(line.eur)}`, carRef(car));
   revalidatePath(`/stock/${carId}`);
 }

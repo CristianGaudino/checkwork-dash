@@ -103,9 +103,9 @@ export async function mirrorLead(row: LeadRow, emailed = true, photos = 0, journ
   }
   if (m.lead) {
     const id = await customerId(row);
-    const known = await customersStore.get(id);
-    const c: Customer = known ?? { id, name: row.name, email: row.email ?? "", phone: row.phone ?? "", source: "Website", marketingConsent: false, createdAt: row.consentAt.getTime(), lastContactAt: 0 };
-    await customersStore.put({ ...c, lastContactAt: row.consentAt.getTime() });
+    const blank: Customer = { id, name: row.name, email: row.email ?? "", phone: row.phone ?? "", source: "Website", marketingConsent: false, createdAt: row.consentAt.getTime(), lastContactAt: 0 };
+    // On the customer as they are now, so a staff edit at the same moment (marketing consent) is kept.
+    await customersStore.update(id, (c) => ({ ...c, lastContactAt: row.consentAt.getTime() }), blank);
     await notify(noticeOfLead(m.lead, m.drive), row.consentAt.getTime(), eventOfLead(m.lead.type));
     await alertStaffOnWhatsApp(m.lead);
   }

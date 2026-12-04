@@ -319,6 +319,14 @@ describe("prep costs", () => {
     await removePrepAction(car.id, line.at);
     expect((await carCosts()).get(car.id)!.total).toBe(was.total);
   });
+
+  it("keeps both lines when two people add one at the same moment (#271)", async () => {
+    role = "Finance";
+    const car = (await adminCars()).find((c) => !c.soldAt)!;
+    const before = (await prepStore.get(car.id))?.lines.length ?? 0;
+    await Promise.all([savePrepAction(car.id, null, undefined, form({ kind: "Tyres", eur: "300" })), savePrepAction(car.id, null, undefined, form({ kind: "Valet", eur: "80" }))]);
+    expect((await prepStore.get(car.id))!.lines.slice(before).map((l) => l.kind).sort()).toEqual(["Tyres", "Valet"]);
+  });
 });
 
 describe("several cars at once", () => {
