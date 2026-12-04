@@ -29,12 +29,13 @@ test("on a phone the + opens the quick adds, each reaching its page, and the Ove
   expect(plus.height).toBeGreaterThanOrEqual(44);
   await expect(page.getByRole("main").getByRole("link", { name: /^Add a car/ })).toBeHidden();
   for (const [label, path, h1] of [
+    ["Add a lead", "/leads/new", "Add a lead"],
     ["Add a car", "/stock/new", "Add a car"],
     ["Book a test drive", "/test-drives/new", "Book a test drive"],
     ["New post", "/marketing/new", "New post"],
   ] as const) {
     const sheet = await openAdd(page);
-    await expect(sheet.getByRole("link")).toHaveText(["Add a car", "Book a test drive", "New post"]);
+    await expect(sheet.getByRole("link")).toHaveText(["Add a lead", "Add a car", "Book a test drive", "New post"]);
     await sheet.getByRole("link", { name: label }).click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));
     await expect(sheet).toBeHidden();
@@ -65,7 +66,7 @@ test("Test drives is in More, which is marked on its pages", async ({ page }) =>
 test("with stock synced from DoneDeal the + has no Add a car", async ({ page, context }) => {
   await context.addCookies([{ name: "checkwork-demo-stock", value: "donedeal", url: BASE }]);
   await page.goto("/leads");
-  await expect((await openAdd(page)).getByRole("link")).toHaveText(["Book a test drive", "New post"]);
+  await expect((await openAdd(page)).getByRole("link")).toHaveText(["Add a lead", "Book a test drive", "New post"]);
 });
 
 test.describe("on a desktop", () => {
@@ -74,6 +75,6 @@ test.describe("on a desktop", () => {
     await page.goto("/");
     await expect(page.getByRole("button", { name: "Add", exact: true })).toHaveCount(0);
     const header = page.getByRole("main").locator("header").first();
-    for (const job of ["Add a car", "Book a test drive", "New post"]) await expect(header.getByRole("link", { name: new RegExp(`^${job}`) })).toBeVisible();
+    for (const job of ["Add a lead", "Add a car", "Book a test drive", "New post"]) await expect(header.getByRole("link", { name: new RegExp(`^${job}`) })).toBeVisible();
   });
 });

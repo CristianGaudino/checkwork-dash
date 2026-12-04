@@ -6,7 +6,7 @@ test("the overview opens with the main jobs, and a test drive is confirmed from 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   const jobs = page.getByRole("main").locator("header").first();
-  for (const job of ["Add a car", "Book a test drive", "New post"]) await expect(jobs.getByRole("link", { name: new RegExp(`^${job}`) })).toBeVisible();
+  for (const job of ["Add a lead", "Add a car", "Book a test drive", "New post"]) await expect(jobs.getByRole("link", { name: new RegExp(`^${job}`) })).toBeVisible();
   await page.goto("/to-do"); // every row: the test drives may be below the Overview's top few
   const todo = page.getByRole("list", { name: "To do" });
   const confirm = todo.getByRole("button", { name: /^Confirm: .+$/ }).first();

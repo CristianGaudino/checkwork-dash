@@ -65,6 +65,19 @@ describe("a booking taken at the desk", () => {
   });
 });
 
+describe("a booking for someone new (#294)", () => {
+  it("makes their lead, at the appointment, and their customer; booking them again makes no second lead", async () => {
+    const { customersStore } = await import("@/lib/admin/collections");
+    const phone = "+353 83 555 0199";
+    await addDriveAction(undefined, form(await base({ name: "New Driver", phone, date: open(35) })));
+    const theirs = async () => (await leadsStore.list()).filter((l) => l.name === "New Driver");
+    expect(await theirs()).toMatchObject([{ name: "New Driver", type: "test-drive", status: "appointment", source: "Other" }]);
+    expect((await customersStore.list()).filter((c) => c.phone === phone)).toHaveLength(1);
+    await addDriveAction(undefined, form(await base({ name: "New Driver", phone: "083 555 0199", date: open(40) }))); // the same number, written another way
+    expect(await theirs()).toHaveLength(1);
+  });
+});
+
 describe("a booking made from a lead", () => {
   it("moves a new lead on to Appointment set, with a note, so it leaves the to-answer lists", async () => {
     const lead = (await leadsStore.list()).find((l) => l.status === "new" && leadStatusSteps(l.type).includes("appointment"))!;

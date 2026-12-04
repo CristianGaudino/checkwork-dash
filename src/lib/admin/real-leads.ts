@@ -7,7 +7,9 @@ import { clashes } from "./drives";
 import { ALERT_KINDS, alertsStore, getSettings, customersStore, drivesStore, leadsStore, type AlertKind, type Customer, type Lead, type LeadType, type StockAlert, type TestDrive } from "./collections";
 import { dublinMs } from "./format";
 import { MIN_PHONE_DIGITS, phoneKey } from "./person-match";
-import { noticeOfLead, notify } from "./notifications";
+import { leadLine, noticeOfLead, notify } from "./notifications";
+import { logActivity } from "./activity";
+import { newId } from "./ids";
 import { MINUTE } from "@/lib/time";
 import { sha256Hex } from "@/lib/cron";
 import { alertStaffOnWhatsApp } from "@/lib/whatsapp/alerts";
@@ -35,11 +37,37 @@ export function messageOf(row: LeadRow): string {
 const idOf = async (key: string) => "real-c-" + (await sha256Hex(key)).slice(0, 16); // the first 8 bytes
 // A customer by their email, else their phone however it was typed ("+353 87 123 4567" and "087 1234567" are one person, #290), else
 // their name. A customer filed before that under the phone as typed (spaces removed) keeps that record while it is the only one.
-async function customerId(row: LeadRow): Promise<string> {
-  const typed = await idOf((row.email ?? row.phone ?? row.name).toLowerCase().replace(/\s+/g, ""));
-  if (row.email || !row.phone || row.phone.replace(/\D/g, "").length < MIN_PHONE_DIGITS) return typed;
-  const id = await idOf(`p:${phoneKey(row.phone)}`);
+// From the website or the desk alike (#294): an empty email is no email.
+type Person = { name: string; email?: string | null; phone?: string | null };
+async function customerId(p: Person): Promise<string> {
+  const typed = await idOf((p.email || p.phone || p.name).toLowerCase().replace(/\s+/g, ""));
+  if (p.email || !p.phone || p.phone.replace(/\D/g, "").length < MIN_PHONE_DIGITS) return typed;
+  const id = await idOf(`p:${phoneKey(p.phone)}`);
   return !(await customersStore.get(id)) && (await customersStore.get(typed)) ? typed : id;
+}
+
+// One customer per person, however the lead came: the same email (else phone, else name) is the same customer, from the website or the desk
+// (#294). A new one is made with where they came from; a known one has their last contact moved on.
+export async function keepCustomer(p: Person, source: string, at: number): Promise<void> {
+  const id = await customerId(p);
+  const blank: Customer = { id, name: p.name, email: p.email ?? "", phone: p.phone ?? "", source, marketingConsent: false, createdAt: at, lastContactAt: 0 };
+  // On the customer as they are now, so a staff edit at the same moment (marketing consent) is kept.
+  await customersStore.update(id, (c) => ({ ...c, lastContactAt: at }), blank);
+}
+
+// A lead taken by hand (#294): a phone call or a walk-in (Add a lead), or someone new booked for a test drive at the desk. Kept as a website
+// lead is: the lead, its customer made or matched, and a line in Activity. A new one is told as a website lead is (the bell, a pop-up, an
+// email), or to its salesperson as a lead given to them; never to `by`, who added it. An appointment (a booked drive) is told to nobody.
+export type HandLead = Pick<Lead, "name" | "email" | "phone" | "type" | "message" | "source" | "carSlug" | "carTitle" | "assignedTo"> & { status: "new" | "appointment" };
+export async function addHandLead(h: HandLead, by: string): Promise<Lead> {
+  const at = Date.now();
+  const lead: Lead = { ...h, id: newId("lead"), notes: [], createdAt: at };
+  await leadsStore.put(lead);
+  await keepCustomer(lead, lead.source, at);
+  await logActivity("leads", "Added a lead", { kind: "lead", id: lead.id });
+  if (lead.status === "new" && lead.assignedTo && lead.assignedTo !== by) await notify({ kind: "assigned", for: lead.assignedTo, text: `${by || "Someone"} gave you a lead`, detail: leadLine(lead), href: `/leads/${lead.id}` }, at);
+  else if (lead.status === "new" && !lead.assignedTo) await notify(noticeOfLead(lead), at, eventOfLead(lead.type));
+  return lead;
 }
 
 
@@ -108,10 +136,7 @@ export async function mirrorLead(row: LeadRow, emailed = true, photos = 0, journ
     await drivesStore.put(clash.length ? { ...m.drive, notes: ["Clashes with another booking for this car.", m.drive.notes].filter(Boolean).join(" ") } : m.drive);
   }
   if (m.lead) {
-    const id = await customerId(row);
-    const blank: Customer = { id, name: row.name, email: row.email ?? "", phone: row.phone ?? "", source: "Website", marketingConsent: false, createdAt: row.consentAt.getTime(), lastContactAt: 0 };
-    // On the customer as they are now, so a staff edit at the same moment (marketing consent) is kept.
-    await customersStore.update(id, (c) => ({ ...c, lastContactAt: row.consentAt.getTime() }), blank);
+    await keepCustomer(row, "Website", row.consentAt.getTime());
     await notify(noticeOfLead(m.lead, m.drive), row.consentAt.getTime(), eventOfLead(m.lead.type));
     await alertStaffOnWhatsApp(m.lead);
   }

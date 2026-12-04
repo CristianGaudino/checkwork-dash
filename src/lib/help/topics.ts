@@ -18,7 +18,10 @@ export function helpGroups({ role, synced, listingSite, oldStockDays }: Ctx): He
     {
       id: "leads",
       title: "Leads",
-      topics: [{ id: "answer-lead", title: "Answer a new lead", summary: "Call, email or WhatsApp them, then set the status", steps: ["Open Leads and press the person's name.", "Call, email or WhatsApp them from the top of the lead.", "Set the status to Contacted so the team knows."], href: "/leads?status=new", go: "Go to leads", roles: FLOOR }],
+      topics: [
+        { id: "answer-lead", title: "Answer a new lead", summary: "Call, email or WhatsApp them, then set the status", steps: ["Open Leads and press the person's name.", "Call, email or WhatsApp them from the top of the lead.", "Set the status to Contacted so the team knows."], href: "/leads?status=new", go: "Go to leads", roles: FLOOR },
+        { id: "add-lead", title: "Add a lead from a call or a walk-in", summary: "Their name, a phone or an email, and what they want", steps: ["Press Add a lead in Leads. On a phone, press + at the foot of the screen.", "Add their name, a phone or an email, and what they want.", "Press Add lead. Someone already on file is matched to their customer."], href: "/leads/new", go: "Add a lead", roles: FLOOR },
+      ],
     },
     {
       id: "test-drives",

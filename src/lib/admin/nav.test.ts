@@ -41,10 +41,10 @@ describe("which groups are open", () => {
 
 describe("who sees what", () => {
   const adds = (role: (typeof ROLES)[number], source: "checkwork" | "donedeal") => QUICK_ADDS.filter(shownTo(role, source)).map((i) => i.label);
-  it("gives every role the three quick adds, and no Add a car when the stock is synced", () => {
+  it("gives every role the four quick adds, and no Add a car when the stock is synced", () => {
     for (const role of ROLES) {
-      expect(adds(role, "checkwork")).toEqual(["Add a car", "Book a test drive", "New post"]);
-      expect(adds(role, "donedeal")).toEqual(["Book a test drive", "New post"]);
+      expect(adds(role, "checkwork")).toEqual(["Add a lead", "Add a car", "Book a test drive", "New post"]);
+      expect(adds(role, "donedeal")).toEqual(["Add a lead", "Book a test drive", "New post"]);
     }
   });
   it("leaves out what needs a permission the role lacks, as the menu does", () => {

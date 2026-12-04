@@ -66,7 +66,10 @@ export type CloseReason = (typeof CLOSE_REASONS)[number];
 export const canClose = (l: Pick<Lead, "type">) => l.type !== "warranty";
 // Where Reopen and Not spam put a lead back: the status it had before (old records without one go back to New).
 export const statusBack = (l: Pick<Lead, "statusBefore">): LeadStatus => l.statusBefore ?? "new";
-export const LEAD_SOURCES = ["Website", "WhatsApp", "Phone", "Facebook", "Google"] as const;
+// Walk-in and Other came with Add a lead (#294); the seed draws from the first five only, so the demo's made-up leads stay as they were.
+export const LEAD_SOURCES = ["Website", "WhatsApp", "Phone", "Facebook", "Google", "Walk-in", "Other"] as const;
+export type LeadSource = (typeof LEAD_SOURCES)[number];
+const SEED_SOURCES = LEAD_SOURCES.slice(0, 5);
 
 export type Lead = {
   id: string;
@@ -76,7 +79,7 @@ export type Lead = {
   email: string;
   phone: string;
   message: string;
-  source: (typeof LEAD_SOURCES)[number];
+  source: LeadSource;
   channel?: string; // a website lead: where the visit came from, as its label (src/lib/visit-rules.ts)
   carSlug?: string;
   carTitle?: string;
@@ -138,7 +141,7 @@ function seedLeads(): Lead[] {
       status,
       ...p,
       message: r.pick(MESSAGES[type]),
-      source: r.pick(LEAD_SOURCES),
+      source: r.pick(SEED_SOURCES),
       carSlug: car?.slug,
       carTitle: car && carTitleOf(car),
       // A plate for the cars people want to sell or trade in, from the index (not the random sequence, so the rest of the seed is unchanged).
@@ -199,7 +202,7 @@ const PAST_LEADS = (now: number): Lead[] => {
         status,
         ...person(r),
         message: r.pick(MESSAGES[type]),
-        source: r.pick(LEAD_SOURCES),
+        source: r.pick(SEED_SOURCES),
         // The cars for sale now were listed after the older weeks' leads came in, so those keep the title but link no car (as lead-2000 does).
         carSlug: week < 8 ? car?.slug : undefined,
         carTitle: car && carTitleOf(car),
