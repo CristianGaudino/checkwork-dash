@@ -34,6 +34,7 @@ import { parseIrishReg } from "@/lib/reg";
 import { alertNewIn, alertStaff } from "@/lib/whatsapp/alerts";
 import { STALE_CAR, STALE_STATUS, changedSince } from "@/lib/admin/stale";
 import { suggestedDrop } from "@/lib/admin/overview";
+import { isOpenLead } from "@/lib/admin/follow-ups";
 import { dealerProfile } from "@/lib/tenancy/current";
 import type { CostState } from "@/app/aftersales/actions";
 
@@ -390,8 +391,9 @@ export async function recordSaleAction(carId: string, _prev: FormState, data: Fo
   // The lead it came from (one on this car, still open or already won) is marked won with it.
   const lead = d.leadId ? await leadsStore.get(d.leadId) : undefined;
   const leadId = lead && isAsked(lead.carSlug, car.id) && lead.status !== "lost" && lead.status !== "spam" ? lead.id : undefined; // spam is no buyer (#56)
+  // Reopen sends it back to the step it was on (statusBefore), as Close lead does; a closed lead already holds that step.
   if (lead && leadId && lead.status !== "won") {
-    await leadsStore.update(lead.id, (l) => ({ ...l, status: "won", followUpOn: undefined, closedReason: undefined, statusBefore: undefined, notes: [...l.notes, { at: Date.now(), text: "Bought the car." }] }));
+    await leadsStore.update(lead.id, (l) => ({ ...l, status: "won", followUpOn: undefined, followUpAt: undefined, closedReason: undefined, statusBefore: isOpenLead(l) ? l.status : l.statusBefore, notes: [...l.notes, { at: Date.now(), text: "Bought the car." }] }));
     await logActivity("leads", "Marked the lead won, with the sale", { kind: "lead", id: lead.id });
   }
   await salesStore.put({

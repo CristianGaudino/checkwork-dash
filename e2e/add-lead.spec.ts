@@ -17,7 +17,7 @@ test("on a phone a walk-in is added from the +, with a car, and opens as a new l
   const add = page.getByRole("button", { name: "Add lead" });
   await add.click();
   await expect(page.getByText("Enter a name")).toBeVisible();
-  await expect(page.getByText("Add a phone number or an email")).toBeVisible();
+  await expect(page.getByText("Add a phone number or an email.")).toBeVisible();
 
   const name = `Walk In ${Date.now() % 100000}`;
   await page.locator("input[name=name]").fill(name);
