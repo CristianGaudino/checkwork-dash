@@ -54,6 +54,41 @@ purge removes old leads again on its next run by itself.
 
 The privacy notice and the DPA say how long backups are kept: 30 days for Time Travel, 90 days for the exports.
 
+## People who said stop stay stopped
+
+A restore also brings back marketing to anyone who asked for none after the restore point (#280): their do-not-contact rows go, their
+marketing consent comes back on, their paused stock alerts start again, and the next morning's reminders would go to them. So before any
+restore, save what the live database says about them, and put it back after. The do-not-contact rows hold hashes only and the rest is
+record ids, so the saved file holds nothing personal; it still goes in the `~/restore` folder, outside the repo.
+
+Before the restore (dev shown; for production use the production name and add `--env production`):
+
+```sh
+mkdir -p ~/restore
+KEEP=$(tr '\n' ' ' <<'SQL'
+SELECT 'INSERT OR REPLACE INTO admin_docs (collection, id, data, updated_at) VALUES (''do-not-contact'', ' || quote(id) || ', ' || quote(data) || ', ' || updated_at || ');' AS s
+  FROM admin_docs WHERE collection = 'do-not-contact'
+UNION ALL SELECT 'UPDATE admin_docs SET data = json_set(data, ''$.marketingConsent'', json(''false'')) WHERE collection = ''customers'' AND id = ' || quote(id) || ';'
+  FROM admin_docs WHERE collection = 'customers' AND json_extract(data, '$.marketingConsent') = 0
+UNION ALL SELECT 'UPDATE admin_docs SET data = json_set(data, ''$.active'', json(''false'')) WHERE collection = ''alerts'' AND id = ' || quote(id) || ';'
+  FROM admin_docs WHERE collection = 'alerts' AND json_extract(data, '$.active') = 0
+SQL
+)
+npx wrangler d1 execute checkwork-dev-dealer-example-motors --remote --json --command "$KEEP" > ~/restore/keep.json
+node -e "process.stdout.write(require(process.argv[1])[0].results.map((r) => r.s + '\n').join(''))" ~/restore/keep.json > ~/restore/keep.sql
+```
+
+The query is sent as one line (`tr`): a `--command` over several lines can lose all but its first. `keep.sql` now has one line
+per do-not-contact row, per customer with marketing consent off and per paused alert. After the restore (and, from an export, after the
+deploy has migrated it), put them back, unless `keep.sql` is empty:
+
+```sh
+npx wrangler d1 execute checkwork-dev-dealer-example-motors --remote --file ~/restore/keep.sql
+```
+
+The live state wins: a customer whose consent is off now has it off after, and one added or erased since the copy is handled by the
+erasures above, not here.
+
 ## Restore one dealer
 
 Find the database's name: `checkwork-dealer-<id>` in production, `checkwork-dev-dealer-<id>` on dev (`wrangler.jsonc`).
@@ -62,20 +97,22 @@ Find the database's name: `checkwork-dealer-<id>` in production, `checkwork-dev-
 
 Restores the whole database in place to a moment. Everything written after that moment is lost, so take a bookmark of now first.
 
+First save who said stop ("People who said stop stay stopped", above).
+
 ```sh
 npx wrangler d1 time-travel info checkwork-dev-dealer-example-motors                          # now: note this bookmark (the way back)
 npx wrangler d1 time-travel restore checkwork-dev-dealer-example-motors --bookmark=<bookmark>   # or --timestamp=2026-12-04T02:00:00Z
 ```
 
 To undo a migration, use the bookmark the deploy printed before it ("Time Travel bookmark before migrating ..." in the Deploy run's log,
-"Migrate and deploy" step). Then run the erasures again (above).
+"Migrate and deploy" step). Then run `keep.sql` and the erasures again (above).
 
 ### From an export (older than 30 days, or a deleted database)
 
 D1 cannot load an export over a database that still has its tables, so the database is made again under the same name.
 
 ```sh
-# 1. Keep what is there now, in case: an export of the current database (to a folder outside the repo)
+# 1. Keep what is there now, in case: an export of the current database (to a folder outside the repo), and save who said stop (above)
 npx wrangler d1 export checkwork-dev-dealer-example-motors --remote --output ~/restore/now.sql
 # 2. Fetch the backup
 npx wrangler r2 object get checkwork-dash-dev-backups/2026-12-01/checkwork-dev-dealer-example-motors.sql --file ~/restore/backup.sql --jurisdiction eu --remote
@@ -86,7 +123,7 @@ npx wrangler d1 execute checkwork-dev-dealer-example-motors --remote --file ~/re
 ```
 
 4. Put the new database id in its `wrangler.jsonc` entry (in a PR), and deploy: the deploy applies any migrations newer than the backup.
-5. Run the erasures again (above), then delete the `~/restore` folder.
+5. Run `keep.sql` and the erasures again (above), then delete the `~/restore` folder.
 
 For production add `--env production` to the wrangler commands and use the production names. The directory restores the same way
 (`checkwork-directory`), but it holds every dealer's team: restore it only when it is the directory that is lost.
