@@ -325,13 +325,14 @@ describe("someone with no linked phone", () => {
 });
 
 describe("Call back", () => {
-  it("sets the follow-up to today and gives the lead to the tapper, without changing the status", async () => {
-    db.leads.set("real-1", lead("new"));
+  it("sets the follow-up to today, with no time, and gives the lead to the tapper, without changing the status", async () => {
+    db.leads.set("real-1", { ...lead("new"), followUpOn: "2026-01-10", followUpAt: "16:00" }); // an old time is not today's
     alert("a1", ["call", "handled"], { leadId: "real-1", event: "enquiry" });
     await tap("Aoife", "a1", "call", db.role as Role);
-    const l = db.leads.get("real-1") as { status: string; followUpOn: string; assignedTo: string; notes: { auto?: boolean }[] };
+    const l = db.leads.get("real-1") as { status: string; followUpOn: string; followUpAt?: string; assignedTo: string; notes: { auto?: boolean }[] };
     expect(l.status).toBe("new");
     expect(l.followUpOn).toBe(new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Dublin" }));
+    expect(l.followUpAt).toBeUndefined();
     expect(l.assignedTo).toBe("Aoife");
     expect(l.notes.at(-1)?.auto).toBe(true);
   });

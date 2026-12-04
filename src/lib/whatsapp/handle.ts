@@ -120,7 +120,7 @@ export async function tap(me: string, msgId: string, button: ButtonId, role: Rol
   if (button === "call") {
     if (!lead) return void (await say(me, { text: "I can't find that request any more." }));
     await markDone(all);
-    await leadsStore.update(lead.id, (cur) => ({ ...cur, followUpOn: dublinDay(), assignedTo: me, notes: [...cur.notes, { at: Date.now(), text: "Call back asked for from WhatsApp.", auto: true }] }));
+    await leadsStore.update(lead.id, (cur) => ({ ...cur, followUpOn: dublinDay(), followUpAt: undefined, assignedTo: me, notes: [...cur.notes, { at: Date.now(), text: "Call back asked for from WhatsApp.", auto: true }] }));
     await logActivity("leads", "Set the lead to call back today, from WhatsApp", { kind: "lead", id: lead.id });
     return void (await say(me, { leadId: lead.id, href: `/leads/${lead.id}`, text: "Noted. It is yours to call back today." }));
   }
