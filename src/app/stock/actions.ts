@@ -118,15 +118,15 @@ export async function saveCostAction(id: string, _prev: CostState, data: FormDat
 }
 
 // Back on sale is for a sold car with no sale recorded. One with a sale is undone on its own page (undoSaleAction), which keeps the record.
+// Back on sale only: a car is marked sold through the sale form or the bulk action, which leave a car with a deposit held alone (#272).
 export async function toggleSoldAction(id: string) {
   await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
   if (await readOnly()) return;
   const car = await adminCar(id);
-  if (!car || (car.soldAt && (await salesStore.get(id)))) return;
-  const was = car.soldAt;
-  // Only if nobody marked it either way meanwhile: then it is left as they made it.
-  const done = await updateCar(id, ({ soldAt, ...rest }) => (Boolean(soldAt) !== Boolean(was) ? null : was ? rest : { ...rest, soldAt: dublinDay() }));
-  if (done) await logActivity("stock", was ? "Put back on sale" : "Marked sold", carRef(car));
+  if (!car?.soldAt || (await salesStore.get(id))) return;
+  // Only if nobody put it back meanwhile.
+  const done = await updateCar(id, ({ soldAt, ...rest }) => (soldAt ? rest : null));
+  if (done) await logActivity("stock", "Put back on sale", carRef(car));
   redirect("/stock");
 }
 
@@ -376,11 +376,13 @@ export async function recordSaleAction(carId: string, _prev: FormState, data: Fo
   const today = dublinDay();
   if (d.soldOn > today) return { errors: { soldOn: "Choose a day that has passed or today" } };
   if (Boolean(d.tradeReg) !== Boolean(d.tradeEur)) return { errors: d.tradeReg ? { tradeEur: "Enter the allowance for the trade-in" } : { tradeReg: "Enter the trade-in's registration" } };
+  // A deposit on the car is part of this sale: the reservation ends as sold, and the sale says how much was paid up front. Only the buyer
+  // who paid it: a sale to someone else waits until the deposit is refunded or kept (#272).
+  const held = heldFor(await reservationsStore.list(), car.id);
+  if (held?.customerId && d.customerId !== held.customerId) return { errors: { customerId: "Someone else paid a deposit on this car. End the reservation first." } };
   const who = await buyerOf(d, "Sale");
   if ("errors" in who) return who;
   const was = await salesStore.get(car.id);
-  // A deposit on the car is part of this sale: the reservation ends as sold, and the sale says how much was paid up front.
-  const held = heldFor(await reservationsStore.list(), car.id);
   // Only if it is still held: ended at the same moment, its money went back or was kept, and is not part of the sale.
   const took = held && (await reservationsStore.update(held.id, (x) => (x.status === "held" ? { ...x, status: "sold", endedOn: d.soldOn } : x)));
   const depositEur = (took?.status === "sold" ? took.depositEur : undefined) ?? was?.depositEur;
@@ -412,6 +414,8 @@ export async function recordSaleAction(carId: string, _prev: FormState, data: Fo
     !isSold(car) &&
     (!(await readOnly()) || Boolean(car.takenDownAt)) &&
     Boolean(await updateCar(car.id, (cur) => (isSold(cur) ? null : { ...cur, soldAt: d.soldOn, reserved: undefined, ...(cur.takenDownAt && { takenDownAt: undefined, listing: undefined }) })));
+  // A sale moved to another day moves the day the car was marked sold with it, so it counts in one month only (#272). Only a day the sale set.
+  if (was && was.soldOn !== d.soldOn && car.soldAt === was.soldOn) await updateCar(car.id, (cur) => (cur.soldAt === was.soldOn ? { ...cur, soldAt: d.soldOn } : null));
   await logActivity("stock", `${was ? "Changed the sale to" : "Recorded the sale for"} ${fmtEur(d.priceEur)}${markSold ? " and marked it sold" : ""}`, carRef(car));
   // The review ask is on a new sale only (Change the sale has no tick). Best effort: the sale is saved whatever happens to the message, and
   // a failure is logged (the car's id only) and told to staff on the next page, as is an ask that could not go to anyone ("none").

@@ -110,12 +110,14 @@ describe("stock synced from DoneDeal", () => {
     expect((await adminCar(b.id))?.takenDownAt).toBeUndefined();
   });
 
-  it("with our own stock the same press does mark the car sold", async () => {
+  it("with our own stock the same press puts a sold car with no sale back on sale, and never marks one sold (#272)", async () => {
     stockCookie = "checkwork";
     const car = (await adminCars()).find((c) => !c.soldAt)!;
+    await toggleSoldAction(car.id); // posted by hand on a car for sale: nothing, so a car with a deposit held is never sold this way
+    expect((await adminCar(car.id))?.soldAt).toBeUndefined();
+    await saveCar({ ...car, soldAt: "2026-01-05" });
     await expect(toggleSoldAction(car.id)).rejects.toThrow(/redirect/);
-    expect((await adminCar(car.id))?.soldAt).toBeDefined();
-    await expect(toggleSoldAction(car.id)).rejects.toThrow(/redirect/); // put it back for the next test
+    expect((await adminCar(car.id))?.soldAt).toBeUndefined();
   });
 });
 
@@ -261,6 +263,30 @@ describe("deposits and undoing a sale", () => {
     expect((await reservationsStore.list()).find((r) => r.carId === car.id)).toMatchObject({ status: "sold", endedOn: today });
     expect(await adminCar(car.id)).toMatchObject({ soldAt: today });
     expect((await adminCar(car.id))?.reserved).toBeUndefined();
+  });
+
+  it("refuses a sale to someone other than the buyer who paid the deposit, until the reservation is ended (#272)", async () => {
+    const recorded = new Set((await salesStore.list()).map((x) => x.id));
+    const car = (await adminCars()).find((c) => !c.soldAt && !c.listing && !c.reserved && !recorded.has(c.id))!;
+    const [, a, b] = await customersStore.list();
+    await expect(reserveAction(car.id, undefined, form({ depositEur: "500", method: "Card", paidOn: today, until: inDays(7), customerId: a.id }))).rejects.toThrow(/redirect/);
+    expect((await recordSaleAction(car.id, undefined, form({ priceEur: String(car.priceEur), soldOn: today, customerId: b.id })))?.errors?.customerId).toMatch(/End the reservation first/);
+    expect((await recordSaleAction(car.id, undefined, form({ priceEur: String(car.priceEur), soldOn: today, name: "New Person", phone: "087 000 0000" })))?.errors?.customerId).toMatch(/End the reservation first/);
+    expect(await salesStore.get(car.id)).toBeUndefined();
+    expect((await reservationsStore.list()).find((r) => r.carId === car.id)).toMatchObject({ status: "held" });
+    expect((await customersStore.list()).some((c) => c.name === "New Person")).toBe(false); // refused before a customer is made
+  });
+
+  it("moves the day the car was marked sold when the sale's day is changed, so it counts in one month (#272)", async () => {
+    const recorded = new Set((await salesStore.list()).flatMap((x) => [x.id, x.carId]));
+    const car = (await adminCars()).find((c) => !c.soldAt && !c.listing && !c.reserved && !recorded.has(c.id))!;
+    const customer = (await customersStore.list())[0];
+    await expect(recordSaleAction(car.id, undefined, form({ priceEur: "9000", soldOn: inDays(-3), customerId: customer.id }))).rejects.toThrow(/redirect/);
+    expect(await adminCar(car.id)).toMatchObject({ soldAt: inDays(-3) });
+    role = "Owner";
+    await expect(recordSaleAction(car.id, undefined, form({ priceEur: "9000", soldOn: today, customerId: customer.id }))).rejects.toThrow(/redirect/);
+    expect(await salesStore.get(car.id)).toMatchObject({ soldOn: today });
+    expect(await adminCar(car.id)).toMatchObject({ soldAt: today });
   });
 
   it("lets only owners and managers end a reservation, with the deposit refunded or kept", async () => {
