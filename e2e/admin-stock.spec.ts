@@ -253,7 +253,8 @@ test("tick several cars: drop their price at once, then delete them", async ({ p
   await page.getByRole("dialog").getByRole("button", { name: "Drop the price" }).click();
   await expect(page.getByText("Price dropped on 2 cars")).toBeVisible();
   await expect(page.getByRole("row", { name: /Alpha/ })).toContainText("€9,000");
-  await expect(page.getByRole("row", { name: /Beta/ })).toContainText("was €20,000");
+  await expect(page.getByRole("row", { name: /Beta/ })).toContainText("€18,000");
+  await expect(page.getByRole("row", { name: /Beta/ })).not.toContainText("was €"); // added today: no 30 days at €20,000 (#281)
 
   await page.getByLabel(`Select 2021 ${MAKE} Alpha`).check();
   await page.getByLabel(`Select 2021 ${MAKE} Beta`).check();
