@@ -175,7 +175,7 @@ test("Mark done asks how it went (optional), keeps it on the booking, and Undo t
   // Nothing picked: saved as just Completed, with nothing shown for how it went (#305).
   await ask.getByRole("button", { name: "Mark done" }).click();
   await expect(page.getByTestId("toast").getByText("Done Driver: Completed")).toBeVisible();
-  await expect(page.getByText("How it went")).toHaveCount(0);
+  await expect(page.getByText("How it went", { exact: true })).toHaveCount(0); // exact: the closed dialog keeps its "How it went (optional)"
   await page.getByTestId("toast").hover();
   await page.getByTestId("toast").getByRole("button", { name: "Undo" }).click();
   await status.getByRole("button", { name: "Mark done: Done Driver" }).click();
