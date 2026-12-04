@@ -41,8 +41,9 @@ const historyAfter = (prev: Pick<Car, "priceEur" | "priceHistory"> | undefined, 
 export function withPriceHistory(prev: Pick<Car, "priceEur" | "priceHistory"> | undefined, next: Car, today: string): Car {
   const priceHistory = historyAfter(prev ?? (next.priceHistory ? next : undefined), next.priceEur, today);
   const was = next.wasPriceEur ? priorPrice(priceHistory) : undefined;
-  const { wasPriceEur: _, ...rest } = next;
-  return { ...rest, priceHistory, ...(was !== undefined && { wasPriceEur: was }) };
+  const car: Car = { ...next, priceHistory };
+  delete car.wasPriceEur;
+  return was === undefined ? car : { ...car, wasPriceEur: was };
 }
 
 // The earlier price a price typed on the car form would show once saved: for the form's "Show as reduced" line.

@@ -163,7 +163,10 @@ export interface StockProvider {
 // A car stored before its prices were kept (#281) shows no earlier price: nothing says it was the lowest in the 30 days before.
 export function readCar(data: unknown): Car {
   let car = data as Car;
-  if (car.wasPriceEur !== undefined && !car.priceHistory) car = (({ wasPriceEur: _, ...rest }) => rest)(car);
+  if (car.wasPriceEur !== undefined && !car.priceHistory) {
+    car = { ...car };
+    delete car.wasPriceEur;
+  }
   if ((car.condition as string) !== "new") return car;
   const { condition: _, ...used } = car;
   return used;
