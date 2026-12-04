@@ -2,12 +2,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReportData } from "./monthly";
 
 vi.mock("server-only", () => ({}));
-const db = vi.hoisted(() => ({ placeId: undefined as string | undefined, mail: [] as string[], data: { leads: [], cars: [], sales: [], reviews: [] } as unknown as ReportData }));
+const db = vi.hoisted(() => ({ placeId: undefined as string | undefined, mail: [] as string[], down: false, marks: new Map<string, { id: string; done?: string }>(), data: { leads: [], cars: [], sales: [], reviews: [] } as unknown as ReportData }));
 vi.mock("@/lib/admin/collections", () => ({
   getSettings: async () => ({ team: [{ id: "1", name: "Ann", email: "ann@byrne.ie", role: "Owner" }] }),
   leaderEmails: (team: { email: string }[]) => team.map((t) => t.email),
 }));
-vi.mock("@/lib/leads/mail", () => ({ sendTo: async (_to: string[], m: { text: string }) => void db.mail.push(m.text) }));
+vi.mock("@/lib/leads/mail", () => ({
+  sendTo: async (to: string[], m: { text: string }) => {
+    if (db.down) throw new Error("down");
+    db.mail.push(m.text);
+    return { sent: to.length, failed: 0 };
+  },
+}));
+vi.mock("@/lib/admin/job-state", () => ({ jobState: { get: async (id: string) => db.marks.get(id), put: async (d: { id: string; done?: string }) => void db.marks.set(d.id, d) } }));
 vi.mock("./load", () => ({ loadReportData: async () => db.data }));
 vi.mock("@/lib/tenancy/current", async () => {
   const { DEFAULT_PROFILE } = await import("@/lib/tenancy/profile");
@@ -27,6 +34,8 @@ const october = (): ReportData =>
 
 beforeEach(() => {
   db.mail.length = 0;
+  db.marks.clear();
+  db.down = false;
   db.data = october();
 });
 
@@ -40,7 +49,17 @@ describe("the monthly report email", () => {
     await sendMonthlyReport(NOW);
     expect(db.mail[0]).not.toContain("Reviews:");
     db.placeId = "ChIJ1";
+    db.marks.clear();
     await sendMonthlyReport(NOW);
     expect(db.mail[1]).toContain("Reviews: 0 new");
+  });
+  it("goes once a month: a re-run sends nothing, and one that did not go is a failure tried again next run", async () => {
+    db.down = true;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await sendMonthlyReport(NOW)).toEqual({ month: "2026-10", sent: 0, notSent: 1 });
+    db.down = false;
+    expect(await sendMonthlyReport(NOW)).toEqual({ month: "2026-10", sent: 1 });
+    expect(await sendMonthlyReport(NOW)).toEqual({ month: "2026-10", sent: 0 });
+    expect(db.mail).toHaveLength(1);
   });
 });

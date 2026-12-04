@@ -113,3 +113,33 @@ Owner checklist, once (Settings of the repo on GitHub):
 - [ ] Backups: the two backup buckets, their 90-day rule, a test restore on dev, then `BACKUPS` = `on` (`docs/backups.md`).
 - [ ] The demo dealer in each directory: `node scripts/add-dealer.mjs checkwork-motors "Checkwork Motors" <owner email> --remote --demo`
   (add `--env production`), then its stock: `npm run stock:seed && npm run db:seed` (`db:seed:prod`).
+- [ ] Monitoring in each environment (below).
+
+## Monitoring
+
+A scheduled run that fails throws, so Cloudflare marks it failed, but nobody watches that dashboard. Each environment's Worker also tells
+a dead-man's switch at the end of every scheduled run, and an outside check watches the site itself. Both email the owner.
+
+**Scheduled runs (healthchecks.io).** One project per environment, one check per cron, each named by its slug:
+
+| Cron | Slug | Schedule and grace |
+| --- | --- | --- |
+| `17 3 * * *` | `nightly` | daily at 03:17 UTC, 1 hour |
+| `*/15 * * * *` | `donedeal-sync` | every 15 minutes, 30 minutes |
+| `0 7 * * *` | `morning` | daily at 07:00 UTC, 1 hour |
+| `0 7 1 * *` | `monthly-report` | the 1st at 07:00 UTC, 1 hour |
+| `30 6 * * *` | `demo-reset` | daily at 06:30 UTC, 1 hour |
+
+1. In healthchecks.io make the project (`checkwork-dash dev`, `checkwork-dash production`), add the five checks with the slugs above
+   (schedule type Cron, time zone UTC), and an email integration to the owner on each.
+2. Copy the project's ping key (Settings, Ping key) and set the Worker secret to `https://hc-ping.com/<ping-key>`:
+   `npx wrangler secret put HEARTBEAT_URL` (add `--env production` with the production project's key).
+
+At the end of each run the Worker posts to `<HEARTBEAT_URL>/<slug>`, or `<HEARTBEAT_URL>/<slug>/fail` when any job failed, with the
+number that failed as the body. A missing `CRON_KEY` and an email that did not go count as failures. A run that never reports is late,
+and healthchecks.io emails then too. The ping waits 5 seconds at most and never fails the run. With no `HEARTBEAT_URL` nothing is sent.
+
+**The site (uptime).** An outside check (healthchecks.io does not do this; UptimeRobot or Better Stack free plans do) on
+`https://www.dash.checkwork.ie/` every 5 minutes, emailing the owner when it is down. Cloudflare Access answers before the app, so expect a
+redirect to the Access sign-in (a 302) and count that as up; a 5xx or no answer is down. The same for `https://dev.dash.checkwork.ie/` if
+dev matters.
