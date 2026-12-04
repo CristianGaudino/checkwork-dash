@@ -58,14 +58,14 @@ describe("sendFollowUpDigest", () => {
     await jobState.reset();
     sendTo.mockRejectedValueOnce(new Error("down"));
     vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(await sendFollowUpDigest()).toEqual({ sent: sent - 1, failed: 1 });
+    expect(await sendFollowUpDigest()).toEqual({ sent: sent - 1, notSent: 1 });
   });
   it("goes once a day: a re-run the same day sends only to whoever it missed", async () => {
     await jobState.reset();
     sendTo.mockClear();
     sendTo.mockRejectedValueOnce(new Error("down"));
     const first = await sendFollowUpDigest();
-    expect(first.failed).toBe(1);
+    expect(first.notSent).toBe(1);
     const missed = sendTo.mock.calls[0][0];
     sendTo.mockClear();
     expect(await sendFollowUpDigest()).toEqual({ sent: 1 });

@@ -56,7 +56,7 @@ describe("the monthly report email", () => {
   it("goes once a month: a re-run sends nothing, and one that did not go is a failure tried again next run", async () => {
     db.down = true;
     vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(await sendMonthlyReport(NOW)).toEqual({ month: "2026-10", sent: 0, failed: 1 });
+    expect(await sendMonthlyReport(NOW)).toEqual({ month: "2026-10", sent: 0, notSent: 1 });
     db.down = false;
     expect(await sendMonthlyReport(NOW)).toEqual({ month: "2026-10", sent: 1 });
     expect(await sendMonthlyReport(NOW)).toEqual({ month: "2026-10", sent: 0 });

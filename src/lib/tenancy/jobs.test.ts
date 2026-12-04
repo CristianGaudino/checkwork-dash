@@ -32,11 +32,16 @@ describe("a scheduled job's route", () => {
     expect(reads.n).toBe(1);
   });
 
-  it("answers 500 with its counts when an email did not go, so the Worker counts it as failed", async () => {
+  it("answers 500 with its counts when the digest's or the report's email did not go, so the Worker counts it as failed", async () => {
     vi.stubEnv("CRON_KEY", "k");
-    const res = await dealerJob(call("test-motors"), async () => ({ sent: 1, failed: 1 }));
-    expect([res.status, await res.json()]).toEqual([500, { sent: 1, failed: 1 }]);
+    const res = await dealerJob(call("test-motors"), async () => ({ sent: 1, notSent: 1 }));
+    expect([res.status, await res.json()]).toEqual([500, { sent: 1, notSent: 1 }]);
     expect((await dealerJob(call("test-motors"), async () => ({ sent: 2 }))).status).toBe(200);
+  });
+
+  it("stays ok when a reminder did not go: it is logged and tried again on later days, so it must not fail every morning", async () => {
+    vi.stubEnv("CRON_KEY", "k");
+    expect((await dealerJob(call("test-motors"), async () => ({ sent: 1, failed: 1 }))).status).toBe(200); // sendReminders' answer
   });
 
   it("answers 404 when the job does not apply to that dealer", async () => {

@@ -24,9 +24,9 @@ export function digestGroups(leads: Lead[], team: TeamMember[], today: string, w
   return out;
 }
 
-// Once a day per person: a re-run the same Irish day sends only to those it did not reach. `failed` makes the job count as failed
+// Once a day per person: a re-run the same Irish day sends only to those it did not reach. `notSent` makes the job count as failed
 // (src/lib/tenancy/jobs.ts).
-export async function sendFollowUpDigest(now = Date.now()): Promise<{ sent: number; failed?: number }> {
+export async function sendFollowUpDigest(now = Date.now()): Promise<{ sent: number; notSent?: number }> {
   const { team } = await getSettings();
   const on = new Set((await people()).filter((p) => gets(p.prefs, p.role, "email", "follow-ups")).map((p) => p.email.toLowerCase()));
   if (!on.size) return { sent: 0 };
@@ -49,5 +49,5 @@ export async function sendFollowUpDigest(now = Date.now()): Promise<{ sent: numb
     }
   }
   if (sent) await jobState.put({ id: "follow-up-digest", done: today, to: [...got] });
-  return { sent, ...(failed && { failed }) };
+  return { sent, ...(failed && { notSent: failed }) };
 }
