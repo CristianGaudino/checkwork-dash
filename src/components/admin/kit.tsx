@@ -513,11 +513,12 @@ export function TaskList({ children, label }: { children: React.ReactNode; label
   );
 }
 // `mark`: a small mark before the title, on every screen (a network's logo), where `icon` is the big one from 640px.
-export function Task({ title, detail, href, action, icon, mark, urgency = "info", count }: { title: string; detail?: React.ReactNode; href?: string; action?: React.ReactNode; icon?: React.ReactNode; mark?: React.ReactNode; urgency?: TaskUrgency; count?: number }) {
+// `className`: which screens the row shows on, when a list shows fewer rows on a phone (the Overview's To do).
+export function Task({ title, detail, href, action, icon, mark, urgency = "info", count, className = "" }: { title: string; detail?: React.ReactNode; href?: string; action?: React.ReactNode; icon?: React.ReactNode; mark?: React.ReactNode; urgency?: TaskUrgency; count?: number; className?: string }) {
   return (
     // On a phone the buttons always take their own line under the words, at the row's right edge as on a laptop (#126), so a name is never
     // squeezed and every row's buttons line up on the right.
-    <li className="relative flex min-h-16 flex-wrap items-center gap-x-3 gap-y-2 py-3 pl-4 pr-1 transition-colors has-[>a:hover]:bg-surface">
+    <li className={`relative flex min-h-16 flex-wrap items-center gap-x-3 gap-y-2 py-3 pl-4 pr-1 transition-colors has-[>a:hover]:bg-surface ${className}`}>
       <span aria-hidden="true" className={`absolute inset-y-3 left-0 w-1 rounded-full ${TASK_MARK[urgency]}`} />
       {icon && <span aria-hidden="true" className={`hidden size-10 shrink-0 place-items-center sm:grid rounded-control bg-row-alt text-text-2 [&>svg]:size-5`}>{icon}</span>}
       <span className="flex min-w-[min(12rem,100%)] flex-1 flex-col">
