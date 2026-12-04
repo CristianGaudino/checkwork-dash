@@ -6,8 +6,10 @@ import { z } from "zod";
 import { logActivity } from "@/lib/admin/activity";
 import { notify } from "@/lib/admin/notifications";
 import { currentMember } from "@/lib/permissions";
-import { DRIVE_STATUS_LABELS, drivesStore, getSettings, leadStatusLabel, leadStatusSteps, leadsStore } from "@/lib/admin/collections";
-import { DRIVE_LIMITS, clashes, drivePhoneError, parseDriveStatus } from "@/lib/admin/drives";
+import { DRIVE_STATUS_LABELS, type TestDrive, customersStore, drivesStore, getSettings, leadStatusLabel, leadStatusSteps, leadsStore } from "@/lib/admin/collections";
+import { DRIVE_LIMITS, DRIVE_OUTCOME_LABELS, clashes, drivePhoneError, parseDriveOutcome, parseDriveStatus, linked, type DriveOutcome } from "@/lib/admin/drives";
+import { searchPeople } from "@/lib/admin/person-match";
+import { setFollowUpAction } from "@/app/leads/actions";
 import { adminCars } from "@/lib/admin/stock-admin";
 import { askedCar } from "@/lib/leads/journey";
 import { carName } from "@/lib/stock/format";
@@ -33,6 +35,11 @@ const DRIVE_PASSED = "This time has passed. Book a new time or cancel it.";
 // `from`: the status the button showed; a press from a page loaded before someone else moved the drive is refused, never undoing it.
 export async function setDriveStatusAction(id: string, status: string, from?: string) {
   await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
+  return moveStatus(id, status, from);
+}
+
+// Not exported, so never an action: `how` (how it went) is only set by driveStepAction, after its checks. Leaving Completed clears it.
+async function moveStatus(id: string, status: string, from?: string, how?: { outcome: DriveOutcome; note: string }) {
   const next = parseDriveStatus(status);
   const drive = await drivesStore.get(id);
   if (!next || !drive) return;
@@ -40,10 +47,39 @@ export async function setDriveStatusAction(id: string, status: string, from?: st
   if (drive.status === next) return;
   if (drive.status === "requested" && next === "confirmed" && drive.startsAt <= Date.now()) return { error: DRIVE_PASSED }; // as driveSteps offers
   let moved = false; // only if nobody moved it between the read and the write
-  if (!(await drivesStore.update(id, (d) => ((moved = d.status === drive.status) ? { ...d, status: next } : d)))) return;
+  const outcome = next === "completed" && how ? { outcome: how.outcome, outcomeNote: how.note || undefined } : { outcome: undefined, outcomeNote: undefined };
+  if (!(await drivesStore.update(id, (d) => ((moved = d.status === drive.status) ? { ...d, status: next, ...outcome } : d)))) return;
   if (!moved) return { error: STALE_STATUS };
-  await logActivity("test-drives", `Changed the test drive from ${DRIVE_STATUS_LABELS[drive.status]} to ${DRIVE_STATUS_LABELS[next]}`, { kind: "drive", id });
+  await logActivity("test-drives", `Changed the test drive from ${DRIVE_STATUS_LABELS[drive.status]} to ${DRIVE_STATUS_LABELS[next]}${outcome.outcome ? `: ${DRIVE_OUTCOME_LABELS[outcome.outcome]}` : ""}`, { kind: "drive", id }); // never the note
   revalidatePath("/test-drives");
+}
+
+// A step asked about in a dialog (DriveStepDialog): Confirm with who takes them out (`assignedTo`), or Mark done with how it went
+// (`outcome`, an optional `note`) and a follow-up on their lead (`in`: 1, 3 or 7 days). Undo sends the status back the same way.
+export async function driveStepAction(id: string, data: FormData) {
+  await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
+  const status = String(data.get("status") ?? "");
+  const from = String(data.get("from") ?? "");
+  const outcome = parseDriveOutcome(data.get("outcome"));
+  if (status === "completed" && !outcome) return { error: "Choose how it went" };
+  const r = await moveStatus(id, status, from, outcome && { outcome, note: String(data.get("note") ?? "").trim().slice(0, DRIVE_LIMITS.notes) });
+  if (r?.error) return r;
+  if (data.has("assignedTo")) await assignDriveAction(id, data);
+  const days = String(data.get("in") ?? "");
+  if (status === "completed" && days) {
+    // Their lead, found by the booking's email or phone, never an id from the page; still open, as the follow-up needs.
+    const drive = await drivesStore.get(id);
+    const lead = drive && linked(drive.leadId, drive, (await leadsStore.list()).filter((l) => isOpenLead(l) && l.type !== "warranty"));
+    const f = new FormData();
+    f.set("in", days);
+    if (lead) await setFollowUpAction(lead.id, f);
+  }
+}
+
+// The booking form's search for someone already on file: a few customers by name, email or phone (searchPeople), only what fills the form.
+export async function findCustomersAction(q: string) {
+  await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
+  return searchPeople(await customersStore.list(), String(q)).map(({ id, name, phone, email }) => ({ id, name, phone, email }));
 }
 
 // Who takes the customer out (`assignedTo`, from the PersonPicker): a team member's name, or "" for nobody yet. Anything else is refused.
@@ -137,13 +173,19 @@ export async function addDriveAction(_prev: DriveFormState, data: FormData): Pro
     revalidatePath("/leads");
   }
   // Someone new, booked at the desk (#294): their lead (at the appointment) and customer too, unless an open lead of theirs is already here.
+  // The booking keeps the lead's id (and the customer's, when made here), so its page links them without matching by email or phone.
+  let link: Pick<TestDrive, "leadId" | "customerId"> = lead ? { leadId: lead.id } : {};
   if (!lead) {
     const qs = [b.phone, b.email].flatMap((v) => (v && parsePersonQuery(v)) || []);
-    if (!(await leadsStore.list()).some((l) => isOpenLead(l) && matchesAny(l, qs))) {
-      await addHandLead({ name: b.name, phone: b.phone, email: b.email ?? "", type: "test-drive", message: b.notes ?? "", source: "Other", carSlug: car.slug, carTitle: carName(car), assignedTo: who, status: "appointment" }, (await currentMember()).name);
+    const theirs = (await leadsStore.list()).find((l) => isOpenLead(l) && matchesAny(l, qs));
+    if (theirs) link = { leadId: theirs.id };
+    else {
+      const made = await addHandLead({ name: b.name, phone: b.phone, email: b.email ?? "", type: "test-drive", message: b.notes ?? "", source: "Other", carSlug: car.slug, carTitle: carName(car), assignedTo: who, status: "appointment" }, (await currentMember()).name);
+      link = { leadId: made.lead.id, customerId: made.customerId };
       revalidatePath("/leads");
     }
   }
+  if (link.leadId) await drivesStore.update(id, (d) => ({ ...d, ...link }));
   revalidatePath("/test-drives");
   return { done: `Booked ${b.name} for ${carName(car)}.`, id };
 }

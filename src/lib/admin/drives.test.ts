@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { DEMO_PROFILE } from "@/lib/tenancy/profile";
 
 vi.mock("server-only", () => ({}));
-const { DRIVE_NEXT, clashes, drivePhoneError, filterDrives, parseDriveStatus, seededSlot, settleSeededDrive, slotData, waitingDrives } = await import("./drives");
+const { DRIVE_NEXT, clashes, drivePhoneError, filterDrives, linked, parseDriveOutcome, parseDriveStatus, samePerson, seededSlot, settleSeededDrive, slotData, upcomingFirst, waitingDrives } = await import("./drives");
 const { demoDrives } = await import("./collections");
 const { dublinDateTime } = await import("./format");
 const { inDriveHours } = await import("@/lib/leads/constants");
@@ -99,5 +99,29 @@ describe("test drive agenda", () => {
       for (const b of demoDrives()) expect(inDriveHours(dublinDateTime(b.startsAt).slice(0, 10), dublinDateTime(b.startsAt).slice(11), DEMO_PROFILE.hours), dublinDateTime(b.startsAt)).toBe(true);
       vi.useRealTimers();
     }
+  });
+});
+
+describe("the list's order and who a drive is for", () => {
+  it("opens on today and what is to come, soonest first, then the past, latest first", () => {
+    const now = at(12, 15);
+    const list = [drive("past-old", at(1, 11)), drive("later", at(20, 11)), drive("today-early", at(12, 10)), drive("past-new", at(11, 11)), drive("soon", at(13, 11))];
+    expect(upcomingFirst(list, now).map((d) => d.id)).toEqual(["today-early", "soon", "later", "past-new", "past-old"]);
+  });
+  it("finds the newest record with the booking's email or phone, however the phone is written", () => {
+    const recs = [{ id: "old", email: "a@x.ie", phone: "", createdAt: 1 }, { id: "new", email: "", phone: "+353 87 123 4567", createdAt: 2 }, { id: "other", email: "b@x.ie", phone: "", createdAt: 3 }];
+    expect(samePerson({ email: "A@x.ie", phone: "087 123 4567" }, recs)?.id).toBe("new");
+    expect(samePerson({ email: "a@x.ie", phone: "" }, recs)?.id).toBe("old");
+    expect(samePerson({ email: "", phone: "" }, recs)).toBeUndefined();
+  });
+  it("prefers the id the booking keeps, and falls back to the match for one without it", () => {
+    const recs = [{ id: "kept", email: "", phone: "", createdAt: 1 }, { id: "match", email: "a@x.ie", phone: "", createdAt: 2 }];
+    expect(linked("kept", { email: "a@x.ie", phone: "" }, recs)?.id).toBe("kept");
+    expect(linked(undefined, { email: "a@x.ie", phone: "" }, recs)?.id).toBe("match");
+    expect(linked("gone", { email: "a@x.ie", phone: "" }, recs)?.id).toBe("match"); // the kept one since erased
+  });
+  it("accepts only known outcomes", () => {
+    expect(parseDriveOutcome("wants-to-think")).toBe("wants-to-think");
+    expect(parseDriveOutcome("loved-it")).toBeUndefined();
   });
 });

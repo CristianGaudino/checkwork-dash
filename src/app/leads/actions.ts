@@ -185,7 +185,7 @@ export async function addLeadAction(_prev: AddLeadState, data: FormData): Promis
   if (d.carSlug && !car) return { errors: { carSlug: "That car is not in stock" } };
   const [{ team }, me] = await Promise.all([getSettings(), currentMember()]);
   const assignedTo = team.some((t) => t.name === d.assignedTo) ? d.assignedTo : undefined; // only someone on the team
-  const lead = await addHandLead({ name: d.name, phone: d.phone, email: d.email ?? "", type: d.type, message: d.message, source: d.source, carSlug: car?.slug, carTitle: car && carName(car), assignedTo, status: "new" }, me.name);
+  const { lead } = await addHandLead({ name: d.name, phone: d.phone, email: d.email ?? "", type: d.type, message: d.message, source: d.source, carSlug: car?.slug, carTitle: car && carName(car), assignedTo, status: "new" }, me.name);
   revalidatePath("/leads");
   revalidatePath("/customers");
   return { id: lead.id };

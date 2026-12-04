@@ -130,8 +130,8 @@ test("a lead marked spam from To answer now stays in place as Spam until reload,
   await page.setViewportSize({ width: 1263, height: 900 });
   await page.goto("/leads");
   const todo = page.getByRole("list", { name: "Leads" });
-  // The last row shown, as the other tests work the first.
-  const href = (await todo.getByRole("listitem").last().locator('a[href^="/leads/lead-"]').first().getAttribute("href"))!;
+  // The last seeded lead shown, as the other tests work the first; leads the site API spec sends (real-…) may come after it.
+  const href = (await todo.getByRole("listitem").filter({ has: page.locator('a[href^="/leads/lead-"]') }).last().locator('a[href^="/leads/lead-"]').first().getAttribute("href"))!;
   const row = todo.getByRole("listitem").filter({ has: page.locator(`a[href="${href}"]`) });
   // A second tab, so the toast's Undo stays on the first.
   const other = await context.newPage();
@@ -200,14 +200,17 @@ test("Book a test drive on a lead fills in their name and number", async ({ page
   await page.getByRole("link", { name: "Book a test drive" }).click();
   await expect(page).toHaveURL(/test-drives\/new\?lead=lead-4000/);
   await page.getByRole("main").locator("li > button[aria-pressed]").first().click();
+  await page.getByRole("group", { name: /^Time on / }).locator("button:enabled").first().click(); // no time is picked for them
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Fiona Byrne");
 });
 
-test("a phone lead's main button is Call, and Book a test drive is not filled", async ({ page }) => {
-  await page.goto("/leads/lead-2004"); // came in by phone, and no other spec changes it
+test("a phone lead's main button is Call; a service request has no Book a test drive, a buying lead's is not filled", async ({ page }) => {
+  await page.goto("/leads/lead-2004"); // a service request that came in by phone, and no other spec changes it
   const filled = /(^|\s)bg-accent(\s|$)/;
   await expect(page.getByRole("link", { name: "Call", exact: true })).toHaveClass(filled);
+  await expect(page.getByRole("link", { name: "Book a test drive" })).toHaveCount(0);
+  await page.goto("/leads/lead-4000"); // buying: the reply is the main job
   await expect(page.getByRole("link", { name: "Book a test drive" })).not.toHaveClass(filled);
 });
 

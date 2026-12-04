@@ -4,6 +4,7 @@ import { TEST_DRIVE, driveTimes, phoneError } from "@/lib/leads/constants";
 import { DEMO_PROFILE, type Hours } from "@/lib/tenancy/profile";
 import { addDays, addMonths, dublinDateTime, dublinDay, dublinMs } from "./format";
 import { slugId } from "./stock-admin-pure";
+import { matchesAny, parsePersonQuery, type PersonQuery } from "./person-match";
 
 // A seeded booking whose time has passed: a confirmed one went ahead, a request moves to the same time the next day. So the demo, opened
 // at any hour, never shows a drive that already happened still waiting to be confirmed.
@@ -78,5 +79,28 @@ export function filterDrives(drives: TestDrive[], f: DriveFilter, now = Date.now
       (f.car !== "gone" || (isOpenDrive(d) && gone.has(slugId(d.carSlug)))),
   );
 }
+
+// How a drive went, asked on Mark done and kept on the booking, so the results can count them later.
+export const DRIVE_OUTCOMES = ["interested", "not-for-them", "wants-finance", "wants-to-think"] as const;
+export type DriveOutcome = (typeof DRIVE_OUTCOMES)[number];
+export const DRIVE_OUTCOME_LABELS: Record<DriveOutcome, string> = { interested: "Interested", "not-for-them": "Not for them", "wants-finance": "Wants finance", "wants-to-think": "Wants to think" };
+export const parseDriveOutcome = (v: unknown): DriveOutcome | undefined => (DRIVE_OUTCOMES as readonly unknown[]).includes(v) ? (v as DriveOutcome) : undefined;
+
+// The List's order before a column is sorted: today and what is still to come, soonest first, then the past, latest first.
+export function upcomingFirst<T extends Pick<TestDrive, "startsAt">>(drives: T[], now = Date.now()): T[] {
+  const today = dublinDay(now);
+  const ahead = (d: T) => dublinDay(d.startsAt) >= today;
+  return [...drives.filter(ahead).sort((a, b) => a.startsAt - b.startsAt), ...drives.filter((d) => !ahead(d)).sort((a, b) => b.startsAt - a.startsAt)];
+}
+
+// The newest of `recs` (a lead, a customer) with the booking's email or phone: the drive is linked to them by who it is for.
+export function samePerson<T extends { email?: string; phone?: string; createdAt: number }>(d: Pick<TestDrive, "email" | "phone">, recs: T[]): T | undefined {
+  const qs = [d.email, d.phone].map((v) => (v ? parsePersonQuery(v) : null)).filter((q): q is PersonQuery => q !== null);
+  return qs.length ? recs.filter((r) => matchesAny(r, qs)).sort((a, b) => b.createdAt - a.createdAt)[0] : undefined;
+}
+
+// The record a booking points to by its id (`leadId`, `customerId`), else, for one made without it, the newest with its email or phone.
+export const linked = <T extends { id: string; email?: string; phone?: string; createdAt: number }>(id: string | undefined, d: Pick<TestDrive, "email" | "phone">, recs: T[]): T | undefined =>
+  (id ? recs.find((r) => r.id === id) : undefined) ?? samePerson(d, recs);
 
 export const parseDriveStatus = (v: unknown): DriveStatus | undefined => (DRIVE_STATUSES as readonly unknown[]).includes(v) ? (v as DriveStatus) : undefined;
