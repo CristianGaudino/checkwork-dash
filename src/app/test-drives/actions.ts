@@ -38,8 +38,8 @@ export async function setDriveStatusAction(id: string, status: string, from?: st
   return moveStatus(id, status, from);
 }
 
-// Not exported, so never an action: `how` (how it went) is only set by driveStepAction, after its checks. Leaving Completed clears it.
-async function moveStatus(id: string, status: string, from?: string, how?: { outcome: DriveOutcome; note: string }) {
+// Not exported, so never an action: `how` (how it went, if picked, and a note) is only set by driveStepAction, after its checks. Leaving Completed clears it.
+async function moveStatus(id: string, status: string, from?: string, how?: { outcome?: DriveOutcome; note: string }) {
   const next = parseDriveStatus(status);
   const drive = await drivesStore.get(id);
   if (!next || !drive) return;
@@ -55,14 +55,14 @@ async function moveStatus(id: string, status: string, from?: string, how?: { out
 }
 
 // A step asked about in a dialog (DriveStepDialog): Confirm with who takes them out (`assignedTo`), or Mark done with how it went
-// (`outcome`, an optional `note`) and a follow-up on their lead (`in`: 1, 3 or 7 days). Undo sends the status back the same way.
+// (`outcome`, optional, and an optional `note`) and a follow-up on their lead (`in`: 1, 3 or 7 days). Undo sends the status back the same way.
 export async function driveStepAction(id: string, data: FormData) {
   await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
   const status = String(data.get("status") ?? "");
   const from = String(data.get("from") ?? "");
   const outcome = parseDriveOutcome(data.get("outcome"));
-  if (status === "completed" && !outcome) return { error: "Choose how it went" };
-  const r = await moveStatus(id, status, from, outcome && { outcome, note: String(data.get("note") ?? "").trim().slice(0, DRIVE_LIMITS.notes) });
+  if (data.get("outcome") && !outcome) return { error: "Choose how it went" }; // optional (#305), but never a value we do not know
+  const r = await moveStatus(id, status, from, { outcome, note: String(data.get("note") ?? "").trim().slice(0, DRIVE_LIMITS.notes) });
   if (r?.error) return r;
   if (data.has("assignedTo")) await assignDriveAction(id, data);
   const days = String(data.get("in") ?? "");

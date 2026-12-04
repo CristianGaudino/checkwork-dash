@@ -310,11 +310,11 @@ with no D1). The actor is the signed-in person (`currentMember`), or a named one
   message, no phone, or a link to a car or photos never count against a lead.
 - **On the lead** (#298): the reply draft has Send on WhatsApp and Send email, filled in (the header's Email and WhatsApp send it too),
   then offers to mark a new lead Contacted. A lead that said it has a trade-in shows Their trade-in (plate, mileage, condition). Notes
-  can be edited or deleted by who wrote them, or by an owner or manager (who alone can remove one the site wrote), logged without the
+  can be edited or deleted by anyone on the team, on any lead, claim or customer, whoever has it (#305); one the site wrote only by an owner or manager. Logged with who did it, without the
   words. History lists what Activity holds for the lead (status moves, who has it, notes, follow-ups), never a customer's words.
 - **Test drives** still to happen can move to another time (Change time on the booking, in the house dialog), by the same rules as a new booking. Change time is also in each row's menu (Today, and the List on a laptop). The List opens on today and what is to come, soonest first, then the past.
-  Mark done asks how it went (`outcome` on the booking: interested, not for them, wants finance, wants to think, and an optional note), logs the outcome (never the note),
-  and offers a follow-up on their open lead (found by email or phone). The booking and the lead show it. Confirm sends the customer nothing, and says so; with no salesperson yet it asks who takes them out.
+  Mark done asks how it went (`outcome` on the booking: interested, not for them, wants finance, wants to think, and an optional note), all optional (#305), logs the outcome (never the note),
+  and offers a follow-up on their open lead (found by email or phone). The booking and the lead show it; with nothing picked, Activity says just Completed and neither shows an outcome. Confirm sends the customer nothing, and says so; with no salesperson yet it asks who takes them out.
   Booking at the desk searches customers on file (name, phone, email) to fill in the form. No Book a test drive on a service or warranty request.
 - **First reply** (#160): on a new lead, Email and WhatsApp (the lead's buttons, Leads rows and To do) open with a short reply filled in
   (`firstReplies`, `src/lib/leads/first-replies.ts`; the text in `first-reply.ts`): who it is from, the car, its price and its full link on the dealer's website. No price
