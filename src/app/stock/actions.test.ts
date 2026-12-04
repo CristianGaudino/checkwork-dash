@@ -161,7 +161,7 @@ describe("recording a sale", () => {
     expect((await recordSaleAction(car.id, undefined, form({ priceEur: "9000", soldOn: today, customerId: customer.id, coverMonths: "18" })))?.errors?.coverMonths).toBeTruthy();
     await expect(recordSaleAction(car.id, undefined, form({ priceEur: "9000", soldOn: today, customerId: customer.id, coverMonths: "36", tradeReg: "151-d-1234", tradeEur: "2500", leadId: "lead-sale" }))).rejects.toThrow(/redirect/);
     expect(await salesStore.get(car.id)).toMatchObject({ coverMonths: 36, tradeIn: { reg: "151-D-1234", allowanceEur: 2500 }, leadId: "lead-sale" });
-    expect(await leadsStore.get("lead-sale")).toMatchObject({ status: "won", followUpOn: undefined });
+    expect(await leadsStore.get("lead-sale")).toMatchObject({ status: "won", followUpOn: undefined, statusBefore: "contacted" }); // Reopen goes back to Contacted
   });
   it("never links a spam lead to a sale, even posted by hand (#56)", async () => {
     stockCookie = "checkwork";
