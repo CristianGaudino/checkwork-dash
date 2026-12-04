@@ -5,7 +5,7 @@
 // --build-only and --built are for CI (deploy.yml): the build runs with no Cloudflare credentials, then --built migrates and deploys what
 // it built. By hand, use neither.
 import { execFileSync } from "node:child_process";
-import { deployPhases, target } from "./dealers.mjs";
+import { deployPhases, directoryRows, missingBindings, target } from "./dealers.mjs";
 
 const t = target(["--remote", ...process.argv.slice(2)], { "build-only": { type: "boolean" }, built: { type: "boolean" } });
 const { build, ship } = deployPhases(t.values);
@@ -28,6 +28,15 @@ if (t.env === "production") {
 console.log(`\nDeploying ${t.env}: Worker ${t.config.name}`);
 if (build) run("npx", "opennextjs-cloudflare", "build", ...env);
 if (!ship) process.exit(0);
+// A dealer the directory lists as active whose binding this wrangler.jsonc lacks (a rollback to a tag from before it was added, README
+// "Roll back") would throw on every page and fail its jobs. Said loudly, not stopped: pausing the dealer or adding its binding is a choice.
+try {
+  const say = (m) => console.log(`${process.env.GITHUB_ACTIONS ? "::warning::" : "\nWarning: "}${m}`);
+  for (const d of missingBindings(directoryRows("SELECT id, binding FROM dealers WHERE status = 'active';", t.args), t.config))
+    say(`${d.id} is active in the ${t.env} directory but ${d.binding} is not in this wrangler.jsonc: its pages will throw "Missing the dealer's database binding" and its jobs fail. Bind it (docs/new-dealer.md) or pause it.`);
+} catch (e) {
+  console.log(`\nWarning: could not check every active dealer has its binding: ${e.message}`);
+}
 // The migration scripts take this script's own flags, not wrangler's (t.args holds --env= for wrangler, which they refuse).
 const flags = ["--remote", ...(t.env === "production" ? ["--env", "production"] : [])];
 run("node", "scripts/migrate-dealers.mjs", "--directory", ...flags);

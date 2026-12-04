@@ -21,8 +21,9 @@ export type DealerProfile = {
   address: { street: string; town: string; county: string; eircode: string };
   hours: Hours; // Monday first, 24 hour HH:MM; a day with no opens is closed
   social: { name: "Facebook" | "Instagram" | "TikTok"; href: string }[];
-  // The wide logo for a light and a dark background: paths on this app (public/brand/), since the content security policy loads images
-  // from here only. Without a logo the menu shows the name.
+  // The wide logo for a light and a dark background: paths on this app, since the content security policy loads images from here only.
+  // A dealer's is in its part of the bucket, served by /logo-files/brand/... (scripts/onboard.mjs uploads it); /brand/ in public/ is
+  // Checkwork's own (the demo dealer) and older paths there still work. Without a logo the menu shows the name.
   logo?: { onLight: string; onDark: string };
   plan: PlanId; // what they pay for (src/lib/billing/rules.ts PLANS): a billing fact only, every dealer sees every part (#212)
   stock: { source: "checkwork" | "donedeal"; listingSite: ListingSite; listingUrl: string };

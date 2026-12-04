@@ -87,8 +87,9 @@ What differs between dealers beyond their records is in their profile (#5): one 
 (`runAsDealer`). Nothing about a dealer is a build setting.
 
 - **Facts:** website (`siteUrl`, for "View your website" and car links), phone, email, address, opening hours (also the test drive
-  slots), social links, and the logo (`logo.onLight`, `logo.onDark`) as paths on this app (`public/brand/`,
-  since images load from here only). The name is the directory's `name` column. Owners and managers change the name, website, phone,
+  slots), social links, and the logo (`logo.onLight`, `logo.onDark`) as paths on this app (since images load from here only):
+  `/logo-files/brand/...`, the dealer's part of the bucket, uploaded by `scripts/onboard.mjs`. Never commit a dealer's logo to
+  `public/brand/`, which is Checkwork's own. The name is the directory's `name` column. Owners and managers change the name, website, phone,
   email, address and hours in Settings, Your business (`saveBusinessAction`, in the activity history); it merges into the profile, never
   over what is ours.
 - **Ours to set** (shown read only in Billing: the plan, and "What we set for you"): `plan` (`website`, `dashboard` or `both`), `stock` (`source` "checkwork" or "donedeal",
