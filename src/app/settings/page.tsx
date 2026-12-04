@@ -181,6 +181,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
                     ["Phone", profile.phone || "Not set"],
                     ["Email", profile.email || "Not set", "[overflow-wrap:anywhere]"],
                     ["Address", [profile.address.street, profile.address.town, profile.address.county, profile.address.eircode].filter(Boolean).join(", ") || "Not set"],
+                    ["VAT number", profile.vatNumber || "Not set"],
                   ]}
                 />
                 <dl aria-label="Opening hours" className="grid max-w-sm grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1 text-body">

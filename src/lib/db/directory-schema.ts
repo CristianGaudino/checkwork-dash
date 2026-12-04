@@ -16,8 +16,9 @@ export const dealers = sqliteTable("dealers", {
     .$defaultFn(() => new Date()),
 });
 
-// One row per person per dealer. The email is kept lower case; the rest of what the dealer knows about the person (name, phone, alerts)
-// stays in the dealer's own store, keyed by this email.
+// One row per person per dealer. The email is kept lower case. `name` is what the dealer calls them (Settings, Team, or the onboarding file):
+// kept here, with the membership, so every path that adds someone can name them and the demo's morning reset keeps it. Empty: their email
+// shows. The rest of what the dealer knows about the person (phone, alerts) stays in the dealer's own store, keyed by this email.
 export const members = sqliteTable(
   "members",
   {
@@ -26,6 +27,7 @@ export const members = sqliteTable(
       .references(() => dealers.id),
     email: text().notNull(),
     role: text().$type<Role>().notNull(),
+    name: text(),
     addedAt: integer("added_at", { mode: "timestamp_ms" })
       .notNull()
       .$defaultFn(() => new Date()),

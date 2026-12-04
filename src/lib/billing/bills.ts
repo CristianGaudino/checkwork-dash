@@ -28,9 +28,12 @@ async function asShown(): Promise<(bill: Bill) => Bill> {
   return ({ modules: _, ...bill }) => ({ ...bill, plan: planLines(plan, b, bill.id), usage: usageLines(bill.usage, PLANS[plan].allowance) });
 }
 
+// Who the bills are made out to: what Billing saved, else the dealer's own details. The VAT number is the profile's (Settings, Business) when
+// Billing has none.
 export async function billingDetails(): Promise<BillingDetails> {
   const [s, { name, profile }] = await Promise.all([getSettings(), currentDealer()]);
-  return s.billingDetails ?? { company: name, vatNumber: "", address: addressText(profile.address), email: profile.email };
+  const d = s.billingDetails ?? { company: name, vatNumber: "", address: addressText(profile.address), email: profile.email };
+  return { ...d, vatNumber: d.vatNumber || profile.vatNumber };
 }
 
 // A year of the demo: the last twelve months. A bill is due the day it is issued, by direct debit, so only one issued today is still due. Use grows a little each month.

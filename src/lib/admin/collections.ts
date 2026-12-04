@@ -451,9 +451,10 @@ export async function getSettings(): Promise<DealerSettings> {
   return { ...s, team: await teamOf(s.team) };
 }
 
-// Who is on the team and with which role comes from the directory only (src/lib/tenancy/directory.ts); the name (and, by id, the phone and
-// alerts) is the dealer's own, kept here by email. Someone the dealer has no name for yet (a new dealer's first owner, added by
-// scripts/add-dealer.mjs) goes by their email. The open app's own person (DEV_EMAIL) is not on anyone's team.
+// Who is on the team, with which role and name, comes from the directory (src/lib/tenancy/directory.ts); the id (and by it the phone and
+// alerts) is the dealer's own, kept here by email. A name saved here before names moved to the directory still shows until the person is
+// next saved. Someone with no name yet (added by scripts/add-dealer.mjs) goes by their email (nameOf). The open app's own person (DEV_EMAIL)
+// is not on anyone's team.
 // shortcut: one directory read per call; cache it per request if getSettings shows in a profile.
 async function teamOf(details: TeamMember[]): Promise<TeamMember[]> {
   const members = await membersOf((await currentDealer()).id);
@@ -461,9 +462,10 @@ async function teamOf(details: TeamMember[]): Promise<TeamMember[]> {
     .filter((m) => m.email !== DEV_EMAIL)
     .map((m) => {
       const d = details.find((t) => t.email.toLowerCase() === m.email);
-      return d ? { ...d, email: m.email, role: m.role } : { id: `m-${hashOf(m.email)}`, name: m.email, email: m.email, role: m.role };
+      return { id: d?.id ?? `m-${hashOf(m.email)}`, name: nameOf(m, d), email: m.email, role: m.role };
     });
 }
+export const nameOf = (m: { email: string; name?: string | null }, d?: { name?: string }) => m.name?.trim() || d?.name?.trim() || m.email;
 // A stable id for someone with no details yet (FNV-1a), so their row's buttons and WhatsApp link keep working across requests.
 const hashOf = (s: string) => [...s].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261).toString(36);
 
@@ -472,16 +474,16 @@ const hashOf = (s: string) => [...s].reduce((h, c) => Math.imul(h ^ c.charCodeAt
 // A removal (role null), and only once both have stood, then ends the person's sessions, at every dealer, and their passkeys and staff row
 // if they are at no dealer now (docs/sign-in.md, section 1). If that fails the removal still stands: the membership is gone, so their
 // sessions no longer reach this dealer, and the nightly purge deletes what is left. A role change ends nothing: the role is read every request.
-export async function changeTeamMember(email: string, role: Role | null, details: () => Promise<void>): Promise<void> {
+export async function changeTeamMember(email: string, role: Role | null, details: () => Promise<void>, name?: string): Promise<void> {
   const { id } = await currentDealer();
   const e = email.trim().toLowerCase();
   const before = (await membersOf(id)).find((m) => m.email === e);
-  if (role) await putMember(id, e, role);
+  if (role) await putMember(id, e, role, name);
   else await removeMember(id, e);
   try {
     await details();
   } catch (err) {
-    if (before) await putMember(id, e, before.role);
+    if (before) await putMember(id, e, before.role, before.name ?? null);
     else await removeMember(id, e);
     throw err;
   }
@@ -491,11 +493,11 @@ export async function changeTeamMember(email: string, role: Role | null, details
 // A person's sign-in email changes (#142): the directory's membership moves to the new address at this dealer, with `role`, then the details
 // follow. The new address first, so a failure part way leaves them able to sign in; anything that fails puts the old membership back.
 // Only this dealer's: the person's memberships at other dealers, and our sign-in's record of them, keep the old address.
-export async function moveTeamMember(from: string, to: string, role: Role, details: () => Promise<void>): Promise<void> {
+export async function moveTeamMember(from: string, to: string, role: Role, details: () => Promise<void>, name?: string): Promise<void> {
   const { id } = await currentDealer();
   const [a, b] = [from, to].map((e) => e.trim().toLowerCase());
   const before = (await membersOf(id)).find((m) => m.email === a);
-  await putMember(id, b, role);
+  await putMember(id, b, role, name ?? before?.name ?? null);
   let moved = false;
   try {
     await removeMember(id, a);
@@ -506,7 +508,7 @@ export async function moveTeamMember(from: string, to: string, role: Role, detai
   } catch (err) {
     if (moved) await moveStaffEmail(b, a);
     await removeMember(id, b);
-    if (before) await putMember(id, a, before.role);
+    if (before) await putMember(id, a, before.role, before.name ?? null);
     throw err;
   }
 }

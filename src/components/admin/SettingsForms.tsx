@@ -49,7 +49,7 @@ function DialogSave({ pending }: { pending: boolean }) {
 }
 
 const SAVED = "Saved. It works from now on";
-type Business = { name: string; profile: Pick<DealerProfile, "siteUrl" | "phone" | "email" | "address" | "hours"> };
+type Business = { name: string; profile: Pick<DealerProfile, "siteUrl" | "phone" | "email" | "address" | "vatNumber" | "hours"> };
 
 // The panels of Settings are read first (the page shows the values) and changed in the house dialog (#141). A save that works closes it and
 // says so; a refused one keeps it open with the errors by their fields.
@@ -104,6 +104,9 @@ function BusinessForm({ name, profile, done }: Business & { done: () => void }) 
         </Field>
         <Field label="Eircode" error={f.errors.eircode}>
           <input name="eircode" maxLength={10} defaultValue={profile.address.eircode} className={adminInput} />
+        </Field>
+        <Field label="VAT number" error={f.errors.vatNumber}>
+          <input name="vatNumber" maxLength={20} defaultValue={profile.vatNumber} className={adminInput} autoComplete="off" />
         </Field>
       </div>
       <fieldset className="flex flex-col gap-2">

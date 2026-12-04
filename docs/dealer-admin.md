@@ -86,11 +86,12 @@ What differs between dealers beyond their records is in their profile (#5): one 
 (`dealers.profile`, `src/lib/tenancy/profile.ts`), read with the dealer in the same query, once a request (`dealerAccess`) or once a job
 (`runAsDealer`). Nothing about a dealer is a build setting.
 
-- **Facts:** website (`siteUrl`, for "View your website" and car links), phone, email, address, opening hours (also the test drive
+- **Facts:** website (`siteUrl`, for "View your website" and car links), phone, email, address, VAT number (`vatNumber`, Irish, kept as
+  `IE1234567T`; on their bills unless Billing names another), opening hours (also the test drive
   slots), social links, and the logo (`logo.onLight`, `logo.onDark`) as paths on this app (since images load from here only):
   `/logo-files/brand/...`, the dealer's part of the bucket, uploaded by `scripts/onboard.mjs`. Never commit a dealer's logo to
   `public/brand/`, which is Checkwork's own. The name is the directory's `name` column. Owners and managers change the name, website, phone,
-  email, address and hours in Settings, Your business (`saveBusinessAction`, in the activity history); it merges into the profile, never
+  email, address, VAT number and hours in Settings, Your business (`saveBusinessAction`, in the activity history); it merges into the profile, never
   over what is ours.
 - **Ours to set** (shown read only in Billing: the plan, and "What we set for you"): `plan` (`website`, `dashboard` or `both`), `stock` (`source` "checkwork" or "donedeal",
   `listingSite`, `listingUrl`), `rules` (`oldStockDays`, `slowDropEur`, `soldVisibleDays`, `serviceMonths`), `placeId` (Google reviews)
@@ -121,8 +122,10 @@ code path reaches another dealer's (#3, #4, #6; `src/lib/tenancy/`).
 - **One cookie, every tab.** Switching is a POST (the chooser's action), never a GET. Each tab sends the dealer its page was drawn for with every
   action (`DealerStamp`, `src/lib/tenancy/drawn-for.ts`), and `requireStaff()` refuses one drawn for another dealer: a form left open in
   another tab says "You switched dealer. Reload the page." and saves nothing (#236). The id is only compared, never used to pick a dealer.
-- **Who is on the team and as what** is the directory's. The rest of what the dealer knows about a person stays in the dealer's own store:
-  their name in the settings record (by email), and their phone, quiet hours and notifications in `whatsapp-staff` (by their team id, the
+- **Who is on the team, as what and by which name** is the directory's (`members.name`, #315: every path that adds someone can name
+  them, and the demo's morning reset keeps a real person's name; with none, their email shows). A name saved in the settings record before
+  then still shows until the person is next saved. The rest of what the dealer knows about a person stays in the dealer's own store:
+  their team id in the settings record (by email), and their phone, quiet hours and notifications in `whatsapp-staff` (by their team id, the
   collection's old name kept so nothing stored moved; `src/lib/people.ts` reads the two as one person). Settings, Team changes both together (`changeTeamMember` in `src/lib/admin/collections.ts`):
   the directory first, so a failure there changes nothing; if the dealer's own record then fails, the directory is put back.
 - **Outside a request** (the Worker's jobs, the site API) code runs inside `runAsDealer(id, fn)`, and everything in it uses that

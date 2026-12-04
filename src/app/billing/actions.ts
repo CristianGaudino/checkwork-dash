@@ -11,6 +11,7 @@ import { billingSettings, saveBilling } from "@/lib/billing/usage";
 import { eur, parseLimits } from "@/lib/billing/bills-rules";
 import { PAID, SERVICE_LABELS } from "@/lib/billing/rules";
 import { requireStaff } from "@/lib/staff";
+import { vatField } from "@/lib/tenancy/profile";
 
 export type BillingState = { errors?: Record<string, string>; saved?: boolean } | undefined;
 const NO = "Only an owner or manager can change this";
@@ -36,7 +37,7 @@ export async function saveLimitsAction(_p: BillingState, data: FormData): Promis
 // Billing details are the Owner's to change: they say who the bills are made out to.
 const details = z.object({
   company: z.string().trim().min(1, "Enter the company name").max(100, tooLong(100)),
-  vatNumber: z.string().trim().max(20, tooLong(20)),
+  vatNumber: vatField,
   address: z.string().trim().min(1, "Enter the billing address").max(200, tooLong(200)),
   email: z.email("Enter a valid email").max(120, tooLong(120)),
 });

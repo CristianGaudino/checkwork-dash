@@ -3,15 +3,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ROLES as APP_ROLES } from "@/lib/permission-rules";
-import { ROLES, addBinding, bindingEntry, checkOnboarding, dealerSql, logoKey, missingBindings, readWrangler } from "../../scripts/dealers.mjs";
+import { vatNumberOf as appVat } from "@/lib/tenancy/profile";
+import { ROLES, addBinding, bindingEntry, checkOnboarding, dealerSql, logoKey, missingBindings, readWrangler, vatNumberOf } from "../../scripts/dealers.mjs";
 
 // A new dealer (#274): the parts of scripts/onboard.mjs that need no Cloudflare.
-const file = (o: Record<string, unknown> = {}) => ({ id: "example-motors", name: " Example Motors ", staff: [{ email: " Owner@Example.com ", role: "Owner" }], ...o });
+const file = (o: Record<string, unknown> = {}) => ({ id: "example-motors", name: " Example Motors ", staff: [{ name: " Aoife Brennan ", email: " Owner@Example.com ", role: "Owner" }], ...o });
 
 describe("the onboarding file", () => {
   it("gives the dealer, its staff (emails in lower case) and its profile", () => {
-    const o = checkOnboarding(file({ profile: { plan: "both" }, siteKey: "Main website", contract: { term: 2 } }), "f.json");
-    expect(o).toMatchObject({ id: "example-motors", name: "Example Motors", staff: [["owner@example.com", "Owner"]], profile: { plan: "both" }, siteKey: "Main website", contract: { term: 2, freeMonth: null } });
+    const o = checkOnboarding(file({ profile: { plan: "both", vatNumber: "ie 1234567 t" }, siteKey: "Main website", contract: { term: 2 } }), "f.json");
+    expect(o).toMatchObject({ id: "example-motors", name: "Example Motors", staff: [["owner@example.com", "Owner", "Aoife Brennan"]], profile: { plan: "both", vatNumber: "IE1234567T" }, siteKey: "Main website", contract: { term: 2, freeMonth: null } });
   });
 
   it("refuses what would go wrong later, before anything is touched", () => {
@@ -19,9 +20,12 @@ describe("the onboarding file", () => {
       [{ id: "Example Motors" }, /slug/],
       [{ name: "" }, /name/],
       [{ staff: [] }, /staff/],
-      [{ staff: [{ email: "a@b.ie", role: "Sales" }] }, /Owner/],
-      [{ staff: [{ email: "a@b.ie", role: "Boss" }] }, /role/],
-      [{ staff: [{ email: "a@b.ie", role: "Owner" }, { email: "A@b.ie", role: "Sales" }] }, /twice/],
+      [{ staff: [{ name: "A", email: "a@b.ie", role: "Sales" }] }, /Owner/],
+      [{ staff: [{ name: "A", email: "a@b.ie", role: "Boss" }] }, /role/],
+      [{ staff: [{ email: "a@b.ie", role: "Owner" }] }, /needs a name/],
+      [{ staff: [{ name: " ", email: "a@b.ie", role: "Owner" }] }, /needs a name/],
+      [{ staff: [{ name: "A", email: "a@b.ie", role: "Owner" }, { name: "B", email: "A@b.ie", role: "Sales" }] }, /twice/],
+      [{ profile: { vatNumber: "GB123456789" } }, /vatNumber/],
       [{ profile: { plan: "everything" } }, /plan/],
       [{ profile: { colour: "red" } }, /Not profile fields/],
       [{ logo: { onLight: "a.svg" } }, /logo/],
@@ -69,11 +73,12 @@ describe("the dealer's binding", () => {
 
 describe("the directory rows", () => {
   it("add the dealer active and not a demo, then its staff, leaving what is there", () => {
-    const sql = dealerSql({ id: "o-brien", name: "O'Brien Cars", profile: "{}", people: [["a@b.ie", "Owner"]], now: 1 });
+    const sql = dealerSql({ id: "o-brien", name: "O'Brien Cars", profile: "{}", people: [["a@b.ie", "Owner", "Seán O'Brien"], ["b@b.ie", "Sales"]], now: 1 });
     expect(sql).toContain("VALUES ('o-brien', 'O''Brien Cars', 'DB_O_BRIEN', 0, 'active', 1, '{}');");
-    expect(sql.split("\n")).toHaveLength(2);
+    expect(sql.split("\n")).toHaveLength(3);
     expect(sql).toMatch(/^INSERT OR IGNORE INTO dealers/);
-    expect(sql).toContain("INSERT OR IGNORE INTO members (dealer_id, email, role, added_at) VALUES ('o-brien', 'a@b.ie', 'Owner', 1);");
+    expect(sql).toContain("INSERT OR IGNORE INTO members (dealer_id, email, role, name, added_at) VALUES ('o-brien', 'a@b.ie', 'Owner', 'Seán O''Brien', 1);");
+    expect(sql).toContain("VALUES ('o-brien', 'b@b.ie', 'Sales', NULL, 2);"); // add-dealer.mjs gives no name: their email shows
   });
 });
 
@@ -84,5 +89,26 @@ describe("the logo's key", () => {
     expect(logoKey("on-light", Buffer.from("<svg/>"), "y.svg")).toBe(a);
     expect(logoKey("on-light", Buffer.from("<svg />"), "y.svg")).not.toBe(a);
     expect(() => logoKey("on-light", Buffer.from(""), "logo.gif")).toThrow(/svg/);
+  });
+});
+
+// The onboarding file and Settings, Business check a VAT number the same way (scripts/dealers.mjs and src/lib/tenancy/profile.ts).
+describe("an Irish VAT number", () => {
+  it("is taken leniently, kept as IE and the number, and refused when it is not one, the same in the script and the app", () => {
+    const cases: [string, string | null][] = [
+      ["IE1234567T", "IE1234567T"],
+      ["ie 1234567 tw", "IE1234567TW"],
+      ["1234567FA", "IE1234567FA"],
+      ["IE-8Z49289F", "IE8Z49289F"], // the old form
+      ["IE8+49289F", "IE8+49289F"],
+      ["IE123456T", null],
+      ["GB123456789", null],
+      ["IE1234567", null],
+      ["", null],
+    ];
+    for (const [v, want] of cases) {
+      expect(appVat(v)).toBe(want);
+      expect(vatNumberOf(v)).toBe(want);
+    }
   });
 });

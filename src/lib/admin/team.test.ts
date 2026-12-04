@@ -37,6 +37,24 @@ describe("the team, kept in the directory and the dealer's store together", () =
     expect((await getSettings()).team.map((t) => t.email)).not.toContain("dev@checkwork.invalid");
   });
 
+  it("names a person from the directory, else the dealer's copy from before names moved there, else their email (#315)", async () => {
+    const { nameOf } = await import("./collections");
+    expect(nameOf({ email: "a@b.ie", name: "Aoife" }, { name: "Old name" })).toBe("Aoife");
+    expect(nameOf({ email: "a@b.ie", name: null }, { name: "Old name" })).toBe("Old name");
+    expect(nameOf({ email: "a@b.ie", name: " " }, { name: "" })).toBe("a@b.ie");
+    expect(nameOf({ email: "a@b.ie" })).toBe("a@b.ie");
+  });
+
+  it("keeps the name when a role or email changes, and puts it back when the details cannot be saved", async () => {
+    await putMember("checkwork-motors", "sam@example.com", "Sales", "Sam Reilly");
+    await changeTeamMember("sam@example.com", "Manager", async () => {});
+    expect((await membersOf("checkwork-motors")).find((m) => m.email === "sam@example.com")?.name).toBe("Sam Reilly");
+    await expect(changeTeamMember("sam@example.com", "Sales", async () => { throw new Error("store down"); }, "Sam R")).rejects.toThrow("store down");
+    expect((await membersOf("checkwork-motors")).find((m) => m.email === "sam@example.com")).toMatchObject({ role: "Manager", name: "Sam Reilly" });
+    await moveTeamMember("sam@example.com", "sam.r@example.com", "Manager", async () => {});
+    expect((await membersOf("checkwork-motors")).find((m) => m.email === "sam.r@example.com")?.name).toBe("Sam Reilly");
+  });
+
   it("changes nothing when the directory write fails", async () => {
     directoryDown = true;
     const details = vi.fn(async () => {});

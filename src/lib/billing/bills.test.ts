@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 const { billsStore, billingDetails, getBill, listBills } = await import("./bills");
 const { settingsStore } = await import("@/lib/admin/collections");
-const { currentDealer } = await import("@/lib/tenancy/current");
+const { currentDealer, runAsDealer } = await import("@/lib/tenancy/current");
 
 describe("the bills store", () => {
   it("lists the demo's last twelve months, newest first, paid except one issued today", async () => {
@@ -27,5 +27,14 @@ describe("the bills store", () => {
     const mine = { company: "Kelly Motors Ltd", vatNumber: "IE 1234567 X", address: "Main Street, Naas", email: "accounts@example.com" };
     await settingsStore.update("dealer", (s) => ({ ...s, billingDetails: mine }));
     expect(await billingDetails()).toEqual(mine);
+  });
+
+  it("shows the VAT number from the dealer's profile when Billing has none (#315)", async () => {
+    const { patchDealer } = await import("@/lib/tenancy/directory");
+    const d = await currentDealer();
+    await patchDealer(d.id, d.name, { vatNumber: "IE7654321W" });
+    await settingsStore.update("dealer", (s) => ({ ...s, billingDetails: { company: "Kelly Motors Ltd", vatNumber: "", address: "Main Street, Naas", email: "accounts@example.com" } }));
+    expect((await runAsDealer(d.id, billingDetails)).vatNumber).toBe("IE7654321W"); // the dealer read fresh, with its new profile
+    await patchDealer(d.id, d.name, { vatNumber: "" });
   });
 });
