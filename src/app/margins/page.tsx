@@ -87,7 +87,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
 
   return (
     <>
-      <PageHeader title="Margins" text="Asking or sale price, less cost, prep and warranty repairs, before VAT" />
+      <PageHeader title="Margins" text="Asking or sale price, less cost, prep and warranty repairs. VAT included." />
       {/* The two figures an owner asks for first (what the stock should make, what the sales made), then what the stock is worth and cost. */}
       <StatGrid>
         <StatCard lead label="Expected margin on stock" value={fmtEur(stockMargin.eur)} hint={stockPrice ? `${fmtPct(stockMargin.pct)}, if each sells at its price` : noFigures} tone={!stockPrice ? undefined : stockMargin.eur >= 0 ? "good" : "bad"} href="/margins?state=stock" />

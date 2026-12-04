@@ -98,6 +98,21 @@ describe("the spam check on arrival (#56)", () => {
     await mirrorLead(row({ id: "cust-1" }));
     expect(await customersStore.get("real-c-fe9733fcc9650127")).toMatchObject({ email: "pat@example.com" }); // pinned: the first 8 bytes of SHA-256, hex
   });
+  it("files a lead with only a phone under one customer however the number is typed (#290)", async () => {
+    const before = (await customersStore.list()).length;
+    await mirrorLead(row({ id: "ph-1", name: "Niamh", email: null, phone: "+353 87 765 4321" }));
+    await mirrorLead(row({ id: "ph-2", name: "Niamh", email: null, phone: "087 7654321" }));
+    expect((await customersStore.list()).filter((c) => c.name === "Niamh")).toHaveLength(1);
+    expect((await customersStore.list()).length).toBe(before + 1);
+  });
+  it("keeps a customer filed under the phone as typed, before numbers were matched (#290)", async () => {
+    const { sha256Hex } = await import("@/lib/cron");
+    const old = "real-c-" + (await sha256Hex("0861112222")).slice(0, 16);
+    await customersStore.put({ id: old, name: "Ronan", email: "", phone: "086 111 2222", source: "Website", marketingConsent: true, createdAt: 0, lastContactAt: 0 });
+    await mirrorLead(row({ id: "ph-3", name: "Ronan", email: null, phone: "086 111 2222" }));
+    expect((await customersStore.list()).filter((c) => c.name === "Ronan").map((c) => c.id)).toEqual([old]);
+    expect((await customersStore.get(old))?.lastContactAt).toBeGreaterThan(0);
+  });
   it("keeps spam, and nothing more: no booking, no customer, no notice", async () => {
     const notices = (await noticesStore.list()).length;
     const customers = (await customersStore.list()).length;

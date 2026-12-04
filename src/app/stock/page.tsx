@@ -313,7 +313,7 @@ async function StockTable({ sp, matching, sales, view, q, synced, canUndo, siteU
       ),
     },
     // A sold car's margin is on what it sold for, as on Margins; a car on request (price 0, no sale) has none.
-    ...(costs ? [{ key: "margin", header: "Margin", align: "right" as const, hide: "md" as const, nowrap: true, sort: (c: Car) => (costs.has(c.id) && marginPrice(c) ? marginOf(marginPrice(c), costs.get(c.id)!).eur : undefined), cell: (c: Car) => (!marginPrice(c) ? "" : costs.has(c.id) ? <MarginCell eur={marginOf(marginPrice(c), costs.get(c.id)!).eur} /> : <span className="text-text-2">Not set</span>) }] : []),
+    ...(costs ? [{ key: "margin", header: "Margin, VAT included", align: "right" as const, hide: "md" as const, nowrap: true, sort: (c: Car) => (costs.has(c.id) && marginPrice(c) ? marginOf(marginPrice(c), costs.get(c.id)!).eur : undefined), cell: (c: Car) => (!marginPrice(c) ? "" : costs.has(c.id) ? <MarginCell eur={marginOf(marginPrice(c), costs.get(c.id)!).eur} /> : <span className="text-text-2">Not set</span>) }] : []),
     // How long a car has been for sale: what a dealer watches to decide on a price drop.
     // The days, and a bar that turns amber at the dealer's old stock days (the old stock view): which cars are ageing, down the column at a glance.
     {

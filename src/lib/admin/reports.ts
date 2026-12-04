@@ -146,7 +146,7 @@ export function personalReport(input: { name: string; sales: Sale[]; leads: Lead
 }
 
 // The sales CSV for the accountant (#173): each sale of the months, oldest first, then each sale undone in them, marked, with its refund and
-// no money of its own, so the columns add up to Reports: Sale price to Sales, Margin to Profit, Refund to the refunds. No buyer.
+// no money of its own, so the columns add up to Reports: Sale price to Sales, the margin column to the margin, Refund to the refunds. No buyer.
 export function salesCsv(input: { sales: Sale[]; cars: Car[]; costs: Map<string, CarCostTotal>; months: string[] }): string {
   const { sales, undone } = salesIn(input.sales, input.months);
   const carOf = new Map(input.cars.map((c) => [c.id, c]));
@@ -163,7 +163,7 @@ export function salesCsv(input: { sales: Sale[]; cars: Car[]; costs: Map<string,
     ["Cost price (€)", (r) => r.cost?.purchase],
     ["Prep (€)", (r) => r.cost?.prep],
     ["Warranty repairs (€)", (r) => r.cost?.claims],
-    ["Margin (€)", (r) => (r.cost ? r.s.priceEur - r.cost.total : "")],
+    ["Margin, VAT included (€)", (r) => (r.cost ? r.s.priceEur - r.cost.total : "")],
     ["Warranty (months)", (r) => r.s.coverMonths ?? COVER_MONTHS],
     ["Trade-in reg", (r) => r.s.tradeIn?.reg],
     ["Trade-in allowance (€)", (r) => r.s.tradeIn?.allowanceEur],

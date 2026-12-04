@@ -5,6 +5,7 @@ import { KINDS, PAID, SERVICE_LABELS, UNIT_PRICE_EUR, VAT_PCT, round2, usageCost
 
 // Money as the page writes it: whole euros bare, anything else with cents.
 import { eur } from "./rules";
+import { dublinDay } from "@/lib/admin/format";
 export { eur };
 
 // Us, as every bill says it. A real site reads these from the billing program (#62).
@@ -12,7 +13,11 @@ export const OUR_DETAILS = { name: "Checkwork Ltd", vat: "IE 3456789 TH", addres
 
 export type BillingDetails = { company: string; vatNumber: string; address: string; email: string };
 
-export const nextBillDate = (now: Date) => new Intl.DateTimeFormat("en-IE", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)));
+// The first of next month in Ireland: in the first hour of the 1st in summer, UTC is still in the month before.
+export function nextBillDate(now: Date) {
+  const [y, m] = dublinDay(now.getTime()).split("-").map(Number); // m is 1 to 12, so Date.UTC(y, m) is next month
+  return new Intl.DateTimeFormat("en-IE", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(y, m, 1)));
+}
 
 // A euro limit: blank is none, else 0 to 10,000 in whole euros or cents. Anything else is an error.
 export const MAX_EUR = 10_000;

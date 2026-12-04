@@ -4,8 +4,8 @@ export type PersonQuery = { email?: string; phone?: string };
 
 const digits = (s: string) => s.replace(/\D/g, "");
 // The last nine digits: an Irish mobile or landline without its 0 or +353, so every way of writing it matches.
-const phoneKey = (s: string) => digits(s).slice(-9);
-const MIN_PHONE_DIGITS = 7;
+export const phoneKey = (s: string) => digits(s).slice(-9);
+export const MIN_PHONE_DIGITS = 7;
 
 export function parsePersonQuery(raw: string): PersonQuery | null {
   const q = raw.trim();

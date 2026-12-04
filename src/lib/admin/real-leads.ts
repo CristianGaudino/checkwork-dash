@@ -6,6 +6,7 @@ import type { Journey } from "@/lib/leads/journey";
 import { clashes } from "./drives";
 import { ALERT_KINDS, alertsStore, getSettings, customersStore, drivesStore, leadsStore, type AlertKind, type Customer, type Lead, type LeadType, type StockAlert, type TestDrive } from "./collections";
 import { dublinMs } from "./format";
+import { MIN_PHONE_DIGITS, phoneKey } from "./person-match";
 import { noticeOfLead, notify } from "./notifications";
 import { MINUTE } from "@/lib/time";
 import { sha256Hex } from "@/lib/cron";
@@ -31,9 +32,14 @@ export function messageOf(row: LeadRow): string {
   return [car, row.message].filter(Boolean).join("\n\n");
 }
 
+const idOf = async (key: string) => "real-c-" + (await sha256Hex(key)).slice(0, 16); // the first 8 bytes
+// A customer by their email, else their phone however it was typed ("+353 87 123 4567" and "087 1234567" are one person, #290), else
+// their name. A customer filed before that under the phone as typed (spaces removed) keeps that record while it is the only one.
 async function customerId(row: LeadRow): Promise<string> {
-  const key = (row.email ?? row.phone ?? row.name).toLowerCase().replace(/\s+/g, "");
-  return "real-c-" + (await sha256Hex(key)).slice(0, 16); // the first 8 bytes
+  const typed = await idOf((row.email ?? row.phone ?? row.name).toLowerCase().replace(/\s+/g, ""));
+  if (row.email || !row.phone || row.phone.replace(/\D/g, "").length < MIN_PHONE_DIGITS) return typed;
+  const id = await idOf(`p:${phoneKey(row.phone)}`);
+  return !(await customersStore.get(id)) && (await customersStore.get(typed)) ? typed : id;
 }
 
 

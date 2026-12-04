@@ -9,7 +9,7 @@ test("owners, managers and finance see the full results with profit; the period 
     await as(context, role);
     await page.goto("/results");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Results");
-    await expect(page.getByText("Profit", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("Margin, VAT included", { exact: true }).first()).toBeVisible();
     await expect(page.getByRole("region", { name: "By salesperson" })).toBeVisible();
   }
   await page.getByRole("navigation", { name: "Period" }).getByRole("link", { name: "3 months" }).click();
@@ -68,7 +68,7 @@ test("a salesperson sees only their own counts: no money, no one else", async ({
   await expect(page.getByText(/Your own leads and sales/)).toBeVisible();
   const main = page.locator("main");
   await expect(main).not.toContainText("€");
-  await expect(main).not.toContainText("Profit");
+  await expect(main).not.toContainText("Margin, VAT included");
   await expect(main).not.toContainText("Aoife");
 });
 
