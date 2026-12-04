@@ -41,4 +41,12 @@ describe("defineCollection (memory, no D1 binding)", () => {
     expect((await c.get("car"))!.lines.sort()).toEqual([1, 2]);
     expect(await c.update("other", (p) => p)).toBeUndefined(); // no blank: nothing made
   });
+
+  it("find, count, getMany and distinct read part of the collection in memory as on D1 (docs-query.int.test.ts)", async () => {
+    const c = defineCollection<Item & { s?: string }>("t-find", () => Array.from({ length: 30 }, (_, i) => ({ id: `r${String(i).padStart(2, "0")}`, n: i, s: i % 2 ? "odd" : undefined })));
+    expect((await c.find({ where: [["s", "=", "odd"]], order: ["n", "desc"], limit: 3, offset: 1 })).map((r) => r.n)).toEqual([27, 25, 23]);
+    expect(await c.count([["s", "=", null]])).toBe(15);
+    expect((await c.getMany(["r01", "nope", "r01"])).map((r) => r.id)).toEqual(["r01"]);
+    expect(await c.distinct("s")).toEqual(["odd"]);
+  });
 });

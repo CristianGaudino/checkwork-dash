@@ -52,7 +52,7 @@ const KIND_EVENT: Partial<Record<NoticeKind, NotifyEvent>> = { lead: "enquiry", 
 export async function notify(n: Omit<Notice, "id" | "at">, at = Date.now(), event?: NotifyEvent, website = false): Promise<void> {
   try {
     await noticesStore.put({ id: newId("note"), at, ...n });
-    for (const old of await noticesStore.list()) if (old.at < at - NOTICE_KEEP_DAYS * DAY) await noticesStore.remove(old.id);
+    for (const old of await noticesStore.find({ where: [["at", "<", at - NOTICE_KEEP_DAYS * DAY]] })) await noticesStore.remove(old.id); // only the old ones are read (#276)
   } catch {
     // shortcut: a lost notification is acceptable, the record itself is saved and shows in its list
   }

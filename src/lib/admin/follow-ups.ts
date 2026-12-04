@@ -1,4 +1,5 @@
 import type { Lead } from "./collections";
+import type { Cond } from "./docs-query";
 import { HOUR } from "@/lib/time";
 import { isUrgent } from "@/lib/leads/contact-topics";
 
@@ -10,6 +11,12 @@ export const possibleSpam = (l: Pick<Lead, "status" | "maybeSpam">) => Boolean(l
 // A new lead nobody has answered within the dealer's reply target (settings.leadSlaHours).
 export const pastReplyTarget = (l: Pick<Lead, "status" | "createdAt">, now: number, slaHours: number) => l.status === "new" && now - l.createdAt > slaHours * HOUR;
 export const followUpDue = (l: Pick<Lead, "status" | "followUpOn">, today: string) => Boolean(l.followUpOn && isOpenLead(l) && l.followUpOn <= today);
+// The leads that may be waiting on someone, as a read of the store (#276): new, or a follow-up due (followUpDue: a day set, on or before
+// today, still open). Exactly those, so To answer reads only them; `notWaiting` is every other lead, for All's rows after the pinned ones.
+// Tested against the functions above (follow-ups.test.ts) and on SQLite (lead-reads.int.test.ts).
+const CLOSED = ["won", "lost", "closed", "spam"];
+export const waiting = (today: string): Cond[] => [{ or: [[["status", "=", "new"]], [["followUpOn", ">", ""], ["followUpOn", "<=", today], ["status", "not in", CLOSED]]] }];
+export const notWaiting = (today: string): Cond[] => [["status", "!=", "new"], { or: [[["followUpOn", "=", null]], [["followUpOn", "<=", ""]], [["followUpOn", ">", today]], [["status", "in", CLOSED]]] }];
 // New leads that need an answer first: "this week" ("can't be driven" is a car bought here, filed in Aftersales).
 export const isHotLead = (l: Lead) => l.status === "new" && Boolean(l.topic) && isUrgent(l.answers ?? {});
 // One badge for a new lead that cannot wait, the same on every list and in To answer now: Late once past the reply target (it is overdue

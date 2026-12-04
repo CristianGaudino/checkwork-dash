@@ -3,7 +3,8 @@ import { Suspense } from "react";
 import { Bone, Skeleton, TabBones, TableBones } from "@/components/admin/Skeleton";
 import { Fresh } from "@/components/Tween";
 import { Badge, DataTable, EmptyState, PageHeader, Panel, SummaryTabs, TableFooter, TableToolbar, Task, TaskList, pageOf, rowButton, rowDanger, sortRows, type Column, type FilterGroup } from "@/components/admin/kit";
-import { filterAlerts, filterCustomers, lastPurchases, sortCustomers } from "@/lib/admin/customer-lists";
+import { customerQuery, filterAlerts, filterCustomers, lastPurchases, sortCustomers } from "@/lib/admin/customer-lists";
+import { pageAt, perPage } from "@/lib/admin/paging";
 import { ActButton } from "@/components/admin/ActButton";
 import { can } from "@/lib/permissions";
 import { ALERT_KINDS, ALERT_KIND_LABELS, alertsStore, claimOpen, claimsStore, customersStore, leadsStore, reservationsStore, salesStore, type Customer, type StockAlert } from "@/lib/admin/collections";
@@ -43,7 +44,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
 
 async function Lists({ sp, tab }: { sp: Params; tab: string }) {
   const q = (sp.q ?? "").trim().toLowerCase().slice(0, 60);
-  const [customers, alerts, sold, deposits, claims] = await Promise.all([customersStore.list(), alertsStore.list(), salesStore.list(), reservationsStore.list(), claimsStore.list()]);
+  // The customers are read a page at a time when the list allows it (customerQuery, #276); a search or another order reads them all.
+  const byQuery = customerQuery(sp);
+  const [everyone, alerts, sold, deposits, claims, sources, total, agreed] = await Promise.all([byQuery ? undefined : customersStore.list(), alertsStore.list(), salesStore.list(), reservationsStore.list(), claimsStore.list(), customersStore.distinct("source"), customersStore.count(), customersStore.count([["marketingConsent", "=", true]])]);
   const synced = (await stockSource()) === "donedeal"; // deposits are our version only
   // What each customer bought last, and what is still open for them (a deposit held, a claim), at a glance in the row.
   const lastBought = lastPurchases(sold);
@@ -51,9 +54,8 @@ async function Lists({ sp, tab }: { sp: Params; tab: string }) {
   const add = (id: string | undefined, what: string) => id && open.set(id, [...new Set([...(open.get(id) ?? []), what])]);
   if (!synced) for (const r of deposits) if (r.status === "held") add(r.customerId, "Deposit held");
   for (const k of claims) if (claimOpen(k.status)) add(k.customerId, "Warranty claim");
-  const sources = [...new Set(customers.map((c) => c.source))].sort();
   // Owners and managers: the buyers' NCT and service falling due this month (#171), with the reminder sent or why none goes.
-  const due = tab === "customers" && (await can("settings")) ? await remindersPanel(sold, customers) : null;
+  const due = tab === "customers" && (await can("settings")) ? await remindersPanel(sold) : null;
 
   const alertColumns: Column<StockAlert>[] = [
     { key: "kind", header: "Alert", hide: "sm", sort: (a) => ALERT_KIND_LABELS[a.kind], cell: (a) => ALERT_KIND_LABELS[a.kind] },
@@ -95,10 +97,15 @@ async function Lists({ sp, tab }: { sp: Params; tab: string }) {
   ];
   // Each list searched, filtered and sorted from the URL, then in pages of 50: a dealer's customers and alerts only grow.
   // The order is Filters' Order, as on Leads; the export follows it.
-  const people = sortCustomers(filterCustomers(customers, sp), sp.sort, lastBought);
   const alertList = sortRows(filterAlerts(alerts, sp), alertColumns, sp, { key: "since", dir: "desc" });
   // Each list's page, worked out once (slices: only the open tab's is shown).
-  const [peoplePage, alertPage] = [pageOf(people, sp), pageOf(alertList.rows, sp)];
+  const per = perPage(sp.per);
+  const shown = byQuery && tab === "customers" ? await customersStore.count(byQuery.where) : 0;
+  const at = pageAt(shown, sp.page, per);
+  const peoplePage = byQuery
+    ? { page: at.page, pageCount: at.pageCount, total: shown, per, rows: tab === "customers" ? await customersStore.find({ ...byQuery, limit: per, offset: at.offset }) : [] }
+    : pageOf(sortCustomers(filterCustomers(everyone!, sp), sp.sort, lastBought), sp);
+  const alertPage = pageOf(alertList.rows, sp);
   // Each tab's footer, with its own CSV (the list as it is filtered now): owners and managers only.
   const canExport = await can("data");
   const footer = (p: { page: number; pageCount: number; total: number; per: number }) => <TableFooter {...p} exportHref={canExport ? `/customers/export?tab=${tab}` : undefined} />;
@@ -120,7 +127,7 @@ async function Lists({ sp, tab }: { sp: Params; tab: string }) {
       <SummaryTabs
         label="Customer lists"
         items={[
-          { label: "Customers", count: fmtNum(customers.length), hint: `${customers.filter((c) => c.marketingConsent).length} agreed to marketing`, href: "/customers", active: tab === "customers" },
+          { label: "Customers", count: fmtNum(total), hint: `${agreed} agreed to marketing`, href: "/customers", active: tab === "customers" },
           { label: "Stock alerts", count: fmtNum(alerts.filter((a) => a.active).length), hint: `${alerts.filter((a) => a.lastSentAt).length} have had an email`, href: "/customers?tab=alerts", active: tab === "alerts" },
         ]}
       />
@@ -193,9 +200,12 @@ function CustomerRow({ c, bought, open }: { c: Customer; bought?: { car: string;
   );
 }
 
-async function remindersPanel(sales: Parameters<typeof dueThisMonth>[0], customers: Customer[]) {
+async function remindersPanel(sales: Parameters<typeof dueThisMonth>[0]) {
   const [carOf, { profile }] = await Promise.all([soldCars(), currentDealer()]);
-  const rows = dueThisMonth(sales, customers, carOf, profile.rules.serviceMonths, dublinDay());
+  const due = (customers: Customer[]) => dueThisMonth(sales, customers, carOf, profile.rules.serviceMonths, dublinDay());
+  // Only the buyers with something due are read (#276): which sales are due needs only their ids, so a first pass finds them.
+  const ids = due(sales.flatMap((s) => (s.customerId ? [{ id: s.customerId } as Customer] : []))).map((r) => r.customer.id);
+  const rows = ids.length ? due(await customersStore.getMany(ids)) : [];
   if (!rows.length) return null;
   // Why one will not go: no consent, or no way to reach them (no email and no WhatsApp, or they stopped messages), as the job decides.
   const [theirLeads, whatsapp] = [leadsIndex(await leadsStore.list()), await reminderByWhatsApp()];

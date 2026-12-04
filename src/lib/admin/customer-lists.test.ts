@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Customer, Sale, StockAlert } from "./collections";
-import { filterAlerts, filterCustomers, lastPurchases, sortCustomers } from "./customer-lists";
+import { customerQuery, filterAlerts, filterCustomers, lastPurchases, sortCustomers } from "./customer-lists";
+import { runQuery } from "./docs-query";
 
 const people = [
   { id: "1", name: "Aoife Byrne", email: "aoife@x.example", phone: "087 1", source: "Website", marketingConsent: true },
@@ -45,5 +46,16 @@ describe("the customer lists, as the page and its export filter them", () => {
     expect(ids(sortCustomers(three, undefined, bought))).toEqual(["1", "3", "2"]);
     expect(ids(sortCustomers(three, "name", bought))).toEqual(["2", "3", "1"]);
     expect(ids(sortCustomers(three, "bought", bought))).toEqual(["2", "3", "1"]);
+  });
+});
+
+describe("customerQuery: the list as a read of the store (#276)", () => {
+  const many = [...people, { id: "3", name: "Niamh", email: "", phone: "", source: "Website" }, { id: "4", name: "Seán", email: "", phone: "", source: "Phone", marketingConsent: true }].map((c, i) => ({ ...c, lastContactAt: [3, 1, 3, 9][i] })) as Customer[];
+  it.each([{}, { source: "Website" }, { consent: "true" }, { consent: "false" }, { source: "Phone", consent: "true" }, { sort: "last" }])("%o reads what filterCustomers and Order give", (sp) => {
+    const q = customerQuery(sp)!;
+    expect(ids(runQuery(many, q))).toEqual(ids(sortCustomers(filterCustomers(many, sp), sp.sort, new Map())));
+  });
+  it("leaves a search, another order or an unknown consent to the whole list", () => {
+    for (const sp of [{ q: "ao" }, { sort: "name" }, { sort: "bought" }, { consent: "maybe" }]) expect(customerQuery(sp)).toBeNull();
   });
 });

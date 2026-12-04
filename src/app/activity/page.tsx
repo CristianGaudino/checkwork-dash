@@ -160,8 +160,10 @@ function dayName(day: string) {
 // Names for the people these rows point at, read from the live records, and which cars still exist. Only the stores the rows need.
 async function refViews(rows: ActivityEntry[]) {
   const kinds = new Set(rows.map((e) => e.refKind));
-  const pick = async <T extends { id: string }>(kind: string, store: { list(): Promise<T[]> }, name: (r: T) => string) =>
-    kinds.has(kind as never) ? (await store.list()).map((r) => [`${kind}:${r.id}`, name(r)] as const) : [];
+  // Only the records these rows point at (#276), not each whole store.
+  const idsOf = (kind: string) => rows.flatMap((e) => (e.refKind === kind && e.refId ? [e.refId] : []));
+  const pick = async <T extends { id: string }>(kind: string, store: { getMany(ids: string[]): Promise<T[]> }, name: (r: T) => string) =>
+    kinds.has(kind as never) ? (await store.getMany(idsOf(kind))).map((r) => [`${kind}:${r.id}`, name(r)] as const) : [];
   const [leads, drives, alerts, reviews, customers, cars] = await Promise.all([
     pick("lead", leadsStore, (l) => l.name),
     pick("drive", drivesStore, (d) => `${d.name}, ${d.carTitle}`),
