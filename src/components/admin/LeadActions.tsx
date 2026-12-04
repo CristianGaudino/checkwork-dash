@@ -1,9 +1,9 @@
 import { ChoiceAct } from "@/components/admin/ActButton";
 import { rowButton, rowButtonStrong } from "@/components/admin/kit";
 import { RowMenu } from "@/components/admin/RowMenu";
-import { CalendarIcon, CheckIcon, MailIcon, PhoneIcon, WhatsAppIcon } from "@/components/stock/icons";
+import { CalendarIcon, MailIcon, PhoneIcon, WhatsAppIcon } from "@/components/stock/icons";
 import { NEW_TAB } from "@/components/ui";
-import { CLOSE_REASONS, canClose, leadStatusLabel, statusBack, type Lead, type LeadStatus } from "@/lib/admin/collections";
+import { leadStatusLabel, statusBack, type Lead, type LeadStatus } from "@/lib/admin/collections";
 import { telHref, waHref } from "@/lib/phone";
 import { mailtoHref, type Reply } from "@/lib/leads/first-reply";
 import { isOpenLead, replyVia } from "@/lib/admin/leads";
@@ -41,9 +41,9 @@ export function ReachButton({ lead, reply }: { lead: Pick<Lead, "name" | "phone"
   return <CallButton phone={lead.phone} name={lead.name} />;
 }
 
-// The step after this one, as one press with Undo: a new lead is answered, an answered one gets an appointment, an appointment is won.
-const NEXT: Partial<Record<LeadStatus, LeadStatus>> = { new: "contacted", contacted: "appointment", appointment: "won" };
-const ICON = { contacted: PhoneIcon, appointment: CalendarIcon, won: CheckIcon } as const;
+// The step after this one, as one press with Undo: a new lead is answered, an answered one gets an appointment. Won is Close lead's (#298).
+const NEXT: Partial<Record<LeadStatus, LeadStatus>> = { new: "contacted", contacted: "appointment" };
+const ICON = { contacted: PhoneIcon, appointment: CalendarIcon } as const;
 export function NextStatusButton({ lead }: { lead: Pick<Lead, "id" | "name" | "status" | "type" | "followUpOn"> }) {
   const to = NEXT[lead.status];
   if (!to || lead.type === "warranty") return null;
@@ -57,28 +57,15 @@ export function NextStatusButton({ lead }: { lead: Pick<Lead, "id" | "name" | "s
   );
 }
 
-// A lead's less used actions under More (#55, #56): Close, for an enquiry no longer active, with a reason, and Spam. Quiet, never a step,
-// each with Undo (Close puts back the status and follow-up day). Only while it is open; never Close on a warranty request. `spam`: false
-// where Spam is already a button of its own (a possible spam lead).
-export function LeadMenu({ lead, spam = true }: { lead: Pick<Lead, "id" | "name" | "status" | "type" | "followUpOn" | "maybeSpam">; spam?: boolean }) {
-  if (!isOpenLead(lead) || (!spam && !canClose(lead))) return null;
+// Spam under More beside a lead's stage (#56): quiet, never a step, with Undo. Only while it is open, and only where Spam is not already a
+// button of its own (a possible spam lead). Close lead is its own button beside it (#298).
+export function LeadMenu({ lead }: { lead: Pick<Lead, "id" | "name" | "status" | "type" | "followUpOn" | "maybeSpam"> }) {
+  if (!isOpenLead(lead)) return null;
   return (
     <RowMenu label={`More for ${lead.name}`}>
-      <CloseChoices lead={lead} />
-      {spam && <SpamButton lead={lead} to="yes" />}
+      <SpamButton lead={lead} to="yes" />
     </RowMenu>
   );
-}
-
-// Close, with a reason (#55), one press each with Undo (back to the status and follow-up day). Nothing where it cannot be closed. Its label
-// ("Close: …") is what HeldTasks reads to show the row as Closed.
-export function CloseChoices({ lead }: { lead: Pick<Lead, "id" | "name" | "status" | "type" | "followUpOn"> }) {
-  if (!canClose(lead)) return null;
-  return CLOSE_REASONS.map((r) => (
-    <ChoiceAct key={r} action={setStatusAction.bind(null, lead.id)} set={{ status: "closed", reason: r, from: lead.status }} back={{ status: lead.status, from: "closed", ...(lead.followUpOn && { on: lead.followUpOn }) }} active={false} done={`${lead.name}: Closed, ${r.toLowerCase()}`} label={`Close: ${r}, ${lead.name}`} className={rowButton}>
-      Close: {r}
-    </ChoiceAct>
-  ));
 }
 
 // Spam and Not spam (#56), one press each with Undo. "yes" marks it spam; "no" puts a spam lead back or clears Possible spam.

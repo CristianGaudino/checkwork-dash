@@ -29,8 +29,8 @@ const closeReason = z.enum(CLOSE_REASONS);
 
 // One tap, one change. Anything that is not a known status is dropped by the check.
 // `on` and `reason`: what Undo puts back with the status it had (a follow-up day, why it was lost), since moving on cleared them.
-// Closed is not a step: it comes from More, only on an open lead, needs a reason from CLOSE_REASONS (sent as `reason`), and keeps the
-// status it had (statusBefore) for Reopen. Spam has its own action (setSpamAction).
+// Close lead (#298) is one choice of Won, Lost with a LOST_REASONS reason, or Closed (no sale) with a CLOSE_REASONS reason, all sent as
+// `reason`. Closed is not a step and needs its reason. Each keeps the status it had (statusBefore) for Reopen. Spam has its own action.
 export async function setStatusAction(id: string, data: FormData) {
   await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
   const parsed = status.safeParse(data.get("status"));
@@ -53,9 +53,10 @@ export async function setStatusAction(id: string, data: FormData) {
   const lostReason = (l: Lead) => (parsed.data === "lost" ? (l.lostReason ?? (why.success ? why.data : undefined)) : undefined);
   // Written only if nobody moved it between the read and the write (the update runs again on a clash).
   let moved = false;
-  if (!(await leadsStore.update(id, (l) => ((moved = l.status === lead.status) ? { ...l, status: parsed.data, followUpOn: followUpOn(l), lostReason: lostReason(l), closedReason, statusBefore: parsed.data === "closed" ? before : undefined } : l)))) return;
+  if (!(await leadsStore.update(id, (l) => ((moved = l.status === lead.status) ? { ...l, status: parsed.data, followUpOn: followUpOn(l), lostReason: lostReason(l), closedReason, statusBefore: isOpenLead({ status: parsed.data }) ? undefined : before } : l)))) return;
   if (!moved) return { error: STALE_STATUS };
-  await logActivity("leads", `Moved the lead from ${leadStatusLabel(lead.type, lead.status)} to ${leadStatusLabel(lead.type, parsed.data)}${closedReason ? `: ${closedReason}` : ""}`, ref(id));
+  const said = closedReason ?? (parsed.data === "lost" && why.success ? why.data : undefined); // a fixed reason, never free text
+  await logActivity("leads", `Moved the lead from ${leadStatusLabel(lead.type, lead.status)} to ${leadStatusLabel(lead.type, parsed.data)}${said ? `: ${said}` : ""}`, ref(id));
   revalidatePath("/leads");
   revalidatePath(`/leads/${id}`);
   revalidatePath(`/aftersales/requests/${id}`);

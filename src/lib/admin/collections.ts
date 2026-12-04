@@ -56,12 +56,8 @@ export const leadStatusSteps = (type: LeadType): LeadStatus[] => (type === "warr
 // In the words a dealer uses for each kind of request: the leads list, its filter, the lead, exports, emails and the bell's headings.
 // `order` is no longer a type (#168), but one the old Worker stores in the minutes of the deploy that removed it still reads as an enquiry.
 export const LEAD_TYPE_LABELS = { enquiry: "Car enquiry", "test-drive": "Test drive request", finance: "Finance application", "trade-in": "Trade-in valuation", sell: "Selling a car", "find-a-car": "Car finder request", warranty: "Warranty request", service: "Service request", general: "Message", order: "Car enquiry" } as Record<LeadType, string>;
-// Why a lead was lost, so the reports can say where sales go. A fixed list, so they can be counted.
-export const LOST_REASONS = ["Bought elsewhere", "Price", "Finance declined", "Stopped replying", "Car sold to someone else", "Other"] as const;
-export type LostReason = (typeof LOST_REASONS)[number];
-// Why an enquiry was closed: it leaves the to-do lists and is no sale, won or lost, in the reports. A fixed list, no free text.
-export const CLOSE_REASONS = ["No reply needed", "Not interested", "Duplicate", "Wrong number"] as const;
-export type CloseReason = (typeof CLOSE_REASONS)[number];
+import { CLOSE_REASONS, LOST_REASONS, type CloseReason, type LostReason } from "./lead-reasons";
+export { CLOSE_REASONS, LOST_REASONS, type CloseReason, type LostReason }; // in their own file, so Close lead's dialog (a client part) can read them
 // A warranty request is never closed this way: its Lost already reads Closed.
 export const canClose = (l: Pick<Lead, "type">) => l.type !== "warranty";
 // Where Reopen and Not spam put a lead back: the status it had before (old records without one go back to New).

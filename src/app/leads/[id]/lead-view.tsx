@@ -9,7 +9,9 @@ import { stopWhatsAppAction } from "@/app/whatsapp/actions";
 import { LeadStatusBadge } from "@/components/admin/badges";
 import { AITextarea } from "@/components/admin/AIWriter";
 import { Badge, Facts, PageHeader, Panel, adminButton, adminButtonQuiet, rowButton } from "@/components/admin/kit";
-import { LOST_REASONS, drivesStore, getSettings, leadStatusLabel, leadStatusSteps, leadsStore, statusBack } from "@/lib/admin/collections";
+import { LOST_REASONS, canClose, drivesStore, getSettings, leadStatusLabel, leadStatusSteps, leadsStore, salesStore, statusBack } from "@/lib/admin/collections";
+import { stockSource } from "@/lib/stock-source";
+import { CloseLead } from "@/components/admin/CloseLead";
 import { isOpenDrive } from "@/lib/admin/drives";
 import { matchesAny, parsePersonQuery, type PersonQuery } from "@/lib/admin/person-match";
 
@@ -44,7 +46,7 @@ import { readLead } from "@/lib/leads/lead-text";
 // next step (where it stands, who has it, when to get back to them, the reply draft) and the notes on the right. Shown at its own address under Leads, or, for a warranty request, under Aftersales (where it is
 // listed), so the menu marks the right place. The pages around it choose which.
 export async function LeadView({ id }: { id: string }) {
-  const [lead, settings, drives, { name: dealer, profile: { siteUrl, rules } }, me] = await Promise.all([leadsStore.get(id), getSettings(), drivesStore.list(), currentDealer(), currentMember()]);
+  const [lead, settings, drives, { name: dealer, profile: { siteUrl, rules } }, me, source] = await Promise.all([leadsStore.get(id), getSettings(), drivesStore.list(), currentDealer(), currentMember(), stockSource()]);
   if (!lead) notFound();
   // The car the lead asked about has sold since (here, or on DoneDeal): the salesperson offers something like it.
   const stock = lead.carSlug || lead.journey ? await adminCars() : [];
@@ -66,6 +68,10 @@ export async function LeadView({ id }: { id: string }) {
   // A car to sell or trade in has its own panel with its facts, so the answers here leave them out.
   const hasCar = lead.reg !== undefined || lead.type === "sell" || lead.type === "trade-in";
   const facts = hasCar ? Object.fromEntries(Object.entries(read.facts).filter(([label]) => !isCarLabel(label))) : read.facts;
+  // The stage drop-down while the lead is open (a warranty request: until it is closed or spam, its Closed being a step).
+  const staged = lead.type === "warranty" ? lead.status !== "spam" && lead.status !== "closed" : isOpenLead(lead);
+  // Record sale for the car they asked about, from Close lead: while it can be recorded here (a DoneDeal car once its ad is down) and has none.
+  const sale = car && canClose(lead) && isOpenLead(lead) && (source !== "donedeal" || isSold(car) || car.takenDownAt) && !(await salesStore.get(car.id)) ? `/stock/${car.id}/sale?lead=${lead.id}` : undefined;
   const followUpBack: Record<string, string> | undefined = !lead.followUpOn ? { clear: "1" } : lead.followUpOn >= today ? { on: lead.followUpOn } : undefined;
 
   return (
@@ -149,20 +155,21 @@ export async function LeadView({ id }: { id: string }) {
             {/* A warranty claim from the website: open it on the sale, with the buyer found from their details. */}
             {main === "claim" && <Link href={`/aftersales/new?lead=${lead.id}`} className={adminButton}>Open a claim</Link>}
             {/* Where it stands (#136): one stage drop-down, as HubSpot's record and its phone app set a deal stage, never a block of chips.
-                Close and Spam are under More beside it (#55, #56), so neither is a slip away from a stage. New is in the list, so a stage moved
-                by mistake can be put back after the Undo toast has gone. Spam and closed have none: Not spam and Reopen, below, are the way back. */}
+                Only the open steps: a lead ends with Close lead beside it (#298), which asks Won, Lost or Not a sale and why. Spam is under
+                More (#56). New is in the list, so a stage moved by mistake can be put back after the Undo toast has gone. A warranty request
+                keeps its own steps, Closed among them, as it is never won. An ended lead says how, with Reopen. */}
             <div role="group" aria-label="Status" className="flex flex-col gap-1">
               <label htmlFor="lead-stage" className="flex items-center gap-2 text-meta font-semibold">
                 Where it stands
-                {(lead.status === "spam" || lead.status === "closed") && <LeadStatusBadge status={lead.status} type={lead.type} />}
+                {!staged && <LeadStatusBadge status={lead.status} type={lead.type} />}
               </label>
-              {lead.status !== "spam" && lead.status !== "closed" && (
-                <div className="flex items-center gap-2">
-                  <div className="min-w-0 flex-1">
+              {staged && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="min-w-0 flex-1 basis-48">
                     <ActSelect
                       id="lead-stage"
                       value={lead.status}
-                      options={(["new", ...leadStatusSteps(lead.type)] as LeadStatus[]).map((st) => [st, leadStatusLabel(lead.type, st)] as const)}
+                      options={(["new", ...leadStatusSteps(lead.type)] as LeadStatus[]).filter((st) => !canClose(lead) || isOpenLead({ status: st })).map((st) => [st, leadStatusLabel(lead.type, st)] as const)}
                       action={setStatusAction.bind(null, lead.id)}
                       field="status"
                       extra={{ from: lead.status }}
@@ -170,15 +177,20 @@ export async function LeadView({ id }: { id: string }) {
                       done={`${lead.name}: `}
                     />
                   </div>
-                  <LeadMenu lead={lead} spam={!possibleSpam(lead)} />
+                  <span className="flex items-center gap-2">
+                    {canClose(lead) && <CloseLead lead={lead} sale={sale} className={adminButtonQuiet} />}
+                    {!possibleSpam(lead) && <LeadMenu lead={lead} />}
+                  </span>
                 </div>
               )}
             </div>
-            {/* A closed lead says why, and Reopen puts back the status it had. */}
-            {lead.status === "closed" && (
+            {/* An ended lead says how, and Reopen puts back the status it had. */}
+            {!staged && lead.status !== "spam" && (
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-meta text-text-2">Closed{lead.closedReason && `: ${lead.closedReason}`}. Not counted as a lost sale.</p>
-                <ChoiceAct action={setStatusAction.bind(null, lead.id)} set={{ status: statusBack(lead), from: "closed" }} back={undoStatus} active={false} done={`${lead.name}: Reopened`} className={rowButton}>
+                <p className="text-meta text-text-2">
+                  {lead.status === "won" ? "Won." : lead.status === "lost" ? `Lost${lead.lostReason ? `: ${lead.lostReason}` : ""}.` : `Closed${lead.closedReason ? `: ${lead.closedReason}` : ""}. Not counted as a lost sale.`}
+                </p>
+                <ChoiceAct action={setStatusAction.bind(null, lead.id)} set={{ status: statusBack(lead), from: lead.status }} back={undoStatus} active={false} done={`${lead.name}: Reopened`} className={rowButton}>
                   Reopen
                 </ChoiceAct>
               </div>
@@ -201,21 +213,14 @@ export async function LeadView({ id }: { id: string }) {
                 </span>
               </div>
             )}
-            {/* Why it was lost, for the reports. Only on a lost lead, and not on a closed warranty request, which was no sale. */}
-            {lead.status === "lost" && lead.type !== "warranty" && (
+            {/* Why it was lost, for the reports, when it was lost without one (by WhatsApp, or before Close lead asked). Not on a closed
+                warranty request, which was no sale. */}
+            {lead.status === "lost" && !lead.lostReason && lead.type !== "warranty" && (
               <div className="flex flex-col gap-1">
                 <label htmlFor="lost-reason" className="text-meta font-semibold">
                   Why was it lost?
                 </label>
-                <ActSelect
-                  id="lost-reason"
-                  value={lead.lostReason ?? ""}
-                  options={[...(lead.lostReason ? [] : [["", "Choose a reason"] as const]), ...LOST_REASONS.map((r) => [r, r] as const)]}
-                  action={setLostReasonAction.bind(null, lead.id)}
-                  field="reason"
-                  back={lead.lostReason && { reason: lead.lostReason }}
-                  done="Lost: "
-                />
+                <ActSelect id="lost-reason" value="" options={[["", "Choose a reason"], ...LOST_REASONS.map((r) => [r, r] as const)]} action={setLostReasonAction.bind(null, lead.id)} field="reason" done="Lost: " />
               </div>
             )}
             {/* Salesperson, and the day to get back to them (only while the lead is open: won and lost need none). */}

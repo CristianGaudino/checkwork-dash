@@ -44,6 +44,17 @@ describe("closing a lead (#55)", () => {
     await setStatusAction(won.id, form({ status: "closed", reason: "Duplicate" }));
     expect((await leadsStore.get(won.id))!.status).toBe("won");
   });
+  it("Close lead's Lost keeps why for Results and the status it had, and Reopen puts it back (#298)", async () => {
+    const lead = await pick((l) => l.status === "appointment" && l.type !== "warranty" && !l.lostReason);
+    await setStatusAction(lead.id, form({ status: "lost", reason: "Price", from: "appointment" }));
+    expect(await leadsStore.get(lead.id)).toMatchObject({ status: "lost", lostReason: "Price", statusBefore: "appointment", followUpOn: undefined });
+    expect(await logged(lead.id)).toBe("Moved the lead from Appointment set to Lost: Price");
+    const lost = (await leadsStore.get(lead.id))!;
+    await setStatusAction(lead.id, form({ status: statusBack(lost), from: "lost" }));
+    expect(await leadsStore.get(lead.id)).toMatchObject({ status: "appointment", lostReason: undefined, statusBefore: undefined });
+    await setStatusAction(lead.id, form({ status: "won", from: "appointment" }));
+    expect(await leadsStore.get(lead.id)).toMatchObject({ status: "won", statusBefore: "appointment" });
+  });
   it("is never done to a warranty request, whose Lost already reads Closed", async () => {
     const lead = await pick((l) => l.type === "warranty" && l.status !== "lost");
     await setStatusAction(lead.id, form({ status: "closed", reason: "Duplicate" }));
