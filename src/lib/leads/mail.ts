@@ -22,7 +22,7 @@ export async function sendToDealer({ subject, text, replyTo }: { subject: string
 
 // example.com is reserved and never takes mail: the demo's made-up team has those addresses, so their email goes to the lead inbox, where
 // the demo's owner sees it.
-const madeUp = (e: string) => /[@.]example\.com$/i.test(e);
+export const madeUp = (e: string) => /[@.]example\.com$/i.test(e);
 
 // The same to a given list (the DoneDeal sync warning goes to owners and managers). Fails when none went. When some went and some did not,
 // it logs the counts (never an address) and says how many of each, for a caller that counts a partial send as a failure.

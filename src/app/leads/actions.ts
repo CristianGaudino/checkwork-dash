@@ -4,13 +4,19 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { logActivity } from "@/lib/admin/activity";
 import { addDays, dublinDay, fmtDate, isIsoDay } from "@/lib/admin/format";
-import { isOpenLead } from "@/lib/admin/leads";
-import { CLOSE_REASONS, LEAD_STATUSES, LOST_REASONS, canClose, getSettings, leadStatusLabel, leadStatusSteps, leadsStore, statusBack, type Lead } from "@/lib/admin/collections";
+import { HAND_SOURCES, SALES_LEAD_TYPES, isOpenLead } from "@/lib/admin/leads";
+import { CLOSE_REASONS, LEAD_STATUSES, LOST_REASONS, canClose, getSettings, leadStatusLabel, leadStatusSteps, leadsStore, statusBack, type Lead, type LeadType } from "@/lib/admin/collections";
 import { appendNote } from "@/lib/admin/notes";
 import { leadLine, notify } from "@/lib/admin/notifications";
 import { currentMember } from "@/lib/permissions";
 import { requireStaff } from "@/lib/staff";
-import { LIMITS } from "@/lib/leads/constants";
+import { LIMITS, phoneError, tooLong } from "@/lib/leads/constants";
+import { addHandLead } from "@/lib/admin/real-leads";
+import { adminCars } from "@/lib/admin/stock-admin";
+import { askedCar } from "@/lib/leads/journey";
+import { carName } from "@/lib/stock/format";
+import { EMAIL_INVALID, NAME_REQUIRED } from "@/lib/copy";
+import { blank, fieldErrors } from "@/lib/admin/validation";
 import { STALE_STATUS, movedSince } from "@/lib/admin/stale";
 
 const ref = (id: string) => ({ kind: "lead" as const, id });
@@ -133,4 +139,35 @@ export async function setFollowUpAction(id: string, data: FormData) {
   revalidatePath("/leads");
   revalidatePath(`/leads/${id}`);
   revalidatePath(`/aftersales/requests/${id}`);
+}
+
+// Add a lead (#294): a phone call or a walk-in, typed in at the desk or on the yard. A name and a way to reach them (a phone, an email or
+// both), what they want, the car if there is one (by its id: it may have been edited since the form opened), how they got in touch and
+// who has it. Kept as a website lead is (addHandLead): the customer made or matched, Activity, the person told. Opens the new lead.
+export type AddLeadState = { errors?: Record<string, string>; id?: string } | undefined;
+const handLead = z.object({
+  name: z.string({ error: NAME_REQUIRED }).trim().min(1, NAME_REQUIRED).max(LIMITS.name, tooLong(LIMITS.name)),
+  phone: z.string().trim().max(LIMITS.phone, tooLong(LIMITS.phone)).refine((v) => !v || !phoneError(v), "Enter a valid phone number").default(""),
+  email: z.preprocess(blank, z.string().trim().email(EMAIL_INVALID).max(LIMITS.email).optional()),
+  type: z.enum(SALES_LEAD_TYPES as [LeadType, ...LeadType[]], { error: "Choose what they want" }),
+  message: z.string().trim().max(LIMITS.message, tooLong(LIMITS.message)).default(""),
+  carSlug: z.preprocess(blank, z.string().max(200).optional()),
+  source: z.enum(HAND_SOURCES, { error: "Choose how they got in touch" }),
+  assignedTo: z.string().max(LIMITS.name).default(""),
+});
+export async function addLeadAction(_prev: AddLeadState, data: FormData): Promise<AddLeadState> {
+  await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
+  const parsed = handLead.safeParse(Object.fromEntries(data));
+  // At least one way to reach them, said with the other problems rather than after them.
+  const noWay = !String(data.get("phone") ?? "").trim() && !String(data.get("email") ?? "").trim();
+  if (!parsed.success || noWay) return { errors: { ...(noWay && { phone: "Add a phone number or an email" }), ...(parsed.success ? {} : fieldErrors(parsed.error)) } };
+  const d = parsed.data;
+  const car = d.carSlug ? askedCar(await adminCars(), d.carSlug) : undefined;
+  if (d.carSlug && !car) return { errors: { carSlug: "That car is not in stock" } };
+  const [{ team }, me] = await Promise.all([getSettings(), currentMember()]);
+  const assignedTo = team.some((t) => t.name === d.assignedTo) ? d.assignedTo : undefined; // only someone on the team
+  const lead = await addHandLead({ name: d.name, phone: d.phone, email: d.email ?? "", type: d.type, message: d.message, source: d.source, carSlug: car?.slug, carTitle: car && carName(car), assignedTo, status: "new" }, me.name);
+  revalidatePath("/leads");
+  revalidatePath("/customers");
+  return { id: lead.id };
 }

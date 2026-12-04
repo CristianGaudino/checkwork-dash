@@ -20,6 +20,9 @@ import { addMonths, dublinDay, dublinMs, fmtDateTime } from "@/lib/admin/format"
 import { isBankHoliday } from "@/lib/bank-holidays";
 import { LIMITS, TEST_DRIVE, driveTimes, inDriveHours } from "@/lib/leads/constants";
 import { requireStaff } from "@/lib/staff";
+import { isOpenLead } from "@/lib/admin/follow-ups";
+import { matchesAny, parsePersonQuery } from "@/lib/admin/person-match";
+import { addHandLead } from "@/lib/admin/real-leads";
 import { STALE_STATUS, changedSince } from "@/lib/admin/stale";
 
 // `id`: the booking made, so the page can open it.
@@ -129,6 +132,14 @@ export async function addDriveAction(_prev: DriveFormState, data: FormData): Pro
     if (moved) await logActivity("leads", `Moved the lead from ${leadStatusLabel(lead.type, lead.status)} to ${leadStatusLabel(lead.type, "appointment")}`, { kind: "lead", id: lead.id });
     revalidatePath(`/leads/${lead.id}`);
     revalidatePath("/leads");
+  }
+  // Someone new, booked at the desk (#294): their lead (at the appointment) and customer too, unless an open lead of theirs is already here.
+  if (!lead) {
+    const qs = [b.phone, b.email].flatMap((v) => (v && parsePersonQuery(v)) || []);
+    if (!(await leadsStore.list()).some((l) => isOpenLead(l) && matchesAny(l, qs))) {
+      await addHandLead({ name: b.name, phone: b.phone, email: b.email ?? "", type: "test-drive", message: b.notes ?? "", source: "Other", carSlug: car.slug, carTitle: carName(car), assignedTo: who, status: "appointment" }, (await currentMember()).name);
+      revalidatePath("/leads");
+    }
   }
   revalidatePath("/test-drives");
   return { done: `Booked ${b.name} for ${carName(car)}.`, id };

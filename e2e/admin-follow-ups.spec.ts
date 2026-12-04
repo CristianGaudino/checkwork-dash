@@ -26,7 +26,7 @@ test("a follow-up set on a lead shows on the lead and in the list's Follow-ups d
   await page.goto("/leads?due=1");
   await expect(page.getByRole("list", { name: "Leads" }).getByRole("listitem").filter({ hasText: /Aleksandra/ })).toContainText("Follow up today");
   await page.goto("/");
-  await expect(page.getByRole("list", { name: "To do" }).getByText(/^Follow up with |follow-ups? due$/).first()).toBeVisible();
+  await expect(page.getByRole("list", { name: "To do" }).getByText(/^Follow up with |leads? to answer$/).first()).toBeVisible();
   await page.goto("/leads/lead-edge-1");
   await panel.getByRole("button", { name: "Edit the follow-up" }).click();
   await dialog.getByRole("button", { name: "Clear" }).click();

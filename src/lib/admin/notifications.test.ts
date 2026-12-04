@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-const { leadLine, markRead, noticeOfLead, noticesFor, noticesStore, notify, readsOf, NOTICE_KEEP_DAYS } = await import("./notifications");
+const { emailsFor, leadLine, markRead, noticeOfLead, noticesFor, noticesStore, notify, readsOf, NOTICE_KEEP_DAYS } = await import("./notifications");
 const { LEAD_TYPE_LABELS, LEAD_TYPES } = await import("./collections");
 const { DAY } = await import("@/lib/time");
+const { roleDefaults } = await import("@/lib/notify-rules");
 
 const aoife = { name: "Aoife Brennan", email: "aoife@example.com" };
 const conor = { name: "Conor Doyle", email: "conor@example.com" };
@@ -69,5 +70,18 @@ describe("the bell", () => {
     const seeded = await noticesStore.list();
     expect(seeded.some((n) => n.kind === "drive")).toBe(true);
     expect(seeded.some((n) => /today|tomorrow|yesterday/i.test(`${n.text} ${n.detail ?? ""}`))).toBe(false);
+  });
+});
+
+describe("the email that goes with a notice (#295)", () => {
+  const person = (name: string, email: string, role: "Owner" | "Sales") => ({ name, email, role, prefs: roleDefaults(role, false) });
+  const team = [person("Aoife Brennan", "Aoife@dealer.ie", "Owner"), person("Conor Doyle", "conor@dealer.ie", "Sales"), person("Demo Person", "demo@example.com", "Owner")];
+  it("goes to the owner for a new lead and to the salesperson for one given to them, out of the box", () => {
+    expect(emailsFor(team, {}, "enquiry", new Set())).toEqual(["aoife@dealer.ie"]);
+    expect(emailsFor(team, { for: "Conor Doyle" }, "assigned", new Set())).toEqual(["conor@dealer.ie"]);
+  });
+  it("skips an address that gets the lead emails already, a made-up one, and anyone who turned it off", () => {
+    expect(emailsFor(team, {}, "enquiry", new Set(["aoife@dealer.ie"]))).toEqual([]);
+    expect(emailsFor([{ ...team[0], prefs: { ...team[0].prefs, email: [] } }], {}, "enquiry", new Set())).toEqual([]);
   });
 });

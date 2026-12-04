@@ -6,7 +6,7 @@ test("the overview opens with the main jobs, and a test drive is confirmed from 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   const jobs = page.getByRole("main").locator("header").first();
-  for (const job of ["Add a car", "Book a test drive", "New post"]) await expect(jobs.getByRole("link", { name: new RegExp(`^${job}`) })).toBeVisible();
+  for (const job of ["Add a lead", "Add a car", "Book a test drive", "New post"]) await expect(jobs.getByRole("link", { name: new RegExp(`^${job}`) })).toBeVisible();
   await page.goto("/to-do"); // every row: the test drives may be below the Overview's top few
   const todo = page.getByRole("list", { name: "To do" });
   const confirm = todo.getByRole("button", { name: /^Confirm: .+$/ }).first();
@@ -23,11 +23,11 @@ test("the overview opens with the main jobs, and a test drive is confirmed from 
 test("a new lead is called or answered from its row in To do", async ({ page }) => {
   await page.goto("/");
   const leads = page.getByRole("list", { name: "To do" });
-  // A follow-up's row: Call, and Open under the row's menu (#95).
-  const row = leads.getByRole("listitem").filter({ has: page.getByRole("link", { name: /^Call / }) }).first();
-  await expect(row.getByRole("link", { name: /^Call / })).toHaveAttribute("href", /^tel:/);
-  await row.getByRole("button", { name: /^More for / }).click();
-  await row.getByRole("link", { name: /^Open .*'s lead$/ }).click();
+  // A lead's row: the way to reach them, and the row itself opens the lead (no menu of one item, #293).
+  const row = leads.getByRole("listitem").filter({ has: page.getByRole("link", { name: /^(Reply to|Follow up with) / }) }).first();
+  await expect(row.getByRole("link", { name: /^(Call|Email|WhatsApp) / })).toHaveAttribute("href", /^(tel:|mailto:|https:\/\/wa\.me)/);
+  await expect(row.getByRole("button", { name: /^More for / })).toHaveCount(0);
+  await row.getByRole("link", { name: /^(Reply to|Follow up with) / }).click();
   await expect(page).toHaveURL(/\/leads\/[^/]+$/);
 });
 
@@ -95,4 +95,31 @@ test("Leads: Salesperson wins over For me, so a colleague's waiting leads still 
   expect(theirs).toBeGreaterThan(0); // a colleague with work waiting, so an empty panel would show
   expect(await answer("/leads?mine=1&with=Aoife%20Brennan")).toBe(theirs);
   await expect(page.getByRole("navigation", { name: "Whose leads" })).toHaveCount(0);
+});
+
+// One order (#293): urgent, then overdue, then new, the same on the Overview and every Leads view. On a phone To do keeps the leads to answer
+// and the drives to confirm on the first screen, under Everyone and For me alike.
+test("on a phone To do shows the leads to answer and the drives to confirm, the leads in Leads' order", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const firstLead = async () => {
+    const link = page.getByRole("list", { name: "Leads" }).getByRole("listitem").first().getByRole("link").first();
+    return link.getAttribute("aria-label");
+  };
+  for (const mine of ["0", "1"]) {
+    // Other specs change leads while this runs: look again until one look agrees.
+    await expect(async () => {
+      await page.goto(`/?mine=${mine}`);
+      const todo = page.getByRole("list", { name: "To do" });
+      const rows = todo.getByRole("listitem");
+      expect(await rows.count()).toBeLessThanOrEqual(6);
+      await expect(todo.getByText(/ asked for a test drive$|test drives? to confirm$/).first()).toBeVisible({ timeout: 1000 });
+      const lead = (await todo.getByRole("link", { name: /^(Reply to|Follow up with) / }).first().getAttribute("aria-label"))!.replace(/^(Reply to|Follow up with) /, "");
+      await page.goto(mine === "1" ? "/leads?mine=1" : "/leads");
+      expect(await firstLead()).toBe(lead);
+      if (mine === "0") {
+        await page.goto("/leads?view=all");
+        expect(await firstLead()).toBe(lead); // All puts the same lead first
+      }
+    }).toPass();
+  }
 });

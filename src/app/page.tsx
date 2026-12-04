@@ -17,9 +17,9 @@ import type { Lead } from "@/lib/admin/collections";
 // The layout's "%s | Dealer dashboard" template reaches only the pages under it, not this one beside it.
 export const metadata = { title: { absolute: "Overview | Dealer dashboard" } };
 
-// How many rows To do shows before See all: about one screen from 640px. On a phone four (the class on the list says so).
-const TOP = 8;
-const PHONE = 4;
+// How many rows To do shows before See all: about one screen from 640px, two of each kind; on a phone one of each and six in all, so the
+// leads to answer and the drives to confirm are both on the first screen (#293).
+const FIT = { each: 2, phoneEach: 1, top: 8, phoneTop: 6 };
 const row = "relative flex min-h-16 items-center gap-3 px-1 py-3 transition-colors has-[>a:hover]:bg-surface";
 
 // Where the day starts: the main jobs in the page header, then what needs doing (each with the button that does it; new leads are in it
@@ -27,14 +27,13 @@ const row = "relative flex min-h-16 items-center gap-3 px-1 py-3 transition-colo
 // `mine`: To do's Everyone | For me. See all opens the To do page, so this page never grows under the reader.
 export default async function Page({ searchParams }: { searchParams: Promise<{ mine?: string }> }) {
   const sp = await searchParams;
-  const { o, tasks, count, late, mine, me, all, leads, rules } = await loadToDo(sp.mine);
+  const { o, tasks, cut, count, late, mine, me, all, leads, rules } = await loadToDo(sp.mine, FIT);
   const cars = all.filter((c) => !isSold(c));
   const today = dublinDay();
   const thisWeek = o.weeks[o.weeks.length - 1];
   // Owners and managers (the team permission) also see the website: the week's visits and who is on it now, read after the first paint.
   const boss = await can("team");
 
-  const shown = tasks.slice(0, TOP);
   // The main jobs, in the page header (#213): the first filled. The quick adds this person may do, as behind the tab bar's + (so under
   // 1024px, where that + shows, not here as well).
   const jobs = QUICK_ADDS.filter(shownTo((await currentMember()).role, await stockSource()));
@@ -111,13 +110,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
           {tasks.length === 0 ? (
             <EmptyState compact icon={<CheckIcon />} title="All done" text="Nothing is waiting on you. New leads and bookings show here as they come in." />
           ) : (
-            // n+5: the rows after PHONE.
-            <div className="max-sm:[&>ul>li:nth-child(n+5)]:hidden">
-              <TaskList label="To do">{shown}</TaskList>
-            </div>
+            <TaskList label="To do">{tasks}</TaskList>
           )}
-          {tasks.length > PHONE && (
-            <div className={`w-fit ${tasks.length > TOP ? "" : "sm:hidden"}`}>
+          {(cut.desk || cut.phone) && (
+            <div className={`w-fit ${cut.desk ? (cut.phone ? "" : "max-sm:hidden") : "sm:hidden"}`}>
               <PanelLink href={`/to-do?mine=${mine ? 1 : 0}`}>See all</PanelLink>
             </div>
           )}

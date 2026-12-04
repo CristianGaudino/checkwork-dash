@@ -3,8 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => ({ get: () => null }) }));
-const { setSpamAction, setStatusAction } = await import("./actions");
-const { leadsStore, statusBack } = await import("@/lib/admin/collections");
+const { addLeadAction, setSpamAction, setStatusAction } = await import("./actions");
+const { customersStore, getSettings, leadsStore, statusBack } = await import("@/lib/admin/collections");
+const { noticesStore } = await import("@/lib/admin/notifications");
+const { adminCars } = await import("@/lib/admin/stock-admin");
+const { forSale } = await import("@/lib/stock/types");
 const { listActivity } = await import("@/lib/admin/activity");
 
 const form = (o: Record<string, string>) => Object.entries(o).reduce((f, [k, v]) => (f.set(k, v), f), new FormData());
@@ -78,5 +81,33 @@ describe("spam (#56)", () => {
     await setSpamAction(won.id, form({ spam: "yes" }));
     await setSpamAction(won.id, form({ spam: "hacked" }));
     expect((await leadsStore.get(won.id))!.status).toBe("won");
+  });
+});
+
+describe("Add a lead (#294)", () => {
+  const base = { name: "Walk In Person", type: "enquiry", source: "Walk-in" };
+  it("needs a name and a phone or an email, and checks each against the lists it offers", async () => {
+    expect((await addLeadAction(undefined, form({ type: "enquiry", source: "Phone" })))?.errors).toMatchObject({ name: "Enter a name", phone: "Add a phone number or an email" });
+    expect((await addLeadAction(undefined, form({ ...base, phone: "087 12" })))?.errors?.phone).toBe("Enter a valid phone number");
+    expect((await addLeadAction(undefined, form({ ...base, email: "not an email" })))?.errors?.email).toBe("Enter a valid email");
+    expect((await addLeadAction(undefined, form({ ...base, email: "a@example.ie", type: "warranty" })))?.errors?.type).toBe("Choose what they want"); // Aftersales' own
+    expect((await addLeadAction(undefined, form({ ...base, email: "a@example.ie", source: "Website" })))?.errors?.source).toBe("Choose how they got in touch");
+    expect((await addLeadAction(undefined, form({ ...base, email: "a@example.ie", carSlug: "no-such-car" })))?.errors).toEqual({ carSlug: "That car is not in stock" });
+  });
+  it("adds the lead with its car, makes their customer once and matches it after, logs it, and tells the salesperson", async () => {
+    const { team } = await getSettings();
+    const car = (await adminCars()).filter(forSale)[0];
+    const phone = "087 555 0101";
+    const r = await addLeadAction(undefined, form({ ...base, phone, type: "trade-in", message: "Wants a price for his Golf", carSlug: car.slug, assignedTo: team[1].name }));
+    const lead = (await leadsStore.get(r!.id!))!;
+    expect(lead).toMatchObject({ status: "new", source: "Walk-in", type: "trade-in", phone, email: "", message: "Wants a price for his Golf", carSlug: car.slug, assignedTo: team[1].name });
+    expect(await logged(lead.id)).toBe("Added a lead");
+    expect((await customersStore.list()).filter((c) => c.phone === phone)).toMatchObject([{ name: "Walk In Person", source: "Walk-in" }]);
+    expect((await noticesStore.list()).find((n) => n.href === `/leads/${lead.id}`)).toMatchObject({ kind: "assigned", for: team[1].name });
+    // The same number again, by phone and with nobody on it: the same customer, a second lead, and the whole team told of it.
+    const again = await addLeadAction(undefined, form({ ...base, phone, source: "Phone", assignedTo: "Somebody Else" }));
+    expect((await leadsStore.get(again!.id!))?.assignedTo).toBeUndefined(); // only someone on the team
+    expect((await customersStore.list()).filter((c) => c.phone === phone)).toHaveLength(1);
+    expect((await noticesStore.list()).find((n) => n.href === `/leads/${again!.id}`)).toMatchObject({ kind: "lead", text: "Car enquiry" });
   });
 });

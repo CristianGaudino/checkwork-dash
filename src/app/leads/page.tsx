@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LeadStatusBadge } from "@/components/admin/badges";
-import { Badge, EmptyState, PageHeader, Segmented, TableFooter, TableToolbar, WhoseSwitch, pageOf, rowButtonStrong, type FilterGroup, type TaskUrgency } from "@/components/admin/kit";
+import { Badge, EmptyState, PageHeader, Segmented, TableFooter, TableToolbar, WhoseSwitch, adminButton, pageOf, rowButtonStrong, type FilterGroup, type TaskUrgency } from "@/components/admin/kit";
 import { Suspense } from "react";
+import { PlusIcon } from "@/components/stock/icons";
 import { Fresh } from "@/components/Tween";
 import { Skeleton, TableBones } from "@/components/admin/Skeleton";
 import { CloseChoices, NextStatusButton, ReachButton, SpamButton } from "@/components/admin/LeadActions";
@@ -67,7 +68,20 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
 
   return (
     <>
-      <PageHeader title="Leads" actions={whose} />
+      <PageHeader
+        title="Leads"
+        actions={
+          // One box, so the header keeps the switch as it is beside the button rather than laying both out as a phone's button grid.
+          <div className="flex flex-wrap items-center gap-2">
+            {whose}
+            {/* A phone call or a walk-in (#294). On a phone the tab bar's + has it too. */}
+            <Link href="/leads/new" className={adminButton}>
+              <PlusIcon className="size-4 shrink-0" />
+              Add a lead
+            </Link>
+          </div>
+        }
+      />
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:*:last:flex-1">
         <Segmented
           label="Leads view"

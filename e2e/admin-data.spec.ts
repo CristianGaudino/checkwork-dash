@@ -48,8 +48,10 @@ test("a data request finds a person by email, including what they booked by phon
   await page.goto("/data-requests");
   await page.getByLabel("Their email or phone number").fill(email.toUpperCase());
   await page.getByRole("button", { name: "Find" }).click();
-  const held = page.getByRole("region", { name: /What we hold: 1 record/ });
+  // The booking, and the lead and customer a desk booking for someone new makes (#294).
+  const held = page.getByRole("region", { name: /What we hold: 3 records/ });
   await expect(held).toContainText("Test drives");
+  await expect(held).toContainText("Leads");
   expect(page.url()).not.toContain("example.com"); // never in the address
   const [file] = await Promise.all([page.waitForEvent("download"), held.getByRole("button", { name: "Download a copy for them" }).click()]);
   const copy = JSON.parse(readFileSync((await file.path())!, "utf8"));
@@ -58,10 +60,10 @@ test("a data request finds a person by email, including what they booked by phon
   await expect(held.getByRole("button", { name: "Erase everything above" })).toBeDisabled();
   await held.getByLabel("I have checked this is the person asking").check();
   await held.getByRole("button", { name: "Erase everything above" }).click();
-  await expect(page.getByRole("status")).toContainText("Erased 1 record.");
+  await expect(page.getByRole("status")).toContainText("Erased 3 records.");
   await page.getByLabel("Their email or phone number").fill(phone);
   await page.getByRole("button", { name: "Find" }).click();
   await expect(page.getByRole("region", { name: "Nothing held" })).toBeVisible();
   await page.goto("/activity?area=customers");
-  await expect(page.getByText("Erased a person's data on request (1 record)").first()).toBeVisible();
+  await expect(page.getByText("Erased a person's data on request (3 records)").first()).toBeVisible();
 });

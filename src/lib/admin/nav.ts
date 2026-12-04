@@ -32,6 +32,7 @@ export const DEALER_NAV: NavItem[] = [
 
 // The quick adds: the Overview's header jobs, which on a phone sit behind the tab bar's + instead.
 export const QUICK_ADDS: NavItem[] = [
+  { href: "/leads/new", label: "Add a lead", icon: "inbox" }, // first: a phone call or a walk-in is the floor's everyday job (#294)
   { href: "/stock/new", label: "Add a car", icon: "car", ours: true }, // synced stock is added on the listing site
   { href: "/test-drives/new", label: "Book a test drive", icon: "calendar" },
   { href: "/marketing/new", label: "New post", icon: "megaphone" },

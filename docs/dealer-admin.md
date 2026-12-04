@@ -171,13 +171,15 @@ code path reaches another dealer's (#3, #4, #6; `src/lib/tenancy/`).
   alerts and reads push (every request, as push always went) and email (the dealer's old morning switch, `notifications.followUps`) from the
   role until the person saves; someone with no record gets their role's. An owner's old choice for a new person (`notifyDefaults`, before
   #150) may still be stored in the settings record; nothing reads it.
-- **The bell is in the app only** (`src/lib/admin/notifications.ts`). A new website request, test drive booking or warranty request,
+- **The bell** (`src/lib/admin/notifications.ts`). A new website request, test drive booking or warranty request,
   a DoneDeal ad taken down, a sync outage (once, as it starts), a lead given to you by someone else, a buyer's WhatsApp reply, a usage
   limit or spend alert (owners and managers), and Checkwork getting your help request. Each has a heading, what happened ("Test drive
   request", "Monthly limit reached"), and a line under it, what it is about: for a lead the contact form's topic and answers as the leads
   list tags them ("Buying, this week, trade-in"), the car, and for a test drive the day and time asked for. The heading of a lead is its
-  kind (`LEAD_TYPE_LABELS`), the same words as the leads list. Never a customer's name, email or phone, so they are not personal data. Read per person; kept 60 days. No email: the lead emails above are the email. Three of them also go to the phone, for those who turned that on
-  (below, "The app on the phone").
+  kind (`LEAD_TYPE_LABELS`), the same words as the leads list. Never a customer's name, email or phone, so they are not personal data. Read per person; kept 60 days. Three of them (a new request, a test drive booking, a lead given to you) also go to the phone, for those
+  who turned that on (below, "The app on the phone"), and by email (#295) to those who keep email on for them: by default the owner for
+  every new request and everyone for a lead given to them. The email is the bell's words and a link, never the customer; it skips an address
+  that already gets the lead emails above, and the demo's made-up `example.com` addresses.
 - **No demo, draft or placeholder labels on the public site.** The demo bar and the dev-only data toggle are the only chrome that says "demo".
 - All names, emails, numbers and figures in the admin are made up. Emails use `example.com`.
 
