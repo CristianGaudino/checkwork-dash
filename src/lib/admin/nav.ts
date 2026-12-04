@@ -41,6 +41,12 @@ export const QUICK_ADDS: NavItem[] = [
 // Whether one person sees an entry, in the menu or among the quick adds: the permission it needs, and stock kept here for one that is `ours`.
 export const shownTo = (role: Role | null, source: StockSource) => (i: NavItem) => (!i.permission || roleCan(role, i.permission)) && !(i.ours && source === "donedeal");
 
+// The tab bar on a phone: the places staff go all day, either side of the + (two each side, so it is dead centre). Test drives, not Stock
+// (#300): drives happen every day, and synced stock is changed on the listing site. One bar for every dealer (one system, no modules):
+// Stock is one tap away in More. `more`: the rest, for the More sheet, in the menu's order.
+export const TABS = ["/", "/leads", "/test-drives"];
+export const tabSplit = (items: NavItem[]) => ({ tabs: items.filter((i) => TABS.includes(i.href)), more: items.filter((i) => !TABS.includes(i.href)) });
+
 // The menu for one person, from the entries they may have: one entry per name, the first, and Switch
 // dealer only for someone at two or more dealers.
 export const menuItems = (allowed: NavItem[], dealers: number): NavItem[] => [

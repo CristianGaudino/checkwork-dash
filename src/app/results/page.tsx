@@ -52,6 +52,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
   // The header says the period only over months: a month is said once, beside its arrows.
   const said = month ? undefined : `The last ${span} months, this one included`;
   const exportHref = month ? `/reports/export?from=${month}&to=${month}` : `/reports/export?period=${span}`;
+  const tools = (
+    <>
+      {whole && <a href={exportHref} download className={adminButtonQuiet}>Export sales</a>}
+      <PrintButton />
+    </>
+  );
   return (
     <>
       {/* Printing leaves out the menu, the demo bar and the controls: the page alone, in the browser's own PDF (the monthly report). */}
@@ -59,12 +65,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
       <PageHeader
         title="Results"
         text={whole ? said : [said, `Your own leads and sales, ${me.name}`].filter(Boolean).join(". ")}
-        actions={
-          <div className="no-print flex flex-wrap gap-2">
-            {whole && <a href={exportHref} download className={adminButtonQuiet}>Export sales</a>}
-            <PrintButton />
-          </div>
-        }
+        // On a phone the figures come first, and Export and Print wait at the foot of the page (#300).
+        actions={<div className="no-print flex flex-wrap gap-2 max-sm:hidden">{tools}</div>}
       />
       <PeriodSwitch base="/results" view={view} months={months} />
       {/* The figures stream in under the controls, so a tap on another period works from the first paint (#109). */}
@@ -73,6 +75,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
           <Figures w={w} view={view} months={months} now={now} name={me.name} whole={whole} />
         </Fresh>
       </Suspense>
+      <div className="no-print flex flex-wrap justify-end gap-2 border-t border-hairline pt-4 sm:hidden">{tools}</div>
     </>
   );
 }

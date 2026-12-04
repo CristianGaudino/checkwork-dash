@@ -17,7 +17,10 @@ import type { loadNotices } from "@/app/notifications/actions";
 export function AdminShell({ title, profile, subtitle, nav, adds, navLabel, openGroups, notices, children }: { title: string; profile: Pick<DealerProfile, "logo" | "siteUrl">; subtitle: string; nav: NavItem[]; adds: NavItem[]; navLabel: string; openGroups: string[]; notices: Promise<Awaited<ReturnType<typeof loadNotices>> | null>; children: React.ReactNode }) {
   return (
     <div className="flex-1 lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
-      <aside className="flex min-w-0 flex-col px-4 pt-4 sm:px-6 lg:sticky lg:top-0 lg:z-30 lg:h-[calc(100dvh-var(--demo-bar-h,0px))] lg:self-start lg:overflow-x-hidden lg:overflow-y-auto lg:border-r lg:border-hairline lg:bg-rail lg:px-0 lg:pt-0">
+      {/* Under 1024px the name and the bell are a bar that stays at the top (#300), so the bell is always in reach: 3.5rem, which is
+          html's scroll-padding-top. Its frosted fill is a layer behind it (before:), never on the aside itself: a backdrop-filter there
+          would make the fixed tab bar inside it fixed to the aside instead of the screen. */}
+      <aside className="sticky top-0 z-30 flex min-w-0 flex-col border-b border-hairline px-4 py-1.5 before:absolute before:inset-0 before:-z-10 before:bg-surface/90 before:backdrop-blur-xl reduce-transparency:before:bg-surface reduce-transparency:before:backdrop-blur-none sm:px-6 lg:border-b-0 lg:before:hidden lg:h-[calc(100dvh-var(--demo-bar-h,0px))] lg:self-start lg:overflow-x-hidden lg:overflow-y-auto lg:border-r lg:border-hairline lg:bg-rail lg:px-0 lg:py-0">
         <div className="flex items-center justify-between gap-2 lg:pb-3 lg:pl-6 lg:pr-3 lg:pt-5">
           {/* The dealer's own logo (the public site's, light and dark), in a box that keeps its shape: a wide wordmark or a square crest.
               Its name is the logo's text for screen readers and shows on hover, so a long name is never cut short. */}

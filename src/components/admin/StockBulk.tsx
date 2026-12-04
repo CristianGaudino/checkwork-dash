@@ -119,7 +119,7 @@ export function StockBulk({ canDelete }: { canDelete: boolean }) {
 
   return (
     <>
-      <form id={FORM} onSubmit={(e) => (e.preventDefault(), amountOk && askOf("price"))} hidden={count === 0} className="z-30 sm:sticky sm:top-2 flex flex-col gap-3 rounded-card border border-accent bg-card p-4 shadow-lift lg:top-[5.5rem]">
+      <form id={FORM} onSubmit={(e) => (e.preventDefault(), amountOk && askOf("price"))} hidden={count === 0} className="z-30 sm:sticky sm:top-[4rem] flex flex-col gap-3 rounded-card border border-accent bg-card p-4 shadow-lift lg:top-[5.5rem]">
       <div className="flex flex-wrap items-center gap-2">
         <p aria-live="polite" className="mr-auto flex min-w-0 flex-col">
           <span className="font-semibold">{count > 0 && `${cars} selected`}</span>

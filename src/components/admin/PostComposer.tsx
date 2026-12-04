@@ -5,7 +5,8 @@ import { Field, adminButton, adminButtonQuiet, adminInput } from "@/components/a
 import { CarPicker } from "@/components/admin/CarPicker";
 import { Select } from "@/components/Select";
 import { Stepper, useStepFade, useStepHeading } from "@/components/leads/Stepper";
-import { CalendarIcon, CheckIcon } from "@/components/stock/icons";
+import { CalendarIcon, CheckIcon, EyeIcon } from "@/components/stock/icons";
+import { Sheet } from "@/components/Sheet";
 import { CropIcon, PhotoEditor } from "@/components/admin/PhotoEditor";
 import type { CarCard } from "@/lib/admin/car-cards";
 import { AD_PLATFORMS, AD_PLATFORM_LABELS, FORMATS_FOR, FORMAT_LABELS, FORMAT_LIMITS, LAYOUT_LABELS, NETWORKS, POST_LIMITS, PUBLISH_MODE, STORY_LAYOUTS, type Network, type PostFormat, type StoryLayout } from "@/lib/admin/networks";
@@ -34,7 +35,7 @@ const chip = (on: boolean) => `inline-flex min-h-11 items-center gap-2 rounded-f
 
 // A post (and its ad) in four steps, one per screen on a phone: pick the car from photo cards, pick where it goes (Facebook and Instagram
 // together, #301: one post for each, saved as their own records, as the networks, the calendar and the figures count them), edit the
-// suggested text and photos, then choose when. The preview sits beside the steps on a wide screen and comes in the last step on a phone. Every field stays in
+// suggested text and photos, then choose when. The preview sits beside the steps on a wide screen; on a phone it comes in the last step, and behind Preview before it. Every field stays in
 // one form, so going back keeps what was typed; `action` is a server action and validates every field. With `post` it opens filled in from
 // that saved post, on its words and photos, and saving updates it.
 export function PostComposer({ cars, initialSlug, initialFormat = "post", initialLayout, post, library, action, load }: { cars: CarCard[]; initialSlug: string; initialFormat?: PostFormat; initialLayout?: StoryLayout; post?: ComposerPost; library: LibraryFile[]; action: (data: FormData) => void | Promise<void>; load: (slug: string) => Promise<ComposerCar | null> }) {
@@ -96,6 +97,15 @@ export function PostComposer({ cars, initialSlug, initialFormat = "post", initia
     if (next[0] && !FORMATS_FOR[next[0]].includes(format)) setFormat("post");
     setChosen(null);
   };
+
+  // One preview for each network it goes on, with that network's own words: beside the steps on a wide screen, in the last step and
+  // behind Preview on a phone.
+  const previews = networks.map((n) => (
+    <div key={n} className="flex flex-col gap-2 px-4">
+      {networks.length > 1 && <p className="text-meta text-text-2">On {n}</p>}
+      <PostPreview network={n} format={format} layout={layout} text={textFor(n)} photos={photos} video={clip || undefined} title={picked?.title ?? ""} price={car?.price} was={car?.was} />
+    </div>
+  ));
 
   return (
     <form action={action} className="grid grid-cols-1 gap-6 wide:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] wide:grid-rows-[auto_1fr]">
@@ -261,13 +271,7 @@ export function PostComposer({ cars, initialSlug, initialFormat = "post", initia
           before it is sent. */}
       <figure aria-label="Preview" className={`${step === 3 ? "flex" : "hidden"} ${slug ? "wide:flex" : "wide:hidden"} min-w-0 flex-col gap-4 self-start overflow-hidden rounded-card border border-hairline bg-card pb-4 wide:sticky wide:top-24 wide:col-start-2 wide:row-span-2 wide:row-start-1`}>
         <figcaption className="flex items-center gap-1.5 px-4 pt-3 text-meta font-medium"><BrandIcon name={networks.join(" ")} />{networks.join(" and ")}{format !== "post" && ` ${FORMAT_LABELS[format].toLowerCase()}`}</figcaption>
-        {/* One preview for each network it goes on, with that network's own words. */}
-        {networks.map((n) => (
-          <div key={n} className="flex flex-col gap-2 px-4">
-            {networks.length > 1 && <p className="text-meta text-text-2">On {n}</p>}
-            <PostPreview network={n} format={format} layout={layout} text={textFor(n)} photos={photos} video={clip || undefined} title={picked?.title ?? ""} price={car?.price} was={car?.was} />
-          </div>
-        ))}
+        {previews}
       </figure>
 
       {/* Step 1 has no buttons (picking a car moves on), so nothing here either. */}
@@ -313,6 +317,23 @@ export function PostComposer({ cars, initialSlug, initialFormat = "post", initia
 
         {/* Bottom right, the main button right-most, where a thumb and the eye end up. */}
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-hairline pt-4">
+          {/* On a phone the post is seen before the last step too (#300): Preview opens it in a sheet, on the left, away from Next. */}
+          {car && step > 0 && step < STEPS.length - 1 && (
+            <span className="mr-auto wide:hidden">
+              <Sheet
+                title="Preview"
+                closeLabel="Close"
+                trigger={(open) => (
+                  <button type="button" aria-haspopup="dialog" onClick={open} className={`${adminButtonQuiet} px-3`}>
+                    <EyeIcon className="size-4 shrink-0" />
+                    Preview
+                  </button>
+                )}
+              >
+                <div className="flex flex-col gap-4 overflow-y-auto pb-[calc(1.5rem+env(safe-area-inset-bottom))]">{previews}</div>
+              </Sheet>
+            </span>
+          )}
           <button type="button" onClick={() => setStep(step - 1)} className={adminButtonQuiet}>
             Back
           </button>

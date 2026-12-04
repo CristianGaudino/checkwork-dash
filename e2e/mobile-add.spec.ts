@@ -22,7 +22,7 @@ test("on a phone the + opens the quick adds, each reaching its page, and the Ove
   const slots = tabBar(page).locator(":scope > ul > li");
   await expect(slots).toHaveCount(5);
   await expect(slots.nth(2).getByRole("button", { name: "Add" })).toBeVisible();
-  await expect(slots.locator(":scope > a, :scope > button")).toHaveText(["Overview", "Leads", "", "Stock", "More"]);
+  await expect(slots.locator(":scope > a, :scope > button")).toHaveText(["Overview", "Leads", "", "Test drives", "More"]);
   const plus = (await add.boundingBox())!;
   const width = page.viewportSize()!.width;
   expect(Math.abs(plus.x + plus.width / 2 - width / 2)).toBeLessThanOrEqual(2);
@@ -48,7 +48,7 @@ test("on a phone the + opens the quick adds, each reaching its page, and the Ove
   await expect(add).toBeFocused();
 });
 
-test("Test drives is in More, which is marked on its pages", async ({ page }) => {
+test("Stock is in More, which is marked on its pages; the Test drives tab is marked on its own (#300)", async ({ page }) => {
   await page.goto("/");
   const more = tabBar(page).getByRole("button", { name: "More" });
   const sheet = page.getByRole("dialog", { name: "More" });
@@ -56,11 +56,12 @@ test("Test drives is in More, which is marked on its pages", async ({ page }) =>
     await more.click();
     await expect(sheet).toBeVisible({ timeout: 1000 });
   }).toPass();
-  await sheet.getByRole("link", { name: "Test drives", exact: true }).click();
-  await expect(page).toHaveURL(/\/test-drives$/);
+  await sheet.getByRole("link", { name: "Stock", exact: true }).click();
+  await expect(page).toHaveURL(/\/stock$/);
   await expect(more).toHaveAttribute("aria-current", "page");
   await page.goto("/test-drives/new");
-  await expect(more).toHaveAttribute("aria-current", "page");
+  await expect(tabBar(page).getByRole("link", { name: "Test drives" })).toHaveAttribute("aria-current", "page");
+  await expect(more).not.toHaveAttribute("aria-current", "page");
 });
 
 test("with stock synced from DoneDeal the + has no Add a car", async ({ page, context }) => {

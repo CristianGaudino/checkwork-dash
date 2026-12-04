@@ -17,6 +17,7 @@ import { askedCar } from "@/lib/leads/journey";
 import { forSale } from "@/lib/stock/types";
 import { assignDriveAction } from "../actions";
 import { ContactButtons } from "@/components/admin/ContactButtons";
+import { ContactBar } from "@/components/admin/ContactBar";
 
 export const metadata = { title: "Test drive" };
 
@@ -36,7 +37,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const team = salesTeam(settings.team);
   return (
     <>
-      <PageHeader title={d.name} text={`${d.carTitle}, ${fmtDateTime(d.startsAt)}`} back={{ href: "/test-drives", label: "Test drives" }} actions={<ContactButtons phone={d.phone} email={d.email || undefined} />} />
+      <PageHeader title={d.name} text={`${d.carTitle}, ${fmtDateTime(d.startsAt)}`} back={{ href: "/test-drives", label: "Test drives" }} actions={<ContactBar bar={<ContactButtons phone={d.phone} email={d.phone ? undefined : d.email || undefined} />}><ContactButtons phone={d.phone} email={d.email || undefined} /></ContactBar>} />
       <div className="grid grid-cols-1 gap-6 wide:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="flex min-w-0 flex-col gap-6">
           {/* Read first; Change time opens the free times in the house dialog (#141). */}

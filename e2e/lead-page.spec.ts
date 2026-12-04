@@ -82,3 +82,31 @@ test.describe("on a laptop", () => {
     await expect(page.getByTestId("toast")).toContainText("at 10:30");
   });
 });
+
+// #300: on a phone, Call and WhatsApp stay in reach once the header's buttons scroll away, in a strip over the tab bar, and the bell in
+// the top bar stays at the top of the screen.
+test("on a phone, scrolled down a lead, Call and WhatsApp sit over the tab bar and the bell stays at the top", async ({ page }) => {
+  await addLead(page, `Bar Reach ${Date.now() % 100000}`);
+  const bar = page.locator("[data-contact-bar]");
+  await expect(bar).toBeHidden(); // the header's own buttons are in view
+  await page.getByRole("heading", { name: "Notes" }).scrollIntoViewIfNeeded();
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await expect(bar).toBeVisible();
+  await expect(bar.getByRole("link", { name: "Call" })).toHaveAttribute("href", /^tel:/);
+  await expect(bar.getByRole("link", { name: /^WhatsApp/ })).toHaveAttribute("href", /^https:\/\/wa\.me\//);
+  await expect(bar.getByRole("link", { name: "Email" })).toHaveCount(0); // Email stays in the header: the strip is for a quick call
+  // Above the tab bar, never under it, and nothing lies over its buttons.
+  const tabs = (await page.getByRole("navigation", { name: "Dealer dashboard" }).boundingBox())!;
+  const strip = (await bar.boundingBox())!;
+  expect(strip.y + strip.height).toBeLessThanOrEqual(tabs.y + 1);
+  const call = (await bar.getByRole("link", { name: "Call" }).boundingBox())!;
+  const hit = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("a")?.textContent, { x: call.x + call.width / 2, y: call.y + call.height / 2 });
+  expect(hit).toBe("Call");
+  // The bell is still at the top of the screen.
+  const bell = (await page.getByRole("button", { name: /^Notifications/ }).boundingBox())!;
+  expect(bell.y).toBeGreaterThanOrEqual(0);
+  expect(bell.y).toBeLessThan(56);
+  // Back at the top, the header's buttons are there again and the strip goes.
+  await page.evaluate(() => scrollTo(0, 0));
+  await expect(bar).toBeHidden();
+});

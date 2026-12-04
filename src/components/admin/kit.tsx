@@ -234,6 +234,11 @@ export function sortRows<T>(rows: T[], columns: Column<T>[], sp: { sort?: string
   });
   return { rows: sorted, sort };
 }
+// A table that leaves columns out on a smaller screen says so there (#300), up to the widest screen that still leaves one out. Only up to
+// a laptop (lg): a column kept for a very wide screen (Mileage on Stock) is not missed at 1280px. Nor the tick boxes (`picking`), which
+// a phone has behind Select.
+const MORE_NOTE = { sm: "sm:hidden", md: "md:hidden", lg: "lg:hidden" } as const;
+export const moreNote = (columns: { hide?: keyof typeof HIDE }[]): string | undefined => (["lg", "md", "sm"] as const).filter((b) => columns.some((c) => c.hide === b)).map((b) => MORE_NOTE[b])[0];
 const colClass = (c: Column<unknown>) => `${c.hide ? HIDE[c.hide] : ""} ${c.nowrap || c.align === "right" ? "whitespace-nowrap" : ""}`;
 
 // The dealer's tables: every other row filled, so a long list is easy to follow across; 48px rows; numbers on the right in even figures.
@@ -244,6 +249,7 @@ const colClass = (c: Column<unknown>) => `${c.hide ? HIDE[c.hide] : ""} ${c.nowr
 export function DataTable<T>({ columns, rows, rowKey, empty, bare = false, linkRows = false, label, sort }: { columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string; empty?: React.ReactNode; bare?: boolean; linkRows?: boolean; label?: string; sort?: Sort }) {
   const frame = bare ? "" : card;
   if (rows.length === 0) return <div className={frame}>{empty ?? <EmptyState title="Nothing here yet" />}</div>;
+  const note = moreNote(columns);
   return (
     // Focusable, so a keyboard user can scroll it sideways on a phone.
     <div tabIndex={0} aria-label={label} className={`${frame} overflow-x-auto`}>
@@ -277,6 +283,7 @@ export function DataTable<T>({ columns, rows, rowKey, empty, bare = false, linkR
           ))}
         </tbody>
       </table>
+      {note && <p className={`border-t border-hairline px-4 py-2 text-meta text-text-2 ${note}`}>More on a bigger screen</p>}
     </div>
   );
 }
@@ -516,12 +523,12 @@ export function TaskList({ children, label }: { children: React.ReactNode; label
 // `className`: which screens the row shows on, when a list shows fewer rows on a phone (the Overview's To do).
 export function Task({ title, detail, href, action, icon, mark, urgency = "info", count, className = "" }: { title: string; detail?: React.ReactNode; href?: string; action?: React.ReactNode; icon?: React.ReactNode; mark?: React.ReactNode; urgency?: TaskUrgency; count?: number; className?: string }) {
   return (
-    // On a phone the buttons always take their own line under the words, at the row's right edge as on a laptop (#126), so a name is never
-    // squeezed and every row's buttons line up on the right.
+    // The buttons sit beside the words at the row's right edge, on a phone too (#300), so a phone shows more to-dos a screen; only when
+    // the words would be squeezed under 8rem do they take their own line under them, still on the right, so every row's buttons line up.
     <li className={`relative flex min-h-16 flex-wrap items-center gap-x-3 gap-y-2 py-3 pl-4 pr-1 transition-colors has-[>a:hover]:bg-surface ${className}`}>
       <span aria-hidden="true" className={`absolute inset-y-3 left-0 w-1 rounded-full ${TASK_MARK[urgency]}`} />
       {icon && <span aria-hidden="true" className={`hidden size-10 shrink-0 place-items-center sm:grid rounded-control bg-row-alt text-text-2 [&>svg]:size-5`}>{icon}</span>}
-      <span className="flex min-w-[min(12rem,100%)] flex-1 flex-col">
+      <span className="flex min-w-[min(8rem,100%)] flex-1 flex-col sm:min-w-[min(12rem,100%)]">
         <span className={`font-medium ${mark ? "inline-flex items-center gap-1.5" : ""}`}>
           {mark}
           {count !== undefined && <span className="mr-1.5 tabular-nums">{fmtNum(count)}</span>}
@@ -530,7 +537,7 @@ export function Task({ title, detail, href, action, icon, mark, urgency = "info"
         {detail && <span className="text-meta text-text-2">{detail}</span>}
       </span>
       {href && <Link href={href} aria-label={count !== undefined ? `${count} ${title}` : title} className="absolute inset-0" />}
-      {action && <span className="relative z-10 flex max-w-full shrink-0 flex-wrap justify-end gap-2 max-sm:basis-full sm:ml-auto sm:shrink">{action}</span>}
+      {action && <span className="relative z-10 ml-auto flex max-w-full shrink flex-wrap justify-end gap-2">{action}</span>}
     </li>
   );
 }
