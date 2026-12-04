@@ -5,7 +5,7 @@ import { z } from "zod";
 import { logActivity } from "@/lib/admin/activity";
 import { addDays, dublinDay, fmtDate, isIsoDay } from "@/lib/admin/format";
 import { HAND_SOURCES, SALES_LEAD_TYPES, isOpenLead } from "@/lib/admin/leads";
-import { CLOSE_REASONS, LEAD_STATUSES, LOST_REASONS, canClose, getSettings, leadStatusLabel, leadStatusSteps, leadsStore, statusBack, type Lead, type LeadType } from "@/lib/admin/collections";
+import { CLOSE_REASONS, LEAD_STATUSES, LOST_REASONS, canClose, getSettings, leadStatusLabel, leadStatusSteps, leadsStore, statusBack, type Lead, type LeadType, salesTeam } from "@/lib/admin/collections";
 import { appendNote, changeNote } from "@/lib/admin/notes";
 import { leadLine, notify } from "@/lib/admin/notifications";
 import { currentMember } from "@/lib/permissions";
@@ -103,8 +103,9 @@ export async function assignLeadAction(id: string, data: FormData) {
   const lead = await leadsStore.get(id);
   if (!lead) return;
   const { team } = await getSettings();
-  const to = team.some((t) => t.name === name) ? name : undefined;
-  if (name && !to) return { error: `${name} is no longer on the team.` }; // a stale page: never take the lead off its person by mistake
+  const to = salesTeam(team).includes(name) ? name : undefined;
+  // A stale page: never take the lead off its person by mistake. Finance are on the team but take no leads (#302).
+  if (name && !to) return { error: team.some((t) => t.name === name) ? `${name} is in Finance, who are not given leads.` : `${name} is no longer on the team.` };
   if (to === lead.assignedTo) return;
   if (!(await leadsStore.update(id, (l) => ({ ...l, assignedTo: to })))) return;
   await logActivity("leads", to ? `Gave the lead to ${to}` : `Took the lead off ${lead.assignedTo}`, ref(id));
@@ -184,7 +185,7 @@ export async function addLeadAction(_prev: AddLeadState, data: FormData): Promis
   const car = d.carSlug ? askedCar(await adminCars(), d.carSlug) : undefined;
   if (d.carSlug && !car) return { errors: { carSlug: "That car is not in stock" } };
   const [{ team }, me] = await Promise.all([getSettings(), currentMember()]);
-  const assignedTo = team.some((t) => t.name === d.assignedTo) ? d.assignedTo : undefined; // only someone on the team
+  const assignedTo = salesTeam(team).includes(d.assignedTo) ? d.assignedTo : undefined; // only someone on the team, not Finance
   const { lead } = await addHandLead({ name: d.name, phone: d.phone, email: d.email ?? "", type: d.type, message: d.message, source: d.source, carSlug: car?.slug, carTitle: car && carName(car), assignedTo, status: "new" }, me.name);
   revalidatePath("/leads");
   revalidatePath("/customers");

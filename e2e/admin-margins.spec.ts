@@ -106,6 +106,6 @@ test("a bad cost stops the save and says why", async ({ page, context }) => {
   await page.getByLabel("Price (€)", { exact: true }).fill("19950");
   await page.getByLabel("Cost price (€)").fill("-5");
   await page.getByRole("button", { name: "Add car" }).click();
-  await expect(page.getByText("Enter the cost in whole euros")).toBeVisible();
+  await expect(page.getByText("The amount can't be below zero")).toBeVisible(); // as every money box says it (#297)
   await expect(page).toHaveURL(/\/stock\/new$/); // not saved, so nothing was added to the stock
 });

@@ -6,12 +6,16 @@ test("a claim opens from a customer's purchase, in cover, and moves to Booked in
   await page.goto("/customers/cust-300");
   const purchases = page.getByRole("region", { name: "Purchases" });
   await expect(purchases).toContainText("warranty until");
+  const name = (await page.getByRole("heading", { level: 1 }).textContent())!;
   await purchases.getByRole("link", { name: "Open a claim" }).first().click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Open a claim");
   await page.getByLabel("The fault").fill("Engine light on since Monday");
   await page.getByRole("button", { name: "Open the claim" }).click();
   await expect(page).toHaveURL(/\/aftersales\/claim-/);
   await expect(page.getByRole("region", { name: "The fault" })).toContainText("Engine light on since Monday");
+  // Titled by the customer, with the ways to reach them in the header (#302).
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+  await expect(page.getByRole("main").getByRole("link", { name: /^(Call|Email)$/ }).first()).toBeVisible();
   await expect(page.getByText("In cover", { exact: true })).toBeVisible();
   const status = page.getByRole("combobox", { name: "Status" }); // a drop-down of the stages, not a block of chips (#141); the browser's (#298)
   await status.selectOption({ label: "Booked in" });

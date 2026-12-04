@@ -2,7 +2,7 @@ import { dealerProfile } from "@/lib/tenancy/current";
 import { BookDriveForm } from "@/components/admin/AddDriveForm";
 import { PageHeader } from "@/components/admin/kit";
 import { carCards } from "@/lib/admin/car-cards";
-import { drivesStore, getSettings, leadsStore } from "@/lib/admin/collections";
+import { drivesStore, getSettings, leadsStore, salesTeam } from "@/lib/admin/collections";
 import { slotData } from "@/lib/admin/drives";
 import { adminCars } from "@/lib/admin/stock-admin";
 import { askedCar } from "@/lib/leads/journey";
@@ -25,7 +25,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   return (
     <>
       <PageHeader title="Book a test drive" back={{ href: "/test-drives", label: "Test drives" }} />
-      <BookDriveForm cars={carCards(onSale)} team={settings.team.map((t) => t.name)} me={me.name} slots={{ ...slotData(drives, hours), windowMin: settings.driveSlotMinutes }} initialCar={(typeof sp.car === "string" ? sp.car : undefined) ?? askedCar(cars, from?.carSlug)?.slug ?? from?.carSlug ?? ""} person={from && { leadId: lead?.id, name: from.name, phone: from.phone, email: from.email }} />
+      <BookDriveForm cars={carCards(onSale)} team={salesTeam(settings.team)} me={me.name} slots={{ ...slotData(drives, hours), windowMin: settings.driveSlotMinutes }} initialCar={(typeof sp.car === "string" ? sp.car : undefined) ?? askedCar(cars, from?.carSlug)?.slug ?? from?.carSlug ?? ""} person={from && { leadId: lead?.id, name: from.name, phone: from.phone, email: from.email }} />
     </>
   );
 }

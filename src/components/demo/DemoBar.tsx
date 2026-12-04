@@ -1,31 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useId, useState, useSyncExternalStore } from "react";
-import { THEME_KEY, type Theme } from "@/lib/demo";
+import { useCallback, useId, useState } from "react";
+import { setTheme, useTheme } from "@/components/ThemeSwitch";
 import { setDealerRole, setDemoStockSource, useDealerRole } from "@/lib/demo-role";
 import { useDealerFacts } from "@/components/DealerFacts";
 import { ROLES, type Role } from "@/lib/permission-rules";
 import { ChevronDownIcon, SlidersIcon } from "@/components/stock/icons";
 import { popIn, press } from "@/components/ui";
-
-// The theme lives on <html data-theme>; this watches that attribute, so the button is right on first paint and after any change.
-function subscribe(cb: () => void) {
-  const o = new MutationObserver(cb);
-  o.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  return () => o.disconnect();
-}
-const read = (): Theme => (document.documentElement.dataset.theme === "dark" ? "dark" : "light");
-
-function setTheme(t: Theme) {
-  if (t === "dark") document.documentElement.dataset.theme = "dark";
-  else delete document.documentElement.dataset.theme;
-  try {
-    localStorage.setItem(THEME_KEY, t);
-  } catch {
-    // Private window or blocked storage: the choice lasts for this page view only.
-  }
-}
 
 // The page keeps room for whichever form of the bar is showing (--demo-bar-h): the whole bar from 640px, the pill and its gap on a phone.
 // Hidden (display: none) forms report nothing, so the two never fight.
@@ -50,7 +32,7 @@ function useRoomFor(extra: number) {
 export function DemoBar({ demo, donedeal }: { demo: boolean; donedeal: boolean }) {
   const router = useRouter();
   const { listingSite } = useDealerFacts();
-  const theme = useSyncExternalStore(subscribe, read, () => "light" as Theme);
+  const theme = useTheme();
   const dealerRole = useDealerRole();
   const [open, setOpen] = useState(false); // mirrors the popover, for the chevron and aria-expanded
   const panelId = useId();

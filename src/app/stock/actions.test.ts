@@ -18,7 +18,7 @@ vi.mock("next/headers", () => ({
 const { addCarPhotoAction, carPhotoAction, dropPriceAction, undoDropAction, removePrepAction, savePrepAction, bulkStockAction, deleteCarAction, endReservationAction, recordSaleAction, reserveAction, saveCarAction, saveCostAction, setListingAction, toggleSoldAction, undoSaleAction, withdrawnAction } = await import("./actions");
 const { claimsStore, costsStore, customersStore, leadsStore, prepStore, reservationsStore, salesStore } = await import("@/lib/admin/collections");
 const { carCosts } = await import("@/lib/admin/costs");
-const { BAD_COST } = await import("@/lib/admin/margins");
+
 const { adminCar, adminCars, saveCar } = await import("@/lib/admin/stock-admin");
 const { suggestedDrop } = await import("@/lib/admin/overview");
 const { isReduced } = await import("@/lib/stock/types");
@@ -42,7 +42,8 @@ describe("stock synced from DoneDeal", () => {
     role = "Finance";
     expect((await saveCostAction(car.id, undefined, form("12345")))?.saved).toBeTruthy(); // saved in place, no redirect
     expect((await costsStore.get(car.id))?.costEur).toBe(12345);
-    expect((await saveCostAction(car.id, undefined, form("-500")))?.error).toBe(BAD_COST); // said, not silently dropped
+    expect((await saveCostAction(car.id, undefined, form("-500")))?.error).toBe("The amount can't be below zero"); // said, not silently dropped, as euros() says it
+    expect((await saveCostAction(car.id, undefined, form("12,500")))?.error).toBe("Enter the cost in whole euros, like 12500.");
     expect((await costsStore.get(car.id))?.costEur).toBe(12345); // a bad figure saves nothing
   });
 

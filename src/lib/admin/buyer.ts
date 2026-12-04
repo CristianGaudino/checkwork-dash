@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { EMAIL_INVALID } from "@/lib/copy";
 import { LIMITS, tooLong } from "@/lib/leads/constants";
-import { customersStore, getSettings } from "./collections";
+import { customersStore, getSettings, salesTeam } from "./collections";
 import { newId } from "./ids";
 
 // The buyer, on a sale or a deposit: a customer already on file, or a new one made from a name and a phone or an email.
@@ -17,7 +17,7 @@ export const buyerFields = {
 type Buyer = { salesperson?: string; customerId?: string; name?: string; email?: string; phone?: string };
 export async function buyerOf(d: Buyer, source: string): Promise<{ customerId: string; salesperson?: string } | { errors: Record<string, string> }> {
   const { team } = await getSettings();
-  const salesperson = team.some((t) => t.name === d.salesperson) ? d.salesperson : undefined;
+  const salesperson = d.salesperson && salesTeam(team).includes(d.salesperson) ? d.salesperson : undefined;
   if (d.customerId && (await customersStore.get(d.customerId))) return { customerId: d.customerId, salesperson };
   if (!d.name) return { errors: { name: "Choose a customer, or enter the new customer's name" } };
   if (!d.email && !d.phone) return { errors: { phone: "Enter a phone number or an email" } };

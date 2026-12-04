@@ -1,5 +1,5 @@
 import { EmptyState, Meter } from "@/components/admin/kit";
-import { BrandIcon, brandsIn } from "@/components/admin/BrandIcon";
+import { BrandIcon, SourceIcon, brandsIn } from "@/components/admin/BrandIcon";
 import { fmtCompact } from "@/lib/admin/format";
 
 // Charts drawn by hand in SVG and HTML: no library, nothing to load. Colours come from the tokens, so both themes work. Each chart
@@ -65,17 +65,18 @@ export function AreaChart({ data, summary, format = fmtCompact, empty = "No sale
 }
 
 // Horizontal bars with the number beside each. `of` is what a full bar means (the biggest value by default).
-export function BarList({ items, of, format = fmtCompact }: { items: { label: string; value: number; note?: string }[]; of?: number; format?: (n: number) => string }) {
+// `sources`: the labels are lead sources, each with its mark (SourceIcon), network or not.
+export function BarList({ items, of, format = fmtCompact, sources = false }: { items: { label: string; value: number; note?: string }[]; of?: number; format?: (n: number) => string; sources?: boolean }) {
   const full = of ?? Math.max(1, ...items.map((i) => i.value));
   // A list with any network's mark keeps a mark's room on every row, so Website and Phone start where WhatsApp does.
-  const marks = items.some((i) => brandsIn(i.label).length > 0);
+  const marks = sources || items.some((i) => brandsIn(i.label).length > 0);
   return (
     <ul className="flex flex-col gap-3">
       {items.map((i, index) => (
         <li key={i.label} className="flex flex-col gap-1">
           {/* The figure wraps under the label, on the right, only when both cannot share a line (large text). */}
           <div className="flex flex-wrap items-center justify-between gap-x-3 text-body">
-            <span className="inline-flex min-w-0 flex-1 basis-[min(6rem,100%)] items-center gap-1.5">{marks ? <span className="inline-flex min-w-4 shrink-0"><BrandIcon name={i.label} /></span> : null}{i.label}<span className="sr-only">:</span></span>
+            <span className="inline-flex min-w-0 flex-1 basis-[min(6rem,100%)] items-center gap-1.5">{marks ? <span className="inline-flex min-w-4 shrink-0">{sources ? <SourceIcon name={i.label} /> : <BrandIcon name={i.label} />}</span> : null}{i.label}<span className="sr-only">:</span></span>
             <span className="ml-auto max-w-full shrink-0 text-right font-semibold tabular-nums">
               {format(i.value)}
               {/* The comma for a screen reader, so "75, 32 won" is never heard as one number. */}

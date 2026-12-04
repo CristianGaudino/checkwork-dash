@@ -5,7 +5,7 @@ import { CallButton, ReachButton } from "@/components/admin/LeadActions";
 import { firstReplies } from "@/lib/leads/first-replies";
 import { DriveSteps } from "@/components/admin/DriveSteps";
 import { carCosts } from "@/lib/admin/costs";
-import { claimsStore, drivesStore, getSettings, leadsStore, reservationsStore, reviewsStore, salesStore, type Lead } from "@/lib/admin/collections";
+import { claimsStore, drivesStore, getSettings, leadsStore, reservationsStore, reviewsStore, salesStore, salesTeam, type Lead } from "@/lib/admin/collections";
 import { can, currentMember } from "@/lib/permissions";
 import { dublinDay, fmtAgoOn, fmtDateTime, fmtDay, plural } from "@/lib/admin/format";
 import { overview } from "@/lib/admin/overview";
@@ -88,7 +88,7 @@ export async function loadToDo(mineParam: string | undefined, fit: Fit = EVERY) 
             <Task key={`follow-${l.id}`} className={cls} urgency={urgency} icon={<PhoneIcon />} title={`Follow up with ${l.name}`} detail={[whose(l.assignedTo), l.followUpOn! < today ? `was due ${fmtDay(l.followUpOn!, "dayMonth")}` : "due today", about(l)].filter(Boolean).join(" · ")} href={`/leads/${l.id}`} action={<CallButton phone={l.phone} name={l.name} />} />
           ), "lead to answer", "leads to answer", a.href, a.urgency);
       case "drives":
-        return kind(a.key, o.toConfirm, (d, cls) => <Task key={`drive-${d.id}`} className={cls} urgency="soon" icon={<CalendarIcon />} title={`${d.name} asked for a test drive`} detail={`${who(d.assignedTo)} · ${d.carTitle} · ${fmtDateTime(d.startsAt)}`} href={`/test-drives/${d.id}`} action={<DriveSteps drive={d} team={settings.team.map((t) => t.name)} me={me.name} />} />, "test drive to confirm", "test drives to confirm", a.href, "soon");
+        return kind(a.key, o.toConfirm, (d, cls) => <Task key={`drive-${d.id}`} className={cls} urgency="soon" icon={<CalendarIcon />} title={`${d.name} asked for a test drive`} detail={`${who(d.assignedTo)} · ${d.carTitle} · ${fmtDateTime(d.startsAt)}`} href={`/test-drives/${d.id}`} action={<DriveSteps drive={d} team={salesTeam(settings.team)} me={me.name} />} />, "test drive to confirm", "test drives to confirm", a.href, "soon");
       case "sales":
         return kind(a.key, o.unrecorded, (c, cls) => <Task key={`sale-${c.id}`} className={cls} urgency="soon" icon={<ReceiptIcon />} title={`Add sale details for the ${c.year} ${c.make} ${c.model}`} detail={`Sold ${fmtDay(c.soldAt!, "dayMonth")}, no buyer or price yet`} action={<Link href={`/stock/${c.id}/sale`} aria-label={`Add sale details: ${c.year} ${c.make} ${c.model}`} className={rowButtonStrong}>Add sale details</Link>} />, "sold car with no sale recorded", "sold cars with no sale recorded", a.href, "soon");
       default: {

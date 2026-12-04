@@ -5,7 +5,8 @@ vi.mock("server-only", () => ({}));
 const { DRIVE_NEXT, clashes, drivePhoneError, filterDrives, linked, parseDriveOutcome, parseDriveStatus, samePerson, seededSlot, settleSeededDrive, slotData, upcomingFirst, waitingDrives } = await import("./drives");
 const { demoDrives } = await import("./collections");
 const { dublinDateTime } = await import("./format");
-const { inDriveHours } = await import("@/lib/leads/constants");
+const { driveTimes, inDriveHours } = await import("@/lib/leads/constants");
+const { firstOpen } = await import("./slots");
 type D = import("./collections").TestDrive;
 
 const at = (day: number, hour: number) => new Date(2026, 10, day, hour, 0).getTime();
@@ -23,6 +24,24 @@ describe("test drive agenda", () => {
     expect(clashes(list, "ford-focus-2019-12", at(10, 11)).map((d) => d.id)).toEqual(["a"]);
     expect(clashes(list, "ford-focus-2018-112", at(10, 11))).toEqual([]); // another car whose id ends the same way
     expect(slotData(list, DEMO_PROFILE.hours, undefined, at(9, 9)).taken["12"]).toEqual([dublinDateTime(at(10, 11))]);
+  });
+  // Settings, Business, opening hours are what the desk's slot picker offers (#302): one rule, driveTimes, for the days and the times.
+  it("offers the dealer's own business hours: their open days only, from opening until an hour before closing", () => {
+    const hours = [
+      { day: "Monday" }, // closed
+      ...["Tuesday", "Wednesday", "Thursday", "Friday"].map((day) => ({ day, opens: "09:00", closes: "17:30" })),
+      { day: "Saturday", opens: "10:00", closes: "13:00" },
+      { day: "Sunday", opens: "12:00", closes: "14:00" },
+    ];
+    const now = Date.UTC(2026, 10, 9, 8, 0); // Monday 9 November, 08:00 in Dublin
+    const { days } = slotData([], hours, undefined, now);
+    expect(days.slice(0, 7)).toEqual(["2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13", "2026-11-14", "2026-11-15", "2026-11-17"]); // no Mondays
+    expect(driveTimes("2026-11-14", hours)).toEqual(["10:00", "10:30", "11:00", "11:30", "12:00"]); // Saturday: the last drive back by 13:00
+    expect(driveTimes("2026-11-15", hours)).toEqual(["12:00", "12:30", "13:00"]); // open on Sunday here, unlike the demo
+    expect(driveTimes("2026-11-10", hours).at(-1)).toBe("16:30");
+    // The picker's Next available reads the same hours: Saturday full, so Sunday at noon.
+    const taken = ["10:00", "11:00", "12:00"].map((t) => `2026-11-14 ${t}`);
+    expect(firstOpen(days, taken, 60, "2026-11-13 18:00", (d) => driveTimes(d, hours), "2026-11-13")).toEqual({ date: "2026-11-15", time: "12:00" });
   });
   it("accepts only known statuses", () => {
     expect(parseDriveStatus("confirmed")).toBe("confirmed");

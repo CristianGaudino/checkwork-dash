@@ -105,6 +105,8 @@ export const TEAM_SEED = [
   { id: "u3", name: "Niamh Kavanagh", email: "niamh@example.com", role: "Finance" },
   { id: "u4", name: "Ciara Walsh", email: "ciara@example.com", role: "Manager" },
 ] as const;
+// Who the demo's leads go to: everyone but Finance (#302).
+const SELLERS = TEAM_SEED.filter((t) => t.role !== "Finance");
 
 const MESSAGES: Record<LeadType, string[]> = {
   enquiry: ["Is this still available? I could view it this weekend.", "Does it have a full service history?", "Is there any room on the price?", "Can you send me more photos of the interior?"],
@@ -154,7 +156,7 @@ function seedLeads(): Lead[] {
           "Asking price": fmtEur(6000 + i * 450),
         },
       }),
-      assignedTo: status === "new" ? undefined : r.pick(TEAM_SEED).name,
+      assignedTo: status === "new" ? undefined : r.pick(SELLERS).name,
       ...((i % 2 === 0 || type === "trade-in") && { whatsappOptIn: true }), // by index, so the random sequence is unchanged
       // A few open leads with a follow-up: one overdue, one today, two coming (by index, so the random sequence above is unchanged).
       ...((status === "contacted" || status === "appointment") && i % 3 === 0 && { followUpOn: dublinDay(now + ((i % 4) - 1) * DAY) }),
@@ -203,7 +205,7 @@ const PAST_LEADS = (now: number): Lead[] => {
         // The cars for sale now were listed after the older weeks' leads came in, so those keep the title but link no car (as lead-2000 does).
         carSlug: week < 8 ? car?.slug : undefined,
         carTitle: car && carTitleOf(car),
-        assignedTo: r.pick(TEAM_SEED).name,
+        assignedTo: r.pick(SELLERS).name,
         ...(status === "lost" && { lostReason }),
         // Sent during the day in Dublin. One sent while the shop is open is answered within a few hours; one sent before opening, after closing
         // or on a Sunday is answered 14 to 18 hours later, so the reports' two reply times differ (#83). From the index, so the sequence is unchanged.
@@ -221,7 +223,7 @@ const PAST_LEADS = (now: number): Lead[] => {
 const GUIDED_LEADS = (now: number): Lead[] => [
   { id: "lead-4000", type: "general", status: "new", name: "Fiona Byrne", email: "fiona.byrne@example.com", phone: "+353 87 000 4000", source: "Website", message: "", topic: "buying", answers: { timing: "this-week", hasTradeIn: "yes", contactVia: "whatsapp", contactWhen: "evening" }, notes: [], createdAt: now - 3 * HOUR },
   { id: "lead-4001", type: "service", status: "new", name: "Declan Moore", email: "declan.moore@example.com", phone: "+353 86 000 4001", source: "Website", message: "The engine light came on this morning.", topic: "service", answers: { serviceNeed: "warning-light", urgency: "this-week", contactVia: "call", contactWhen: "morning" }, notes: [], createdAt: now - 6 * HOUR },
-  { id: "lead-4002", type: "general", status: "contacted", name: "Sorcha Daly", email: "sorcha.daly@example.com", phone: "+353 85 000 4002", source: "Website", message: "", topic: "finance", answers: { contactVia: "email" }, assignedTo: "Niamh Kavanagh", notes: [{ at: now - 26 * HOUR, text: "Sent the finance options." }], createdAt: now - 28 * HOUR },
+  { id: "lead-4002", type: "general", status: "contacted", name: "Sorcha Daly", email: "sorcha.daly@example.com", phone: "+353 85 000 4002", source: "Website", message: "", topic: "finance", answers: { contactVia: "email" }, assignedTo: "Ciara Walsh", notes: [{ at: now - 26 * HOUR, text: "Sent the finance options." }], createdAt: now - 28 * HOUR },
 ];
 // The first few website leads with a car, and the guided buying message, came with a visit note (#34), so the lead page shows This visit.
 const JOURNEY_CHANNELS = [CHANNEL_LABELS.google, CHANNEL_LABELS.facebook, CHANNEL_LABELS.direct];
@@ -280,7 +282,8 @@ export const demoDrives = () => [...seedDrives(), ...seedDiary()];
 export const drivesStore = defineCollection<TestDrive>("test-drives", demoDrives);
 
 // ---- Customers, stock alerts ----
-export type Customer = { id: string; name: string; email: string; phone: string; source: string; marketingConsent: boolean; createdAt: number; lastContactAt: number };
+// `notes`: the team's notes on them (#302), none on a record from before notes.
+export type Customer = { id: string; name: string; email: string; phone: string; source: string; marketingConsent: boolean; createdAt: number; lastContactAt: number; notes?: Note[] };
 function seedCustomers(): Customer[] {
   const r = rng(31);
   const now = Date.now();
@@ -359,6 +362,8 @@ export const demoReviews = seedReviews; // for the WhatsApp conversation's own s
 export type TeamMember = { id: string; name: string; email: string; role: Role }; // matched to the signed-in Access email (src/lib/permissions.ts)
 // Who the dealer's own warnings go to: the owners and managers on the team (the directory's, so a new dealer's first owner, added there by
 // scripts/add-dealer.mjs, is one before they have a name here). Lower case, each once. Never a customer address.
+// Who can have a lead or a test drive, or be named on a sale: everyone but Finance, who come for the figures (#302).
+export const salesTeam = (team: TeamMember[]): string[] => team.filter((t) => t.role !== "Finance").map((t) => t.name);
 export const leaderEmails = (team: TeamMember[]): string[] => [...new Set(team.filter((t) => roleCan(t.role, "billing")).map((t) => t.email.trim().toLowerCase()).filter(Boolean))];
 export type DealerSettings = {
   id: "dealer";
@@ -636,7 +641,8 @@ export const heldFor = (all: Reservation[], carId: string) => all.find((r) => r.
 export const CLAIM_STATUSES = ["open", "booked", "approved", "declined", "repaired", "closed"] as const;
 export type ClaimStatus = (typeof CLAIM_STATUSES)[number];
 export const CLAIM_STATUS_LABELS: Record<ClaimStatus, string> = { open: "Open", booked: "Booked in", approved: "Approved", declined: "Declined", repaired: "Repaired", closed: "Closed" };
-export const claimOpen = (s: ClaimStatus) => s !== "declined" && s !== "closed";
+// Repaired is the work done, waiting only to be closed: not open (#302).
+export const claimOpen = (s: ClaimStatus) => s !== "declined" && s !== "repaired" && s !== "closed";
 export type Claim = {
   id: string;
   saleId: string;

@@ -8,7 +8,7 @@ import { CLAIM_STATUSES, CLAIM_STATUS_LABELS, claimsStore, coverEnds, leadsStore
 import { dublinDay, fmtEur } from "@/lib/admin/format";
 import { newId } from "@/lib/admin/ids";
 import { appendNote, changeNote } from "@/lib/admin/notes";
-import { BAD_COST, parseCost } from "@/lib/admin/margins";
+import { costError, parseCost } from "@/lib/admin/margins";
 import { fieldErrors, isoDay, type FormState } from "@/lib/admin/validation";
 import { tooLong } from "@/lib/leads/constants";
 import { can } from "@/lib/permissions";
@@ -93,8 +93,9 @@ export async function setClaimCostAction(id: string, _prev: CostState, data: For
   await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
   const claim = (await can("margins")) ? await claimsStore.get(id) : undefined;
   if (!claim) return { error: "Only staff who see margins can enter the cost" };
-  const cost = parseCost(String(data.get("costEur") ?? ""));
-  if (cost === "invalid") return { error: BAD_COST };
+  const raw = String(data.get("costEur") ?? "");
+  const cost = parseCost(raw);
+  if (cost === "invalid") return { error: costError(raw) };
   await claimsStore.update(id, (k) => ({ ...k, costEur: cost ?? undefined })); // on the claim as it is now: a note or a status moved meanwhile stays
   await logActivity("customers", cost === null ? "Cleared the warranty repair cost" : `Set the warranty repair cost to ${fmtEur(cost)}`, carRef(claim));
   paths(id);

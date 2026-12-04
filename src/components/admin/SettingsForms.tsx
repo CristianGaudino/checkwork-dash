@@ -16,6 +16,13 @@ import { BUSY } from "@/components/admin/ActButton";
 import { LIMITS, TEST_DRIVE } from "@/lib/leads/constants";
 
 const ROLE_OPTIONS = ROLES.map((r) => [r, r] as const);
+// What each role can do, under the role picked (#302), from the rules in src/lib/permission-rules.ts.
+const ROLE_TEXT: Record<Role, string> = {
+  Owner: "Everything, billing and the team included.",
+  Manager: "Everything an owner can, but cannot change an owner.",
+  Sales: "Leads, test drives, stock and customers, and their own results. No margins.",
+  Finance: "Results and margins, and the sales. Gets no leads or test drives.",
+};
 
 // Each settings panel is read on the page and changed in its own dialog, which saves on its own and says so. The server checks every value again.
 type Action = (prev: SettingsState, data: FormData) => Promise<SettingsState>;
@@ -193,6 +200,7 @@ export const AddPersonEdit = ({ owner }: { owner: boolean }) => (
 function AddTeamForm({ owner, done }: { owner: boolean; done: () => void }) {
   const f = useSave(addTeamAction);
   useDoneOnSave(f.state, f.pending, done);
+  const [role, setRole] = useState<Role>("Sales");
   return (
     <form {...f.run} className="flex flex-col gap-4" noValidate>
       <Field label="Name" error={f.errors.name}>
@@ -201,9 +209,10 @@ function AddTeamForm({ owner, done }: { owner: boolean; done: () => void }) {
       <Field label="Email" error={f.errors.email}>
         <input name="email" type="email" maxLength={120} className={adminInput} autoComplete="off" />
       </Field>
-      <Field label="Role" error={f.errors.role}>
-        <Select name="role" defaultValue="Sales" options={owner ? ROLE_OPTIONS : ROLE_OPTIONS.filter(([r]) => r !== "Owner")} />
+      <Field label="Role" hint={ROLE_TEXT[role]} error={f.errors.role}>
+        <Select name="role" defaultValue="Sales" onChange={(v) => setRole(v as Role)} options={owner ? ROLE_OPTIONS : ROLE_OPTIONS.filter(([r]) => r !== "Owner")} />
       </Field>
+      <PhoneField phone="" error={f.errors.phone} />
       <FormActions>
         <DialogCancel />
         <button type="submit" disabled={f.pending} aria-busy={f.pending || undefined} className={`${adminButton} ${BUSY}`}>

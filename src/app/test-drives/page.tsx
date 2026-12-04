@@ -4,7 +4,7 @@ import { DriveStatusBadge } from "@/components/admin/badges";
 import { DriveSteps } from "@/components/admin/DriveSteps";
 import { Badge, DataTable, EmptyState, PageHeader, Panel, PanelLink, Segmented, TableFooter, WhoseSwitch, TableToolbar, adminButton, pageOf, sortRows, type Column, type FilterGroup } from "@/components/admin/kit";
 import { PlusIcon } from "@/components/stock/icons";
-import { DRIVE_STATUSES, DRIVE_STATUS_LABELS, drivesStore, getSettings, leadsStore, type TestDrive } from "@/lib/admin/collections";
+import { DRIVE_STATUSES, DRIVE_STATUS_LABELS, drivesStore, getSettings, leadsStore, salesTeam, type TestDrive } from "@/lib/admin/collections";
 import { filterDrives, isOpenDrive, linked, slotData, upcomingFirst, waitingDrives } from "@/lib/admin/drives";
 import { driveSteps } from "@/lib/admin/drive-steps";
 import { isOpenLead } from "@/lib/admin/leads";
@@ -32,7 +32,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
   const view: View = (VIEWS as readonly string[]).includes(sp.view ?? "") ? (sp.view as View) : "today";
   const mine = sp.mine === "1";
   const [all, cars, me, settings, { hours }] = await Promise.all([drivesStore.list(), adminCars(), currentMember(), getSettings(), dealerProfile()]);
-  const team = settings.team.map((t) => t.name);
+  const team = salesTeam(settings.team);
   const gone = new Set(cars.filter((c) => !forSale(c)).map((c) => c.id)); // by id; a booking still open on a car no longer for sale needs a call
   const drives = mine ? all.filter((d) => !d.assignedTo || d.assignedTo === me.name) : all;
   // What each row's steps need: who could take them out (Confirm), the free times (Change time, shared by every row) and, for a drive due

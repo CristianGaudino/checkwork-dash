@@ -23,9 +23,9 @@ export const ACTIVITY_AREAS = ["stock", "leads", "test-drives", "customers", "re
 export type ActivityArea = (typeof ACTIVITY_AREAS)[number];
 export const AREA_LABELS: Record<ActivityArea, string> = { stock: "Stock", leads: "Leads", "test-drives": "Test drives", customers: "Customers", reviews: "Reviews", marketing: "Marketing", settings: "Settings" };
 
-export type RefKind = "car" | "lead" | "drive" | "alert" | "review" | "post" | "ad" | "team";
+export type RefKind = "car" | "lead" | "drive" | "alert" | "review" | "post" | "ad" | "team" | "customer";
 // The kinds whose label is personal data: never stored, looked up at show time.
-export const PERSONAL_KINDS: readonly RefKind[] = ["lead", "drive", "alert", "review"];
+export const PERSONAL_KINDS: readonly RefKind[] = ["lead", "drive", "alert", "review", "customer"];
 export type Ref = { kind: RefKind; id: string; label?: string };
 export type ActivityEntry = { id: string; at: number; actor: string; area: ActivityArea; summary: string; refKind: RefKind | null; refId: string | null; refLabel: string | null };
 

@@ -1,4 +1,4 @@
-import { BingIcon, CarIcon, FacebookIcon, GlobeIcon, GoogleIcon, InstagramIcon, KeyboardIcon, MailIcon, TagIcon, TikTokIcon, WhatsAppIcon } from "@/components/stock/icons";
+import { BingIcon, CarIcon, FacebookIcon, GlobeIcon, GoogleIcon, InstagramIcon, KeyboardIcon, MailIcon, PhoneIcon, PinIcon, TagIcon, TikTokIcon, UsersIcon, WhatsAppIcon } from "@/components/stock/icons";
 import { CHANNEL_LABELS, type Channel } from "@/lib/visit-rules";
 
 // The networks' marks in their own colours, so a Facebook post, an Instagram story or a lead from Google is told apart at a glance.
@@ -44,4 +44,13 @@ const PLAIN: Partial<Record<Channel, typeof MailIcon>> = { email: MailIcon, dire
 export function ChannelIcon({ channel, className = "size-5" }: { channel: Channel; className?: string }) {
   const Plain = PLAIN[channel];
   return Plain ? <Plain className={`${className} shrink-0 text-text-2`} /> : <BrandIcon name={CHANNEL_LABELS[channel]} className={className} />;
+}
+
+// A lead's source (sourceText) with a mark for every one (#302): the network's own when it names one ("Your website, from Facebook"),
+// else a plain one in the text colour for the website, a call, a walk-in and the rest.
+const SOURCES: [RegExp, typeof MailIcon][] = [[/website/i, GlobeIcon], [/phone/i, PhoneIcon], [/walk-?in/i, PinIcon], [/e-?mail/i, MailIcon]];
+export function SourceIcon({ name, className = "size-4" }: { name: string; className?: string }) {
+  if (brandsIn(name).length) return <BrandIcon name={name} className={className} />;
+  const Plain = SOURCES.find(([re]) => re.test(name))?.[1] ?? UsersIcon; // Other: word of mouth, a referral
+  return <Plain className={`${className} shrink-0 text-text-2`} />;
 }

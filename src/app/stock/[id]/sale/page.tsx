@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { PageHeader, Panel } from "@/components/admin/kit";
 import { SaleForm } from "@/components/admin/SaleForm";
-import { LEAD_TYPE_LABELS, customersStore, getSettings, heldFor, leadsStore, reservationsStore, salesStore } from "@/lib/admin/collections";
+import { LEAD_TYPE_LABELS, customersStore, getSettings, heldFor, leadsStore, reservationsStore, salesStore, salesTeam } from "@/lib/admin/collections";
 import { dublinDay, fmtDate, fmtEur } from "@/lib/admin/format";
 import { adminCar } from "@/lib/admin/stock-admin";
 import { isAsked } from "@/lib/leads/journey";
@@ -53,11 +53,11 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           cancel={back.href}
           askable={askable}
           serviceMonths={(await currentDealer()).profile.rules.serviceMonths}
-          team={team.map((t) => t.name)}
-          me={team.some((t) => t.name === me.name) ? me.name : undefined}
+          team={salesTeam(team)}
+          me={salesTeam(team).includes(me.name) ? me.name : undefined}
           leads={offered.map((l) => ({ id: l.id, label: `${l.name}, ${LEAD_TYPE_LABELS[l.type].toLowerCase()}, ${fmtDate(l.createdAt)}`, ...(l.reg && { reg: l.reg }) }))}
           customers={[...customers].sort((a, b) => a.name.localeCompare(b.name, "en-IE")).map((c) => ({ id: c.id, label: c.phone ? `${c.name}, ${c.phone}` : c.name }))}
-          defaults={was ?? { priceEur: car.priceEur, soldOn: car.soldAt ?? today, salesperson: held?.salesperson ?? (team.some((t) => t.name === me.name) ? me.name : undefined), customerId: held?.customerId, ...(from && { leadId: from.id, ...(from.reg && { tradeIn: { reg: from.reg } }) }) }}
+          defaults={was ?? { priceEur: car.priceEur, soldOn: car.soldAt ?? today, salesperson: held?.salesperson ?? (salesTeam(team).includes(me.name) ? me.name : undefined), customerId: held?.customerId, ...(from && { leadId: from.id, ...(from.reg && { tradeIn: { reg: from.reg } }) }) }}
         />
       </Panel>
     </>
