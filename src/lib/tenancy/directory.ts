@@ -5,6 +5,7 @@ import { dealers, members, passkeys, sessions, signInAttempts, siteKeys, staff }
 import { same, sha256Hex } from "@/lib/cron";
 import type { Role } from "@/lib/permission-rules";
 import { DEMO_NAME, DEMO_PROFILE, parseProfile, type DealerProfile } from "./profile";
+import { quiet as quietDb } from "@/lib/db/quiet";
 
 // The directory: the dealers, and who works at each with which role. On the Worker the DIRECTORY D1 database; with no D1 (next dev, the
 // E2E run, unit tests) a copy in memory with two dealers: Checkwork Motors (the demo, with its made-up team) and Test Motors (empty, not a
@@ -78,12 +79,8 @@ const db = () => {
   if (!d1) throw new Error("Missing binding DIRECTORY");
   return drizzle(d1);
 };
-// A failed query's error carries its values (a staff email, a key's hash), and an uncaught error is printed to Workers Logs. Rethrown with
-// the operation's name only, as the record store does (src/lib/admin/docs.ts).
-const quiet = <R,>(q: PromiseLike<R>, op: string): Promise<R> =>
-  Promise.resolve(q).catch(() => {
-    throw new Error(`directory ${op} failed`);
-  });
+// A failed query's error carries its values (a staff email, a key's hash): rethrown with the operation's name only (src/lib/db/quiet.ts).
+const quiet = <R,>(q: PromiseLike<R>, op: string): Promise<R> => quietDb(q, `directory ${op}`);
 // The memory copy, the D1 handle and the quiet rethrow, for our sign-in's tables in the directory (src/lib/auth/session.ts).
 export { mem as memoryDirectory, db as directoryDb, quiet as quietDirectory };
 // What is stored, over the made-up demo business (its facts) for a demo dealer and over the plain defaults for any other.

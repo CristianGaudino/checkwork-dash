@@ -1,6 +1,7 @@
 import "server-only";
 import { and, eq, inArray, notLike, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
+import { quiet as quietDb } from "@/lib/db/quiet";
 import { adminDocs } from "@/lib/db/schema";
 import { currentDealer, hasD1 } from "@/lib/tenancy/current";
 import type { Dealer } from "@/lib/tenancy/directory";
@@ -30,10 +31,7 @@ export function defineCollection<T extends Doc>(name: string, demoSeed: (demo: b
   const seedFor = (dealer: Dealer) => (always || demoRecordsFor(dealer) ? demoSeed(demoRecordsFor(dealer)) : []);
   // A failed query's error carries its values (a lead's name, email, phone), and an uncaught error is printed to Workers Logs. Rethrown
   // with the collection's name only, so a D1 hiccup never puts a customer in the logs.
-  const quiet = <R,>(q: PromiseLike<R>, op: string): Promise<R> =>
-    Promise.resolve(q).catch(() => {
-      throw new Error(`admin_docs ${name} ${op} failed`);
-    });
+  const quiet = <R,>(q: PromiseLike<R>, op: string): Promise<R> => quietDb(q, `admin_docs ${name} ${op}`);
   // `seedIfNew` false is for a public page: it never writes, so a visitor's page view cannot seed a collection. Returns whether it is ready.
   // The current dealer's records of this collection: a map in memory, or their D1 database. `ok` false: not seeded, and not to be.
   type Where = { ok: boolean; mem?: Map<string, Doc>; db?: Awaited<ReturnType<typeof getDb>>; dealer: Dealer };
