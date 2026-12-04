@@ -85,6 +85,9 @@ export function mirrorOf(row: LeadRow, emailed = true, photos = 0, journey?: Jou
   return { lead, drive };
 }
 
+// Whether the lead's inbox copy is there (an alert's copy is a stock alert), so a retry can make a copy that failed.
+export const hasMirror = async (row: Pick<LeadRow, "id" | "type">) => Boolean(await (row.type === "alert" ? alertsStore : leadsStore).get(`real-${row.id}`));
+
 // Best effort: the lead is already stored, so a failure here must never turn into a failed form.
 export async function mirrorLead(row: LeadRow, emailed = true, photos = 0, journey?: Journey, spam?: SpamVerdict): Promise<void> {
   const m = mirrorOf(row, emailed, photos, journey, spam);
