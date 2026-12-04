@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useKeptForm } from "@/components/admin/useKeptForm";
 import { Select } from "@/components/Select";
 import { Field, adminButton, adminInput } from "@/components/admin/kit";
@@ -15,10 +15,11 @@ import type { FormState } from "@/lib/admin/validation";
 // `leads`: this car's leads, to say which one it came from (it is marked won). `askable`: the customers who can be asked for a Google review
 // (an email, or WhatsApp opted in); without it (no review link, or Change the sale) there is no tick. On by default for one of them, or a
 // new buyer with an email, until staff tick or untick it.
-export type SaleDefaults = { priceEur: number; soldOn: string; salesperson?: string; customerId?: string; coverMonths?: number; tradeIn?: { reg: string; allowanceEur: number }; leadId?: string; nctDue?: string; serviceDue?: string };
+export type SaleDefaults = { priceEur: number; soldOn: string; salesperson?: string; customerId?: string; coverMonths?: number; tradeIn?: { reg: string; allowanceEur?: number }; leadId?: string; nctDue?: string; serviceDue?: string };
 // `serviceMonths`: the dealer's rule, said under the service box (left blank, the service is due that long after the sale).
-export function SaleForm({ carId, defaults, today, team, me, customers, leads, submit, askable, serviceMonths }: { carId: string; defaults: SaleDefaults; today: string; team: string[]; me?: string; customers: { id: string; label: string }[]; leads: { id: string; label: string }[]; submit: string; askable?: string[]; serviceMonths: number }) {
+export function SaleForm({ carId, defaults, today, team, me, customers, leads, submit, askable, serviceMonths }: { carId: string; defaults: SaleDefaults; today: string; team: string[]; me?: string; customers: { id: string; label: string }[]; leads: { id: string; label: string; reg?: string }[]; submit: string; askable?: string[]; serviceMonths: number }) {
   const [state, action, pending] = useKeptForm<FormState>(recordSaleAction.bind(null, carId), undefined);
+  const trade = useRef<HTMLInputElement>(null);
   const e = state?.errors ?? {};
   const [buyer, setBuyer] = useState(defaults.customerId ?? "");
   const [email, setEmail] = useState(false);
@@ -53,7 +54,7 @@ export function SaleForm({ carId, defaults, today, team, me, customers, leads, s
         <Select name="coverMonths" defaultValue={String(defaults.coverMonths ?? COVER_MONTHS)} options={COVER_CHOICES.map((m) => [String(m), m === COVER_MONTHS ? `${m} months, included` : `${m} months, extended`] as const)} />
       </Field>
       <Field label="Trade-in registration (optional)" error={e.tradeReg}>
-        <input name="tradeReg" maxLength={12} defaultValue={defaults.tradeIn?.reg} autoCapitalize="characters" className={adminInput} autoComplete="off" />
+        <input ref={trade} name="tradeReg" maxLength={12} defaultValue={defaults.tradeIn?.reg} autoCapitalize="characters" className={adminInput} autoComplete="off" />
       </Field>
       <Field label="Trade-in allowance (€)" error={e.tradeEur}>
         <input name="tradeEur" inputMode="numeric" defaultValue={defaults.tradeIn?.allowanceEur} className={adminInput} />
@@ -66,7 +67,8 @@ export function SaleForm({ carId, defaults, today, team, me, customers, leads, s
       </Field>
       {leads.length > 0 && (
         <Field label="From the lead (optional)" hint="That lead moves to Won" error={e.leadId} className="sm:col-span-2 lg:col-span-3">
-          <Select name="leadId" defaultValue={defaults.leadId ?? ""} options={[["", "None"], ...leads.map((l) => [l.id, l.label] as const)]} />
+          {/* The lead's trade-in plate fills an empty trade-in box (#298): the allowance stays the dealer's to type. */}
+          <Select name="leadId" defaultValue={defaults.leadId ?? ""} options={[["", "None"], ...leads.map((l) => [l.id, l.label] as const)]} onChange={(id) => { const reg = leads.find((l) => l.id === id)?.reg; if (reg && trade.current && !trade.current.value.trim()) trade.current.value = reg; }} />
         </Field>
       )}
       <div className="flex justify-end sm:col-span-2 lg:col-span-3">

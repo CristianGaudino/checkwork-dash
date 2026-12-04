@@ -27,8 +27,8 @@ const formOf = (car: TheirCarFacts, selling: boolean, found: Partial<TheirCarFac
 // The car a person wants to sell or trade in (#137), read first as facts: what it is (make, model, year), its plate, mileage, condition and
 // what they are asking. Edit opens them in the house dialog, with the plate's Look up filling the make, model and year. A plate not looked
 // up yet has Look up here too, which keeps what it finds, so the panel says what the car is before the call back.
-// `selling`: a sell or trade-in lead. Any other lead with a plate (a service, a warranty claim) has no condition or asking price to give.
-export function TheirCar({ car, selling, action }: { car: TheirCarFacts; selling: boolean; action: Save }) {
+// `title`: "Their trade-in" on a lead to buy that has one. `selling`: a sell or trade-in lead, or one with a trade-in (asksTradeIn). Any other lead with a plate (a service, a warranty claim) has no condition or asking price to give.
+export function TheirCar({ car, selling, action, title = "Their car" }: { car: TheirCarFacts; selling: boolean; action: Save; title?: string }) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
   const [, start] = useTransition();
@@ -42,7 +42,7 @@ export function TheirCar({ car, selling, action }: { car: TheirCarFacts; selling
   const missing = all.filter(([, v]) => !v).map(([label]) => label.toLowerCase());
   return (
     <Panel
-      title="Their car"
+      title={title}
       action={
         <button type="button" onClick={() => setOpen(true)} className={rowButton}>
           <PencilIcon aria-hidden="true" className="size-4 shrink-0" />
@@ -78,7 +78,7 @@ export function TheirCar({ car, selling, action }: { car: TheirCarFacts; selling
         ))}
       </dl>
       {missing.length > 0 && <p className="text-meta text-text-2">{missing.join(", ").replace(/, ([^,]*)$/, " and $1").replace(/^./, (c) => c.toUpperCase())} not given.</p>}
-      <Dialog open={open} onClose={() => setOpen(false)} title="Their car">
+      <Dialog open={open} onClose={() => setOpen(false)} title={title}>
         <CarForm car={car} selling={selling} action={action} onSaved={() => (setOpen(false), showToast("Saved"))} />
       </Dialog>
     </Panel>

@@ -33,7 +33,7 @@ import { TheirCar } from "./TheirCar";
 import { HistoryPanel } from "@/components/admin/HistoryPanel";
 import { checkHistoryAction } from "@/app/history-action";
 import { saveTheirCarAction } from "./car-actions";
-import { isCarLabel, theirCar } from "./car";
+import { asksTradeIn, isCarLabel, theirCar } from "./car";
 import { VisitPanel } from "@/components/admin/VisitPanel";
 import { askedCar } from "@/lib/leads/journey";
 import { ContactButtons } from "@/components/admin/ContactButtons";
@@ -66,7 +66,9 @@ export async function LeadView({ id }: { id: string }) {
   const read = readLead(lead);
   const text = read.text;
   // A car to sell or trade in has its own panel with its facts, so the answers here leave them out.
-  const hasCar = lead.reg !== undefined || lead.type === "sell" || lead.type === "trade-in";
+  // A lead that said it has a trade-in gets the panel too, empty until someone asks them (#298).
+  const selling = asksTradeIn(lead);
+  const hasCar = lead.reg !== undefined || selling;
   const facts = hasCar ? Object.fromEntries(Object.entries(read.facts).filter(([label]) => !isCarLabel(label))) : read.facts;
   // The stage drop-down while the lead is open (a warranty request: until it is closed or spam, its Closed being a step).
   const staged = lead.type === "warranty" ? lead.status !== "spam" && lead.status !== "closed" : isOpenLead(lead);
@@ -263,9 +265,9 @@ export async function LeadView({ id }: { id: string }) {
             {/* What they did on the website before they got in touch, when they sent it: first, as it is read before the call. */}
             {lead.journey && <VisitPanel lead={{ ...lead, journey: lead.journey }} stock={stock} />}
             {/* Selling or trading in: the car read first, with Edit and the plate's Look up, so the dealer knows what it is before calling back. */}
-            {hasCar && <TheirCar car={theirCar({ reg: lead.reg, details: read.facts })} selling={lead.type === "sell" || lead.type === "trade-in"} action={saveTheirCarAction.bind(null, lead.id)} />}
+            {hasCar && <TheirCar car={theirCar({ reg: lead.reg, details: read.facts })} selling={selling} title={lead.type === "sell" || lead.type === "trade-in" || !selling ? undefined : "Their trade-in"} action={saveTheirCarAction.bind(null, lead.id)} />}
             {/* Their car's history check (#170), once it has a plate: finance owed or a write-off changes the offer. */}
-            {(lead.type === "sell" || lead.type === "trade-in") && lead.reg && <HistoryPanel reg={lead.reg} history={lead.history} act={checkHistoryAction.bind(null, "lead", lead.id)} />}
+            {selling && lead.reg && <HistoryPanel reg={lead.reg} history={lead.history} act={checkHistoryAction.bind(null, "lead", lead.id)} />}
           </div>
         )}
       </div>
