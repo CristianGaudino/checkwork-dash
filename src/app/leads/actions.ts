@@ -10,7 +10,7 @@ import { appendNote, changeNote } from "@/lib/admin/notes";
 import { leadLine, notify } from "@/lib/admin/notifications";
 import { currentMember } from "@/lib/permissions";
 import { requireStaff } from "@/lib/staff";
-import { LIMITS, phoneError, tooLong } from "@/lib/leads/constants";
+import { CONTACT_ERROR, LIMITS, phoneError, tooLong } from "@/lib/leads/constants";
 import { addHandLead } from "@/lib/admin/real-leads";
 import { adminCars } from "@/lib/admin/stock-admin";
 import { askedCar } from "@/lib/leads/journey";
@@ -167,7 +167,10 @@ export async function setFollowUpAction(id: string, data: FormData) {
 export type AddLeadState = { errors?: Record<string, string>; id?: string } | undefined;
 const handLead = z.object({
   name: z.string({ error: NAME_REQUIRED }).trim().min(1, NAME_REQUIRED).max(LIMITS.name, tooLong(LIMITS.name)),
-  phone: z.string().trim().max(LIMITS.phone, tooLong(LIMITS.phone)).refine((v) => !v || !phoneError(v), "Enter a valid phone number").default(""),
+  phone: z.string().trim().max(LIMITS.phone, tooLong(LIMITS.phone)).superRefine((v, ctx) => {
+    const message = v ? phoneError(v) : undefined;
+    if (message) ctx.addIssue({ code: "custom", message });
+  }).default(""),
   email: z.preprocess(blank, z.string().trim().email(EMAIL_INVALID).max(LIMITS.email).optional()),
   type: z.enum(SALES_LEAD_TYPES as [LeadType, ...LeadType[]], { error: "Choose what they want" }),
   message: z.string().trim().max(LIMITS.message, tooLong(LIMITS.message)).default(""),
@@ -180,7 +183,7 @@ export async function addLeadAction(_prev: AddLeadState, data: FormData): Promis
   const parsed = handLead.safeParse(Object.fromEntries(data));
   // At least one way to reach them, said with the other problems rather than after them.
   const noWay = !String(data.get("phone") ?? "").trim() && !String(data.get("email") ?? "").trim();
-  if (!parsed.success || noWay) return { errors: { ...(noWay && { phone: "Add a phone number or an email" }), ...(parsed.success ? {} : fieldErrors(parsed.error)) } };
+  if (!parsed.success || noWay) return { errors: { ...(noWay && { phone: CONTACT_ERROR }), ...(parsed.success ? {} : fieldErrors(parsed.error)) } };
   const d = parsed.data;
   const car = d.carSlug ? askedCar(await adminCars(), d.carSlug) : undefined;
   if (d.carSlug && !car) return { errors: { carSlug: "That car is not in stock" } };

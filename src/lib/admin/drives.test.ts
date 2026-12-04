@@ -84,8 +84,8 @@ describe("test drive agenda", () => {
   });
   it("a phone: missing, typed but not one we can call, or fine", () => {
     expect(drivePhoneError("  ")).toBe("Enter a phone number");
-    expect(drivePhoneError("087 12")).toBe("Enter a valid phone number");
-    expect(drivePhoneError("call me")).toBe("Enter a valid phone number");
+    expect(drivePhoneError("087 12")).toBe("Enter a phone number we can call, like 087 123 4567.");
+    expect(drivePhoneError("call me")).toBe("Enter a phone number we can call, like 087 123 4567.");
     expect(drivePhoneError(" 087 123 4567 ")).toBeUndefined();
   });
   it("car=gone keeps the open bookings on a car no longer for sale", () => {

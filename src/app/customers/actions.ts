@@ -42,7 +42,10 @@ export async function stopContactAction(id: string) {
 const NO_CONSENT = "They asked not to be contacted. Only they can agree to marketing again.";
 const details = z.object({
   email: z.preprocess((v) => (v === "" ? undefined : v), z.string().trim().toLowerCase().email(EMAIL_INVALID).max(LIMITS.email, tooLong(LIMITS.email)).optional()),
-  phone: z.string().trim().max(LIMITS.phone, tooLong(LIMITS.phone)).refine((v) => !v || !phoneError(v), { message: "Enter a phone number we can call, like 087 123 4567." }),
+  phone: z.string().trim().max(LIMITS.phone, tooLong(LIMITS.phone)).superRefine((v, ctx) => {
+    const message = v ? phoneError(v) : undefined;
+    if (message) ctx.addIssue({ code: "custom", message });
+  }),
 });
 export type CustomerState = { errors?: Record<string, string>; saved?: number } | undefined;
 export async function saveCustomerAction(id: string, _prev: CustomerState, data: FormData): Promise<CustomerState> {

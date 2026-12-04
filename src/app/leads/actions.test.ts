@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { CONTACT_ERROR } from "@/lib/leads/constants";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
@@ -111,8 +112,8 @@ describe("spam (#56)", () => {
 describe("Add a lead (#294)", () => {
   const base = { name: "Walk In Person", type: "enquiry", source: "Walk-in" };
   it("needs a name and a phone or an email, and checks each against the lists it offers", async () => {
-    expect((await addLeadAction(undefined, form({ type: "enquiry", source: "Phone" })))?.errors).toMatchObject({ name: "Enter a name", phone: "Add a phone number or an email" });
-    expect((await addLeadAction(undefined, form({ ...base, phone: "087 12" })))?.errors?.phone).toBe("Enter a valid phone number");
+    expect((await addLeadAction(undefined, form({ type: "enquiry", source: "Phone" })))?.errors).toMatchObject({ name: "Enter a name", phone: CONTACT_ERROR });
+    expect((await addLeadAction(undefined, form({ ...base, phone: "087 12" })))?.errors?.phone).toBe("Enter a phone number we can call, like 087 123 4567.");
     expect((await addLeadAction(undefined, form({ ...base, email: "not an email" })))?.errors?.email).toBe("Enter a valid email");
     expect((await addLeadAction(undefined, form({ ...base, email: "a@example.ie", type: "warranty" })))?.errors?.type).toBe("Choose what they want"); // Aftersales' own
     expect((await addLeadAction(undefined, form({ ...base, email: "a@example.ie", source: "Website" })))?.errors?.source).toBe("Choose how they got in touch");
