@@ -75,20 +75,22 @@ test("add a car, change its price to a drop, mark it sold, delete it", async ({ 
   await page.getByRole("button", { name: "Add car" }).click();
   await expect(page.getByRole("status")).toContainText("Saved 2022 Zztest Roadster");
 
-  // Edit: a lower price with the old one as the earlier price.
+  // Edit: a lower price. Added today, so it has no 30 days at the old price and shows as a plain new price (#281).
   await page.goto("/stock?q=" + MAKE);
   await page.getByRole("row", { name: new RegExp(MAKE) }).getByRole("link").first().click();
   await page.getByRole("button", { name: "Edit price" }).click();
   const price = page.getByRole("dialog", { name: "Price" });
   await price.getByLabel("Price (€)", { exact: true }).fill("18500");
-  await expect(price.getByLabel("Show as reduced, was €19,950")).toBeChecked(); // a lower price is a drop from the old one (#223)
+  await expect(price.getByText("Shows as a new price, not reduced: it was not higher for all of the last 30 days.")).toBeVisible();
+  await expect(price.getByLabel(/Show as reduced/)).toHaveCount(0);
   await price.getByRole("button", { name: "Save", exact: true }).click();
   await expect(price).toBeHidden();
   const part = page.getByRole("region", { name: "Price", exact: true });
-  await expect(part).toContainText("was €19,950");
+  await expect(part).toContainText("€18,500");
+  await expect(part).not.toContainText("was €");
   await expect(part).toContainText("Price excludes VAT"); // the boxes not in the sheet are kept as they were
   await page.goto("/stock?q=" + MAKE);
-  await expect(page.getByRole("row", { name: new RegExp(MAKE) })).toContainText("was €19,950");
+  await expect(page.getByRole("row", { name: new RegExp(MAKE) })).not.toContainText("was €");
 
   // Sold: Mark sold records the sale (price, day, salesperson, a new customer), then the car is out of "For sale" and in "Sold".
   await page.goto("/stock?q=" + MAKE);

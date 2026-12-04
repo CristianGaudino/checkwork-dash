@@ -14,7 +14,8 @@ import { AITextarea } from "@/components/admin/AIWriter";
 import { NewCarPhotos, type PickedPhoto } from "@/components/admin/CarPhotos";
 import { saveCarAction } from "@/app/stock/actions";
 import { lookupRegStaffAction } from "@/app/reg-action";
-import { CAR_FIELDS, FIELD_GROUPS, reducedFrom } from "@/lib/admin/car-fields";
+import { CAR_FIELDS, FIELD_GROUPS } from "@/lib/admin/car-fields";
+import { PRIOR_DAYS, priorForTyped } from "@/lib/stock/price-history";
 import { ChevronDownIcon } from "@/components/stock/icons";
 import { card } from "@/components/ui";
 import { addMonths, dublinDay, fmtDay, fmtEur, isIsoMonth, monthChoices } from "@/lib/admin/format";
@@ -235,14 +236,16 @@ export function CarForm({ car, at, cost, reg: startReg = "", photosMax, suggeste
   );
 }
 
-// The one way to drop a price (#223): type the new price. A lower one is shown on the website as reduced from the old (ticked, untick for a
-// plain new price); the earlier price goes with the form. The suggested price for old stock fills the box, and Save saves it.
+// The one way to drop a price (#223): type the new price. A lower one is shown on the website as reduced (ticked, untick for a plain new
+// price), from the lowest price in the 30 days before (#281, price-history.ts), which the save works out again; the tick goes with the form.
+// A drop with no such earlier price says it shows as a new price. The suggested price for old stock fills the box, and Save saves it.
 function PriceDrop({ car, price, suggested, onUse }: { car: Car; price: string; suggested?: number; onUse: (n: number) => void }) {
   const [show, setShow] = useState(true);
   const typed = price.trim() === "" ? NaN : Number(price);
-  const was = reducedFrom(car, typed);
+  const was = priorForTyped(car, typed, dublinDay());
+  const plain = !was && typed > 0 && typed < car.priceEur;
   const offer = suggested !== undefined && !(typed <= suggested);
-  if (!was && !offer) return <input type="hidden" name="wasPriceEur" value="" />;
+  if (!was && !plain && !offer) return <input type="hidden" name="wasPriceEur" value="" />;
   return (
     <div className="flex flex-col gap-2 sm:col-span-2 lg:col-span-3">
       <input type="hidden" name="wasPriceEur" value={was && show ? was : ""} />
@@ -252,6 +255,7 @@ function PriceDrop({ car, price, suggested, onUse }: { car: Car; price: string; 
           Show as reduced, was {fmtEur(was)}
         </label>
       )}
+      {plain && <p className="text-meta text-text-2">Shows as a new price, not reduced: it was not higher for all of the last {PRIOR_DAYS} days.</p>}
       {offer && (
         <p className="flex flex-wrap items-center gap-x-3 text-body text-text-2">
           Suggested price {fmtEur(suggested)}

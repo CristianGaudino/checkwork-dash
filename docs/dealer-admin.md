@@ -220,7 +220,15 @@ with no D1). The actor is the signed-in person (`currentMember`), or a named one
   on a car on request, reserved, sold or hidden, and never down to €0. Owners and managers only (the settings permission, as for
   deleting a car): the old stock view's rows and the car's page show it, and Overview's To do says how many old cars have one. In our
   version "Drop to €X" applies it, with Undo and in Activity (`dropPriceAction`, `undoDropAction`, which refuse other roles and a price
-  changed since the page). For synced stock the row's button is Edit on DoneDeal: the price changes there.
+  changed since the page). For synced stock the row's button is Edit on DoneDeal: the price changes there. Not offered again while the
+  car's price went down in the last 30 days.
+- **Price history and "Reduced"** (#281, S.I. 597/2022, `src/lib/stock/price-history.ts`): every write of a car (the form, a bulk or
+  suggested drop and its Undo, a DoneDeal sync) keeps its dated prices in `priceHistory` (dashboard only: not in the site API's fields).
+  The earlier price shown with "Reduced by" and "was" (the dashboard, the site API's `wasPriceEur`, posts, stories and AI text) is
+  worked out from it, never typed: the lowest price in the 30 days (Irish days) before the current price took effect, counting every
+  price set in that time, shown only when higher than the current price. The list must reach back the whole 30 days, so a car added or
+  first changed less than 30 days ago shows a plain price, and a car stored before the list was kept shows none until then (`readCar`
+  drops its old `wasPriceEur`). The form's "Show as reduced, was €X" shows the rule's price, or says the new price shows as plain.
 - **Photos** (#21): on the car's page, add several at once, choose the main one, remove one. The browser shrinks each to a 1,600px
   JPEG (dropping its location data) and the server checks the bytes. On the Worker they are stored in R2 under `dealers/<dealer>/cars/{id}/`
   in the `LEAD_PHOTOS` bucket and served by `/car-photos`, which serves that

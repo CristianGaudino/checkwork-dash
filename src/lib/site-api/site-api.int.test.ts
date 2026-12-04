@@ -235,7 +235,7 @@ describe("GET /api/site/v1/stock", () => {
     const { cars } = (await res.json()) as { cars: Record<string, unknown>[] };
     expect(cars.map((c) => c.id).sort()).toEqual(["9100001", "9100002"]);
     const text = JSON.stringify(cars);
-    for (const hidden of ["listing", "listingUrl", "takenDownAt", "buyPriceEur", "prep", "cost", "margin", "notes"]) expect(text).not.toContain(`"${hidden}"`);
+    for (const hidden of ["listing", "listingUrl", "takenDownAt", "buyPriceEur", "prep", "cost", "margin", "notes", "priceHistory"]) expect(text).not.toContain(`"${hidden}"`);
     expect(text).not.toContain("9200001");
   });
 
