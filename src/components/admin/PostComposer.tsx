@@ -25,8 +25,8 @@ export type ComposerCar = { slug: string; title: string; photos: { src: string; 
 // What the composer needs of a library file.
 export type LibraryFile = Pick<MediaItem, "id" | "kind" | "src" | "name" | "durationSec" | "carSlug">;
 // A saved draft or scheduled post, to edit (its edit page): `when` is its time as datetime-local wants it, in Irish time, when it is scheduled.
-// `noCar`: a post that is not about a car.
-export type ComposerPost = { id: string; network: Network; format: PostFormat; layout?: StoryLayout; photos: string[]; video?: string; text: string; when?: string; noCar?: boolean };
+// `noCar`: a post that is not about a car. `texts`: its twin's own words, for a pair made together (#313).
+export type ComposerPost = { id: string; network: Network; format: PostFormat; layout?: StoryLayout; photos: string[]; video?: string; text: string; when?: string; noCar?: boolean; texts?: Partial<Record<Network, string>> };
 
 const STEPS = ["Choose a car", "Where to post", "Words and photos", "Check and post"];
 // Now, as datetime-local wants it (this device's time). Only read once "Later" is picked, so never on the server.
@@ -47,7 +47,7 @@ export function PostComposer({ cars, initialSlug, initialFormat = "post", initia
   const [step, setStep] = useState(start || noCar ? (post ? 2 : 1) : 0);
   const [slug, setSlug] = useState(start);
   const subject = Boolean(slug) || noCar; // a car, or none, is chosen: the steps after the first and the preview are open
-  const [networks, setNetworks] = useState<Network[]>([post?.network ?? "Facebook"]);
+  const [networks, setNetworks] = useState<Network[]>(NETWORKS.filter((n) => n === (post?.network ?? "Facebook") || post?.texts?.[n] !== undefined));
   const network = networks[0] ?? "Facebook"; // the first picked: its text is in the box, its shapes in the photo editor
   // A format the network takes: an older TikTok photo draft opens as a video.
   const startFormat = post?.format ?? initialFormat;
@@ -78,7 +78,10 @@ export function PostComposer({ cars, initialSlug, initialFormat = "post", initia
   const [writer, setWriter] = useState(0); // a new key drops the AI writer's draft, so the suggestion is not labelled as AI
   const text = typed ?? suggestion;
   // Each network's words: what was typed goes on every one; untouched, each has its own suggestion (a link on Facebook, Link in bio on Instagram).
-  const textFor = (n: Network) => typed ?? suggestionFor(n);
+  // A saved pair (#313) keeps each network's own words: the twin's have their own box (`own`) until the car changes.
+  const [own, setOwn] = useState<Partial<Record<Network, string>>>(post?.texts ? { ...post.texts, [post.network]: post.text } : {});
+  const textFor = (n: Network) => (n !== network && own[n] !== undefined ? own[n] : (typed ?? suggestionFor(n)));
+  const owned = networks.filter((n) => n !== network && own[n] !== undefined);
   // A draft saved without photos starts with the same ones a new post does (#301).
   const [chosen, setChosen] = useState<string[] | null>(post?.photos?.length ? post.photos : null);
   // Pictures come from the car's own photos and the dealer's library (the photos of this car first). A reel has no pictures, only its video.
@@ -107,7 +110,13 @@ export function PostComposer({ cars, initialSlug, initialFormat = "post", initia
   const formats = (n: Network) => formatsFor(n, !noCar);
   const pick = (n: Network) => {
     const next = networks.includes(n) ? networks.filter((x) => x !== n) : n === "TikTok" ? [n] : [...networks.filter((x) => x !== "TikTok"), n];
-    setNetworks(NETWORKS.filter((x) => next.includes(x)));
+    const ordered = NETWORKS.filter((x) => next.includes(x));
+    setNetworks(ordered);
+    // A pair's first network taken off or put back: the box takes that network's own words, and keeps the ones it had.
+    if (ordered[0] && ordered[0] !== network && own[ordered[0]] !== undefined) {
+      setOwn((o) => ({ ...o, [network]: text }));
+      setTyped(own[ordered[0]]!);
+    }
     if (next[0] && !formats(next[0]).includes(format)) setFormat(formats(next[0])[0]);
     setChosen(null);
   };
@@ -117,6 +126,7 @@ export function PostComposer({ cars, initialSlug, initialFormat = "post", initia
       setNoCar(true);
       setSlug("");
       setTyped(null);
+      setOwn({});
       setChosen(null);
       setAdded((a) => a.filter((s) => !post?.photos?.includes(s)));
       if (format === "story") setFormat("post");
@@ -193,6 +203,7 @@ export function PostComposer({ cars, initialSlug, initialFormat = "post", initia
               if (next !== slug) {
                 setSlug(next);
                 setTyped(null);
+                setOwn({});
                 setChosen(null);
                 setAdded((a) => a.filter((s) => !post?.photos?.includes(s))); // the saved post's photos are of its old car; library ones stay in `mine`
               }
@@ -202,7 +213,7 @@ export function PostComposer({ cars, initialSlug, initialFormat = "post", initia
         </section>
 
         <section hidden={step !== 1} className={`flex flex-col gap-3 ${fade}`}>
-          <p id="where-hint" className="text-meta text-text-2">Pick one, or Facebook and Instagram together.</p>
+          <p id="where-hint" className="text-meta text-text-2">{post?.texts ? "Take one off and its post stays as it is, on its own." : "Pick one, or Facebook and Instagram together."}</p>
           <div role="group" aria-label="Where" aria-describedby="where-hint" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {NETWORKS.map((n) => (
               <button key={n} type="button" role="checkbox" aria-checked={networks.includes(n)} onClick={() => pick(n)} className={`${card(networks.includes(n))} flex min-h-14 items-center justify-between gap-3 px-4 text-body font-medium`}>
@@ -230,10 +241,15 @@ export function PostComposer({ cars, initialSlug, initialFormat = "post", initia
               ))}
             </div>
           )}
-          <Field label="Text">
+          <Field label={owned.length ? `${network} text` : "Text"}>
             <textarea name="text" rows={7} maxLength={POST_LIMITS.text} required value={text} placeholder={noCar ? "What is it about?" : car ? undefined : "Loading the suggested text"} aria-busy={busy || undefined} onChange={(e) => setTyped(e.target.value)} className={`${adminInput} h-auto py-2 ${WRITING}`} />
           </Field>
           <AIWriter key={writer} task="post" format={format} noCar={noCar} text={text} request={() => (slug ? { task: "post", carSlug: slug, network, format, ...(format === "story" && { layout }) } : noCar ? { task: "post", topic: text, network, format } : null)} onText={(t) => setTyped(t)} onBusy={setBusy} />
+          {owned.map((n) => (
+            <Field key={n} label={`${n} text`}>
+              <textarea rows={7} maxLength={POST_LIMITS.text} required value={own[n]} onChange={(e) => setOwn((o) => ({ ...o, [n]: e.target.value }))} className={`${adminInput} h-auto py-2`} />
+            </Field>
+          ))}
           {!busy && typed !== null && typed !== suggestion && suggestion && (
             <button type="button" onClick={() => { setTyped(null); setWriter((w) => w + 1); }} className="-mt-3 min-h-11 self-start text-meta font-medium text-accent-text underline">
               Use the suggestion

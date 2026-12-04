@@ -67,12 +67,84 @@ test("a post goes to Facebook and Instagram together: a preview of each, then a 
   await page.getByRole("button", { name: "Post now", exact: true }).click();
   await expect(page.getByTestId("toast")).toContainText("Posts published.");
   await expect(page).not.toHaveURL(/notice=/); // said once: a reload says nothing
-  await expect.poll(() => count("Instagram")).toBeGreaterThan(0);
-  await expect.poll(() => count("Facebook")).toBeGreaterThan(0);
+  await expect.poll(() => count("Facebook and Instagram")).toBeGreaterThan(0); // the pair is one row with both marks (#313)
   // TikTok goes on its own.
   await startPost(page);
   await page.getByRole("checkbox", { name: "TikTok" }).click();
   await expect(page.getByRole("checkbox", { name: "Facebook" })).not.toBeChecked();
+});
+
+// #313: a Facebook and Instagram pair saved as a draft, not about a car, so its row says its own words.
+async function pairDraft(page: Page, words: string) {
+  await page.goto("/marketing/new");
+  await page.getByRole("button", { name: /^Not about a car/ }).click();
+  await page.getByRole("checkbox", { name: "Instagram" }).click();
+  await next(page);
+  await page.getByLabel("Text").fill(words);
+  await next(page);
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByTestId("toast")).toContainText("Drafts saved.");
+  const row = page.getByRole("region", { name: "Waiting on you" }).getByRole("listitem").filter({ hasText: words });
+  await expect(row).toContainText("Draft Facebook and Instagram post");
+  return row;
+}
+
+test("Post now on a pair asks once, with both previews behind tabs, and posts both", async ({ page }) => {
+  const words = `Pair to post ${Date.now()}`;
+  const row = await pairDraft(page, words);
+  await row.getByRole("button", { name: /^Post now: Facebook and Instagram post/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Post both now?");
+  await expect(dialog).toContainText("It goes out on Facebook and Instagram at once.");
+  const tabs = dialog.getByRole("tablist", { name: "Preview on" });
+  await expect(tabs.getByRole("tab", { name: "Facebook" })).toHaveAttribute("aria-selected", "true");
+  await expect(dialog.locator("[data-preview]")).toHaveCount(1);
+  await expect(dialog.locator("[data-preview]")).toContainText("Post on Facebook");
+  await tabs.getByRole("tab", { name: "Instagram" }).click();
+  await expect(dialog.locator("[data-preview]")).toContainText("Post on Instagram");
+  await dialog.getByRole("button", { name: "Post both" }).click();
+  await expect(page.getByTestId("toast")).toContainText("Posts published.");
+  await expect(row).toHaveCount(0);
+  const went = page.getByRole("list", { name: "Posts and ads" }).getByRole("listitem").filter({ hasText: words });
+  await expect(went).toHaveCount(1); // one row for the pair
+  await expect(went).toContainText("Facebook and Instagram post");
+});
+
+test("editing a pair saves both, each keeping its own words", async ({ page }) => {
+  const words = `Pair to edit ${Date.now()}`;
+  const row = await pairDraft(page, words);
+  await row.getByRole("link", { name: /^Draft Facebook and Instagram post/ }).click();
+  await expect(page.getByLabel("Facebook text")).toHaveValue(words);
+  await page.getByLabel("Instagram text").fill(`${words} on Instagram`);
+  await next(page);
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByTestId("toast")).toContainText("Drafts saved.");
+  await row.getByRole("link", { name: /^Draft Facebook and Instagram post/ }).click();
+  await expect(page.getByLabel("Facebook text")).toHaveValue(words);
+  await expect(page.getByLabel("Instagram text")).toHaveValue(`${words} on Instagram`);
+});
+
+test("a pair's menu deletes one only, leaving the other on its own, or both", async ({ page }) => {
+  const words = `Pair to delete ${Date.now()}`;
+  let row = await pairDraft(page, words);
+  await row.getByRole("button", { name: /^More for/ }).click();
+  await page.getByRole("button", { name: /^Delete Instagram only/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Delete the Instagram post only?");
+  await expect(dialog).toContainText("The Facebook post stays.");
+  await dialog.getByRole("button", { name: "Delete Instagram only" }).click();
+  await expect(row).toContainText("Draft Facebook post"); // on its own now
+  await expect(row).not.toContainText("Instagram");
+  await row.getByRole("button", { name: /^More for/ }).click();
+  await page.getByRole("button", { name: /^Delete the / }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(row).toHaveCount(0);
+  row = await pairDraft(page, `${words} again`);
+  await row.getByRole("button", { name: /^More for/ }).click();
+  await page.getByRole("button", { name: /^Delete both/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("Delete both posts?");
+  await page.getByRole("dialog").getByRole("button", { name: "Delete both" }).click();
+  await expect(row).toHaveCount(0);
 });
 
 // The phone's Preview sheet before the last step, and the preview beside the steps on a laptop: the same two tabs.

@@ -398,7 +398,8 @@ export const settingsStore = defineCollection<DealerSettings>("settings", seedSe
 
 // ---- Marketing: social posts, ads ----
 export { NETWORKS, type Network };
-export type SocialPost = { id: string; network: Network; carSlug?: string; carTitle?: string; text: string; photos?: string[]; format?: PostFormat; layout?: StoryLayout; video?: string; status: "draft" | "scheduled" | "posted"; scheduledFor?: number; postedAt?: number; simulated?: boolean; claimedAt?: number; reach?: number; clicks?: number; createdAt: number };
+// `pairId`: a Facebook post and its Instagram twin made together share it (#313); older posts have none and stay single.
+export type SocialPost = { id: string; network: Network; pairId?: string; carSlug?: string; carTitle?: string; text: string; photos?: string[]; format?: PostFormat; layout?: StoryLayout; video?: string; status: "draft" | "scheduled" | "posted"; scheduledFor?: number; postedAt?: number; simulated?: boolean; claimedAt?: number; reach?: number; clicks?: number; createdAt: number };
 export type Ad = { id: string; platform: AdPlatform; name: string; carTitle: string; budgetEur: number; status: "draft" | "running" | "paused" | "ended"; impressions: number; clicks: number; leads: number; createdAt: number; startedAt?: number };
 
 function seedPosts(): SocialPost[] {

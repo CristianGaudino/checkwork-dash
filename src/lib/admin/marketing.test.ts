@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Car } from "@/lib/stock/types";
-import { calendarWeek, hoursLines, isHeld, readyToPost, postLead, weekDays, worthPosting, writePost } from "./marketing";
+import { calendarWeek, groupPosts, hoursLines, isHeld, readyToPost, postLead, weekDays, worthPosting, writePost } from "./marketing";
 import { FORMATS_FOR, FORMAT_LIMITS, formatsFor } from "./networks";
 
 const voice = { voice: "Plain.", hashtags: "#usedcars", signOff: "Call in to see it." };
@@ -104,6 +104,18 @@ describe("the calendar week", () => {
     expect(week["2026-11-20"][0].heldBy).toBe("TikTok"); // held until TikTok approves us
     expect(week["2026-11-17"].map((i) => i.id)).toEqual(["x"]);
     expect(Object.values(week).flat()).toHaveLength(4);
+  });
+});
+
+describe("pairs (#313)", () => {
+  const p = (id: string, network: "Facebook" | "Instagram", status: "draft" | "posted", pairId?: string) => ({ id, network, status, pairId, text: "t", createdAt: 0, postedAt: Date.parse("2026-11-19T10:00:00Z") });
+  it("groups a pair with the same status as one item, Facebook first; a twin with another status or no pair id stays single", () => {
+    const posts = [p("i", "Instagram", "posted", "x"), p("f", "Facebook", "posted", "x"), p("o", "Facebook", "posted"), p("d", "Instagram", "draft", "y"), p("e", "Facebook", "posted", "y")];
+    expect(groupPosts(posts).map((g) => g.map((x) => x.id))).toEqual([["f", "i"], ["o"], ["d"], ["e"]]);
+  });
+  it("puts a pair on the calendar as one item with both networks", () => {
+    const week = calendarWeek([p("i", "Instagram", "posted", "x"), p("f", "Facebook", "posted", "x")], [], weekDays("2026-11-19"));
+    expect(week["2026-11-19"].map((i) => [i.id, i.title])).toEqual([["f", "Facebook and Instagram post"]]);
   });
 });
 

@@ -87,6 +87,25 @@ export function readyToPost(p: Pick<SocialPost, "network" | "format" | "photos" 
 // A simulated one went out on the demo. Any format a network does not publish itself counts, so an older TikTok photo post stays held too.
 export const isHeld = (p: Pick<SocialPost, "network" | "format" | "status" | "simulated">) => p.status === "posted" && !p.simulated && PUBLISH_MODE[p.network][p.format ?? "post"] !== "auto";
 
+// A post and its twin made with it (#313): the posts sharing its pairId and its status, in NETWORKS order, or the post alone. A twin whose
+// status differs (one went out, the other could not) is shown and handled on its own.
+export const twinsOf = <P extends Pick<SocialPost, "id" | "network" | "pairId" | "status">>(posts: P[], p: P): P[] =>
+  p.pairId ? posts.filter((x) => x.pairId === p.pairId && x.status === p.status).sort((a, b) => NETWORKS.indexOf(a.network) - NETWORKS.indexOf(b.network)) : [p];
+// The posts as the lists show them: a pair as one item, in the order its first post comes.
+export function groupPosts<P extends Pick<SocialPost, "id" | "network" | "pairId" | "status">>(posts: P[]): P[][] {
+  const seen = new Set<string>();
+  const out: P[][] = [];
+  for (const p of posts) {
+    if (seen.has(p.id)) continue;
+    const g = twinsOf(posts, p);
+    for (const x of g) seen.add(x.id);
+    out.push(g);
+  }
+  return out;
+}
+// "Facebook and Instagram": where a post or a pair goes.
+export const networksOf = (g: Pick<SocialPost, "network">[]) => g.map((p) => p.network).join(" and ");
+
 // The calendar's week (#177): the Monday to Sunday that holds `day` (an Irish YYYY-MM-DD), and what falls on each day. A post is on the day
 // it is set for or went out; an ad on the day it started. Drafts have no day, so they are not on it.
 export const weekDays = (day: string) => Array.from({ length: 7 }, (_, i) => addDays(day, i - ((new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7)));
@@ -95,10 +114,12 @@ export type CalendarItem = { id: string; kind: "post" | "ad"; at: number; title:
 export function calendarWeek(posts: SocialPost[], ads: Ad[], days: string[]): Record<string, CalendarItem[]> {
   const out: Record<string, CalendarItem[]> = Object.fromEntries(days.map((d) => [d, []]));
   const add = (i: CalendarItem) => out[dublinDay(i.at)]?.push(i);
-  for (const p of posts) {
+  // A pair is one item with both networks (#313).
+  for (const g of groupPosts(posts)) {
+    const p = g[0];
     if (p.status === "draft") continue;
     const at = p.status === "scheduled" ? p.scheduledFor : (p.postedAt ?? p.createdAt);
-    if (at) add({ id: p.id, kind: "post", at, title: `${p.network} ${p.format ?? "post"}`, short: FORMAT_LABELS[p.format ?? "post"], sub: p.carTitle ?? "", status: p.status, ...(isHeld(p) && { heldBy: p.network }) }); // held until the network approves us, not sent
+    if (at) add({ id: p.id, kind: "post", at, title: `${networksOf(g)} ${p.format ?? "post"}`, short: FORMAT_LABELS[p.format ?? "post"], sub: p.carTitle ?? "", status: p.status, ...(isHeld(p) && { heldBy: p.network }) }); // held until the network approves us, not sent
   }
   for (const a of ads) if (a.status !== "draft") add({ id: a.id, kind: "ad", at: a.startedAt ?? a.createdAt, title: `${a.platform} ad`, short: "Ad", sub: a.carTitle, status: a.status });
   for (const d of days) out[d].sort((x, y) => x.at - y.at);
