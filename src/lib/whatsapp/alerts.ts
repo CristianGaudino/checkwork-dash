@@ -14,6 +14,7 @@ import { drivesStore, getSettings, leadsStore, reviewsStore, salesStore } from "
 import { adminCars } from "@/lib/admin/stock-admin";
 import { carTitleOf } from "@/lib/admin/seed-data";
 import { daysSince, dublinDay } from "@/lib/admin/format";
+import { claimSend, releaseSend } from "@/lib/admin/job-state";
 import type { Car } from "@/lib/stock/types";
 import { suggestedDrop } from "@/lib/admin/overview";
 import { DAY } from "@/lib/time";
@@ -83,13 +84,24 @@ export async function sendDailyAlerts(now = Date.now()): Promise<{ sent: number 
   if (!(await isUsable("whatsapp"))) return { sent: 0 };
   const said = new Set((await messagesStore.list()).filter(isStaffAlert).map((m) => `${m.event}:${m.ref}`));
   const [cars, reviews, { profile }] = await Promise.all([adminCars(), reviewsStore.list(), currentDealer()]);
+  // Each alert claimed for the Irish day before it goes (claimSend), so two runs at once, or a redelivered message, send it once; one that
+  // reached nobody is given back. `said` keeps a car or review from coming round again for 30 days.
+  const day = dublinDay(now);
+  const once = async (key: string, send: () => Promise<number>) => {
+    if (!(await claimSend("whatsapp-daily", day, key))) return 0;
+    const n = await send();
+    if (!n) await releaseSend("whatsapp-daily", day, key);
+    return n;
+  };
   let sent = 0;
   // The same suggestion Stock shows owners and managers (suggestedDrop), so the alert never offers a drop the car cannot take.
-  for (const c of cars) if (suggestedDrop(c, profile.rules, now) && !said.has(`slow-stock:${c.id}`)) sent += await alertStaff("slow-stock", { car: carTitleOf(c), days: daysSince(c.listedAt!, now), dropEur: profile.rules.slowDropEur }, { ref: c.id });
-  for (const r of reviews) if (r.createdAt > now - 2 * DAY && !said.has(`review:${r.id}`)) sent += await alertStaff("review", { stars: r.rating, author: r.author, text: r.text }, { ref: r.id });
-  if (new Date(`${dublinDay(now)}T12:00:00Z`).getUTCDay() === 1) {
-    const [leads, sales, drives] = await Promise.all([leadsStore.list(), salesStore.list(), drivesStore.list()]);
-    sent += await alertStaff("monday", lastWeek({ leads, cars, sales, reviews }, drives, now, profile));
+  for (const c of cars) if (suggestedDrop(c, profile.rules, now) && !said.has(`slow-stock:${c.id}`)) sent += await once(`slow-stock:${c.id}`, () => alertStaff("slow-stock", { car: carTitleOf(c), days: daysSince(c.listedAt!, now), dropEur: profile.rules.slowDropEur }, { ref: c.id }));
+  for (const r of reviews) if (r.createdAt > now - 2 * DAY && !said.has(`review:${r.id}`)) sent += await once(`review:${r.id}`, () => alertStaff("review", { stars: r.rating, author: r.author, text: r.text }, { ref: r.id }));
+  if (new Date(`${day}T12:00:00Z`).getUTCDay() === 1) {
+    sent += await once("monday", async () => {
+      const [leads, sales, drives] = await Promise.all([leadsStore.list(), salesStore.list(), drivesStore.list()]);
+      return alertStaff("monday", lastWeek({ leads, cars, sales, reviews }, drives, now, profile));
+    });
   }
   return { sent };
 }

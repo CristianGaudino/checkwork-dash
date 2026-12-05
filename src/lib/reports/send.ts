@@ -2,7 +2,7 @@ import "server-only";
 import { getSettings, leaderEmails } from "@/lib/admin/collections";
 import { dublinDay, fmtNum } from "@/lib/admin/format";
 import { monthLabel } from "@/lib/admin/reports";
-import { jobState } from "@/lib/admin/job-state";
+import { claimSend, jobState, releaseSend } from "@/lib/admin/job-state";
 import { sendTo } from "@/lib/leads/mail";
 import { appUrl } from "@/lib/site";
 import { currentDealer } from "@/lib/tenancy/current";
@@ -14,7 +14,8 @@ import { advice, compare, fmtWait, monthBefore, monthRange, summarise } from "./
 // Once a month: a re-run after it went sends nothing. `notSent` (some or all did not go) makes the job count as failed (src/lib/tenancy/jobs.ts).
 export async function sendMonthlyReport(now = Date.now()): Promise<{ month: string; sent: number; notSent?: number }> {
   const month = monthBefore(dublinDay(now).slice(0, 7));
-  if ((await jobState.get("monthly-report"))?.done === month) return { month, sent: 0 };
+  const mark = await jobState.get("monthly-report");
+  if (mark?.done === month && mark.to?.length !== 0) return { month, sent: 0 }; // went, or claimed (no `to`: marked before claims, #312)
   const { team } = await getSettings();
   const to = leaderEmails(team);
   if (!to.length) return { month, sent: 0 };
@@ -36,11 +37,14 @@ export async function sendMonthlyReport(now = Date.now()): Promise<{ month: stri
     "",
     `The full report: ${appUrl()}/results?month=${month}`,
   ].join("\n");
+  // Claimed before it goes (claimSend): two runs at once send it once. Some addresses failing still counts as sent, as before.
+  let mine = false;
   try {
+    if (!(mine = await claimSend("monthly-report", month, "leaders"))) return { month, sent: 0 };
     const { sent, failed } = await sendTo(to, { subject: `${name}: your report for ${monthLabel(month)}`, text });
-    await jobState.put({ id: "monthly-report", done: month });
     return { month, sent, ...(failed && { notSent: failed }) };
   } catch {
+    if (mine) await releaseSend("monthly-report", month, "leaders");
     console.error(JSON.stringify({ job: "monthly-report", error: "the email did not go" }));
     return { month, sent: 0, notSent: to.length };
   }

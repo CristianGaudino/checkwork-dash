@@ -11,9 +11,13 @@ const db = vi.hoisted(() => ({
   used: 0,
   cars: [] as Record<string, unknown>[],
   reviews: [] as Record<string, unknown>[],
+  down: false,
 }));
 vi.mock("./store", () => ({
-  addMessage: async (m: Record<string, unknown>) => void db.msgs.push(m),
+  addMessage: async (m: Record<string, unknown>) => {
+    if (db.down) throw new Error("down");
+    db.msgs.push(m);
+  },
   staffStore: { list: async () => db.phones },
   messagesStore: { list: async () => db.msgs },
   isStaffAlert: (m: { thread: string; from: string; event?: string }) => m.thread === "staff" && m.from === "site" && Boolean(m.event),
@@ -30,13 +34,17 @@ vi.mock("@/lib/admin/collections", () => ({
 }));
 vi.mock("@/lib/admin/stock-admin", () => ({ adminCars: async () => db.cars }));
 vi.mock("@/lib/admin/seed-data", () => ({ carTitleOf: () => "2019 Ford Focus" }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => ({ get: () => null }) }));
 const { alertStaff, alertStaffOnWhatsApp, sendDailyAlerts } = await import("./alerts");
+const { jobState } = await import("@/lib/admin/job-state");
 
 const phone = (id: string, o: Record<string, unknown> = {}) => ({ id, name: id, phone: "+353 83 000 0000", alerts: ["deposit", "new-in", "slow-stock", "review", "monday"], quietFrom: "", quietTo: "", ...o });
 const to = () => db.msgs.map((m) => m.to);
 const MONDAY_NOON = Date.parse("2026-11-16T12:00:00Z");
 
-beforeEach(() => {
+beforeEach(async () => {
+  await jobState.reset();
+  db.down = false;
   vi.useFakeTimers();
   vi.setSystemTime(MONDAY_NOON); // 12:00 in Dublin
   db.msgs = [];
@@ -128,5 +136,34 @@ describe("the morning job", () => {
     vi.setSystemTime(MONDAY_NOON + 86_400_000); // Tuesday: nothing new
     await sendDailyAlerts();
     expect(db.msgs).toHaveLength(3);
+  });
+  const due = () => {
+    db.cars = [{ id: "old", listedAt: "2026-07-01", priceEur: 9000 }];
+    db.reviews = [{ id: "r1", author: "Orla R.", rating: 5, text: "Great", createdAt: MONDAY_NOON - 3_600_000 }];
+  };
+  const sent = () => db.msgs.map((m) => `${m.event}:${m.ref ?? ""}`);
+  it("two runs at once (a queue message delivered twice, #312) send each alert and the Monday summary once", async () => {
+    due();
+    await Promise.all([sendDailyAlerts(), sendDailyAlerts()]);
+    expect(sent()).toEqual(["slow-stock:old", "review:r1", "monday:"]);
+  });
+  it("an alert that did not go is sent by a later run the same day", async () => {
+    due();
+    db.down = true;
+    expect(await sendDailyAlerts()).toEqual({ sent: 0 });
+    db.down = false;
+    expect(await sendDailyAlerts()).toEqual({ sent: 3 });
+    expect(sent()).toEqual(["slow-stock:old", "review:r1", "monday:"]);
+  });
+  it("the store failing after an alert went never sends it again on the retry (#312)", async () => {
+    due();
+    const update = jobState.update.bind(jobState);
+    const spy = vi.spyOn(jobState, "update").mockImplementation((...a) => (db.msgs.length ? Promise.reject(new Error("D1 down")) : update(...a)));
+    await expect(sendDailyAlerts()).rejects.toThrow("D1 down"); // the job fails, so the queue retries it
+    spy.mockRestore();
+    expect(sent()).toEqual(["slow-stock:old"]);
+    db.msgs.length = 0; // so `said` cannot stop a resend: only the claim does
+    await sendDailyAlerts();
+    expect(sent()).toEqual(["review:r1", "monday:"]);
   });
 });

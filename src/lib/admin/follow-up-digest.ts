@@ -6,7 +6,7 @@ import { appUrl } from "@/lib/site";
 import { currentDealer } from "@/lib/tenancy/current";
 import { getSettings, leaderEmails, LEAD_TYPE_LABELS, type Lead, type TeamMember } from "./collections";
 import { followUpDue } from "./follow-ups";
-import { jobState } from "./job-state";
+import { claimSend, jobState, releaseSend } from "./job-state";
 import { leadsWaiting } from "./lead-reads";
 import { dublinDay, fmtDate } from "./format";
 
@@ -40,17 +40,18 @@ export async function sendFollowUpDigest(now = Date.now()): Promise<{ sent: numb
     const lines = leads
       .sort((a, b) => a.followUpOn!.localeCompare(b.followUpOn!))
       .map((l) => `- ${l.name}, ${LEAD_TYPE_LABELS[l.type]}${l.carTitle ? `, ${l.carTitle}` : ""}${l.followUpOn! < today ? ` (due ${fmtDate(`${l.followUpOn}T12:00:00Z`)})` : ""}\n  ${appUrl()}/leads/${l.id}`);
+    // Claimed before it goes (claimSend): two runs at once send it once, and a write failing after the send cannot send it again.
+    const who = email.toLowerCase();
+    let mine = false;
     try {
+      if (!(mine = await claimSend("follow-up-digest", today, who))) continue;
       await sendTo([email], { subject: `${name}: ${leads.length === 1 ? "1 follow-up" : `${leads.length} follow-ups`} today`, text: `Due today or overdue:\n\n${lines.join("\n")}\n` });
+      sent++;
     } catch {
       failed++;
+      if (mine) await releaseSend("follow-up-digest", today, who);
       console.error(JSON.stringify({ job: "follow-up-digest", error: "an email did not go" }));
-      continue;
     }
-    sent++;
-    got.add(email.toLowerCase());
-    // Marked after each email, so a run that dies part way (retried from the jobs queue, #273) sends only to those it did not reach.
-    await jobState.put({ id: "follow-up-digest", done: today, to: [...got] });
   }
   return { sent, ...(failed && { notSent: failed }) };
 }
