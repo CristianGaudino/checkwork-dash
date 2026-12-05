@@ -151,7 +151,7 @@ test("the list opens on today and what is to come, soonest first, and a row can 
 
 // Mark done is offered once the drive's time has passed. The seed keeps none waiting (the demo never shows an open drive in the past), so
 // the test books one at a time in the last hour, which the server allows the desk: only while the dealer is open.
-test("Mark done asks how it went, keeps it on the booking, and Undo takes it back", async ({ page }) => {
+test("Mark done asks how it went (optional), keeps it on the booking, and Undo takes it back", async ({ page }) => {
   const now = new Date().toLocaleString("sv-SE", { timeZone: "Europe/Dublin" }).slice(0, 16);
   const today = now.slice(0, 10);
   const slot = driveTimes(today, DEMO_PROFILE.hours).filter((t) => `${today} ${t}` <= now).at(-1);
@@ -172,8 +172,13 @@ test("Mark done asks how it went, keeps it on the booking, and Undo takes it bac
   const status = page.getByRole("region", { name: "Status" });
   await status.getByRole("button", { name: "Mark done: Done Driver" }).click();
   const ask = page.getByRole("dialog", { name: "How did Done Driver's test drive go?" });
+  // Nothing picked: saved as just Completed, with nothing shown for how it went (#305).
   await ask.getByRole("button", { name: "Mark done" }).click();
-  await expect(ask).toBeVisible(); // how it went is needed
+  await expect(page.getByTestId("toast").getByText("Done Driver: Completed")).toBeVisible();
+  await expect(page.getByText("How it went", { exact: true })).toHaveCount(0); // exact: the closed dialog keeps its "How it went (optional)"
+  await page.getByTestId("toast").hover();
+  await page.getByTestId("toast").getByRole("button", { name: "Undo" }).click();
+  await status.getByRole("button", { name: "Mark done: Done Driver" }).click();
   await ask.getByRole("radio", { name: "Wants finance" }).check();
   await ask.getByLabel("Note (optional)").fill("Asked about 48 months");
   await ask.getByRole("button", { name: "Mark done" }).click();

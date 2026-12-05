@@ -10,11 +10,12 @@ import { sendDuePosts } from "@/lib/admin/scheduler";
 import { adsStore, mediaStore, postsStore, type Ad, type SocialPost } from "@/lib/admin/collections";
 import { LibraryUpload } from "@/components/admin/MediaUpload";
 import { TIME_ZONE } from "@/lib/site";
-import { AD_PLATFORM_LABELS } from "@/lib/admin/networks";
-import { PostNow, postLabel, postName, prepared } from "@/components/admin/PostNow";
+import { AD_PLATFORM_LABELS, type Network } from "@/lib/admin/networks";
+import { PostNow, postLabel, postName } from "@/components/admin/PostNow";
+import { heldNetworks } from "@/lib/admin/publishers";
 import { addDays, dublinDay, fmtCompact, fmtDate, fmtDateTime, fmtEur, fmtNum, isIsoDay, plural, threeLetter } from "@/lib/admin/format";
 import Link from "next/link";
-import { calendarWeek, newestForSale, readyToPost, weekDays, worthPosting } from "@/lib/admin/marketing";
+import { calendarWeek, isHeld, newestForSale, readyToPost, weekDays, worthPosting } from "@/lib/admin/marketing";
 import { adminCars } from "@/lib/admin/stock-admin";
 import { carName } from "@/lib/stock/format";
 import { deleteAdAction, deleteMediaAction, deletePostAction, startAdAction } from "./actions";
@@ -49,6 +50,8 @@ const NOTICES: Record<string, { tone: "good" | "warn"; text: string }> = {
   "social-not-connected": { tone: "warn", text: "Facebook and Instagram are not connected, so nothing was posted. The draft is kept. Connect them under Settings." },
   "ads-not-connected": { tone: "warn", text: "Ads are not connected, so the ad was not started. Connect them under Settings." },
   "social-not-installed": { tone: "warn", text: "Posting is not switched on yet. Nothing was posted." },
+  "tiktok-not-connected": { tone: "warn", text: "TikTok is not connected, so nothing was posted. The draft is kept. Connect it under Settings." },
+  "tiktok-not-installed": { tone: "warn", text: "Posting to TikTok is not switched on yet. Nothing was posted." },
   "ads-not-installed": { tone: "warn", text: "Ads are not switched on yet. Nothing was started." },
 };
 
@@ -142,7 +145,7 @@ function MarketingBones({ tab }: { tab: string }) {
 
 async function Marketing({ sp, tab }: { sp: Params; tab: string }) {
   await sendDuePosts(); // posts whose time has come go out before the list is read
-  const [posts, ads, cars, library] = await Promise.all([postsStore.list(), adsStore.list(), adminCars(), mediaStore.list()]);
+  const [posts, ads, cars, library, held] = await Promise.all([postsStore.list(), adsStore.list(), adminCars(), mediaStore.list(), heldNetworks()]);
   const onSale = newestForSale(cars);
   const ideas = worthPosting(onSale, posts);
   // Posts and ads in one list, newest first, filtered by what it is and where it stands.
@@ -163,7 +166,7 @@ async function Marketing({ sp, tab }: { sp: Params; tab: string }) {
   ];
   const since = today() - 30 * DAY;
   // What really went out: a post held until the network approves us (TikTok) has not gone out, so it is not counted.
-  const recent = posts.filter((p) => p.status === "posted" && !prepared(p) && (p.postedAt ?? p.createdAt) >= since);
+  const recent = posts.filter((p) => p.status === "posted" && !isHeld(p) && (p.postedAt ?? p.createdAt) >= since);
   // The ads that ran in the period, with the posts: each figure is the sum of the rows' own "saw it" and "clicks", so no single post or ad
   // ever shows more than the total (#296).
   const recentAds = ads.filter((a) => a.status !== "draft" && (a.startedAt ?? a.createdAt) >= since);
@@ -176,7 +179,7 @@ async function Marketing({ sp, tab }: { sp: Params; tab: string }) {
       <SummaryTabs
         label="Marketing"
         items={[
-          { label: "Posts and ads", count: fmtNum(posts.length + ads.length), hint: `${posts.filter((p) => p.status === "posted" && !prepared(p)).length} posted, ${plural(ads.filter((a) => a.status === "running").length, "ad")} running`, href: "/marketing?tab=posts", active: tab === "posts" },
+          { label: "Posts and ads", count: fmtNum(posts.length + ads.length), hint: `${posts.filter((p) => p.status === "posted" && !isHeld(p)).length} posted, ${plural(ads.filter((a) => a.status === "running").length, "ad")} running`, href: "/marketing?tab=posts", active: tab === "posts" },
           { label: "Calendar", count: fmtNum(posts.filter((p) => p.status === "scheduled").length), hint: "scheduled", href: "/marketing?tab=calendar", active: tab === "calendar" },
           { label: "Media", count: fmtNum(library.length), hint: "photos and videos", href: "/marketing?tab=media", active: tab === "media" },
         ]}
@@ -198,7 +201,7 @@ async function Marketing({ sp, tab }: { sp: Params; tab: string }) {
                           mark={<BrandIcon name={item.p.network} />}
                           detail={[item.p.status === "scheduled" && `Goes out ${fmtDateTime(item.p.scheduledFor ?? item.p.createdAt)}`, item.p.carTitle].filter(Boolean).join(", ") || item.p.text}
                           href={`/marketing/posts/${item.p.id}`}
-                          action={<PostActions p={item.p} />}
+                          action={<PostActions p={item.p} held={held} />}
                         />
                       ) : (
                         <Task
@@ -275,7 +278,7 @@ async function Marketing({ sp, tab }: { sp: Params; tab: string }) {
                       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <span className="inline-flex items-center gap-1.5 font-medium">{item.p.photos?.[0] && <BrandIcon name={item.p.network} />}{postName(item.p)}</span>
-                          {item.p.status === "posted" && prepared(item.p) ? <Badge tone="info">Waiting for {item.p.network}</Badge> : <Badge tone={STATUS[item.p.status].tone}>{STATUS[item.p.status].label}</Badge>}
+                          {isHeld(item.p) ? <Badge tone="info">Waiting for {item.p.network}</Badge> : <Badge tone={STATUS[item.p.status].tone}>{STATUS[item.p.status].label}</Badge>}
                         </div>
                         <span className="truncate text-meta text-text-2">
                           {item.p.carTitle ? `${item.p.carTitle}, ` : ""}
@@ -287,9 +290,9 @@ async function Marketing({ sp, tab }: { sp: Params; tab: string }) {
                       <Link href={`/marketing/posts/${item.p.id}`} aria-label={`${postName(item.p)}${item.p.carTitle ? `, ${item.p.carTitle}` : ""}`} className="absolute inset-0" />
                       {item.p.status === "posted" ? (
                         // Held until the network approves us: it has not gone out, so no figures.
-                        !prepared(item.p) && <Results items={[[item.p.reach ?? 0, "saw it"], [item.p.clicks ?? 0, "clicks"]]} />
+                        !isHeld(item.p) && <Results items={[[item.p.reach ?? 0, "saw it"], [item.p.clicks ?? 0, "clicks"]]} />
                       ) : (
-                        <span className="relative z-10 ml-auto flex flex-wrap justify-end gap-2"><PostActions p={item.p} /></span>
+                        <span className="relative z-10 ml-auto flex flex-wrap justify-end gap-2"><PostActions p={item.p} held={held} /></span>
                       )}
                     </li>
                   ) : (
@@ -397,19 +400,20 @@ function Calendar({ posts, ads, week }: { posts: Awaited<ReturnType<typeof posts
   );
 }
 
-// A waiting post's buttons (the row rule): only its next step, then the menu. A draft's next step is Post now (Finish post on TikTok) once it
-// has what its format needs, else Edit. A scheduled post has no step due: only the menu. Delete is rare, so it is in the menu, and still asks first.
-function PostActions({ p }: { p: SocialPost }) {
+// A waiting post's buttons (the row rule): only its next step, then the menu. A draft's next step is Post now (Finish post on a network that
+// holds posts now, `held`) once it has what its format needs, else Edit. A scheduled post has no step due: only the menu. Delete is rare, so
+// it is in the menu, and still asks first.
+function PostActions({ p, held }: { p: SocialPost; held: Network[] }) {
   const ready = readyToPost(p);
   const edit = `/marketing/posts/${p.id}`;
   const due = p.status === "draft" ? (ready ? "post" : "edit") : null;
   return (
     <>
-      {due === "post" && <PostNow p={p} />}
+      {due === "post" && <PostNow p={p} held={held.includes(p.network)} />}
       {due === "edit" && <Link href={edit} aria-label={`Edit ${postLabel(p)}`} className={rowButtonStrong}><PencilIcon className="shrink-0 size-4" />Edit</Link>}
       <RowMenu label={`More for ${postLabel(p)}`}>
         {due !== "edit" && <Link href={edit} aria-label={`Edit ${postLabel(p)}`} className={rowButton}><PencilIcon className="shrink-0 size-4" />Edit</Link>}
-        {due !== "post" && ready && <PostNow p={p} strong={false} />}
+        {due !== "post" && ready && <PostNow p={p} held={held.includes(p.network)} strong={false} />}
         <ActButton act={deletePostAction.bind(null, p.id)} confirm={{ title: "Delete this post?", text: "This cannot be undone.", yes: "Delete" }} label={`Delete ${postLabel(p)}`} className={rowButton}><TrashIcon className="shrink-0 size-4" />Delete</ActButton>
       </RowMenu>
     </>

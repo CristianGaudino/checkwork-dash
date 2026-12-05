@@ -15,8 +15,8 @@ type Act = (data: FormData) => Promise<unknown>;
 
 // The notes on a record (#138), read first: newest first, each with who and when ("You" for the signed-in person, `me`; WhatsApp for the
 // replies the bot wrote; an older note kept no author). Add note opens the editor in the house dialog, so no empty box sits open on the
-// page. With `edit` and `remove` (#298), a note's More has Edit (the same dialog) and Delete (asked first), for the person who wrote it, or
-// for any note when `manage` (an owner or manager), as the server checks too. Used by leads, claims and customers.
+// page. With `edit` and `remove` (#298), a note's More has Edit (the same dialog) and Delete (asked first), for anyone on the team on a
+// note a person wrote, and on the site's own notes too when `manage` (an owner or manager), as the server checks (mayChangeNote). Used by leads, claims and customers.
 export function Notes({ notes, action, edit, remove, me = "", manage = false, className }: { notes: Note[]; action: Act; edit?: Act; remove?: Act; me?: string; manage?: boolean; className?: string }) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Note>(); // kept while the dialog slides away, so its title holds

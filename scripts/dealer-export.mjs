@@ -39,7 +39,7 @@ try {
   const dump = join(tmp, "dealer.sql");
   wrangler("d1", "export", database, ...t.args, `--output=${dump}`, "--skip-confirmation");
   const sql = readFileSync(dump, "utf8");
-  const photos = photoKeysIn(sql);
+  const photos = photoKeysIn(`${sql}\n${dealer.profile ?? ""}`); // the logo is named in the directory profile, not the records
   mkdirSync(out, { recursive: true });
   const exp = { kind: EXPORT_KIND, version: 1, dealer: id, env: t.env, local: Boolean(t.values.local), exportedAt: new Date().toISOString(), database, bucket: bucket.bucket_name, prefix: `dealers/${id}/`, photos, directory, sql };
   writeFileSync(file, JSON.stringify(exp), { mode: 0o600, flag: "wx" }); // never over an earlier export

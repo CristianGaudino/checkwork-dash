@@ -153,8 +153,6 @@ describe("a step asked about in a dialog", () => {
     const lead = (await leadsStore.list()).find((l) => (l.status === "new" || l.status === "contacted") && l.type !== "warranty" && l.email && !l.followUpOn)!;
     const id = "drive-outcome-test";
     await drivesStore.put({ id, name: lead.name, email: lead.email, phone: "", carSlug: "car-1", carTitle: "Car", startsAt: Date.now() - 3_600_000, status: "confirmed", notes: "", createdAt: 0 });
-    expect(await driveStepAction(id, form({ status: "completed", from: "confirmed" }))).toEqual({ error: "Choose how it went" });
-    expect((await drivesStore.get(id))!.status).toBe("confirmed");
     await driveStepAction(id, form({ status: "completed", from: "confirmed", outcome: "wants-finance", note: "Asked about 48 months", in: "3" }));
     expect(await drivesStore.get(id)).toMatchObject({ status: "completed", outcome: "wants-finance", outcomeNote: "Asked about 48 months" });
     expect((await leadsStore.get(lead.id))!.followUpOn).toBe(addDays(today, 3));
@@ -164,6 +162,24 @@ describe("a step asked about in a dialog", () => {
     await driveStepAction(id, form({ status: "confirmed", from: "completed" }));
     const back = (await drivesStore.get(id))!;
     expect([back.status, back.outcome, back.outcomeNote]).toEqual(["confirmed", undefined, undefined]);
+  });
+  it("Mark done with nothing picked is saved as just Completed, with no outcome, and Undo still takes it back", async () => {
+    const id = "drive-outcome-none";
+    await drivesStore.put({ id, name: "X", email: "", phone: "", carSlug: "car-1", carTitle: "Car", startsAt: Date.now() - 3_600_000, status: "confirmed", notes: "", createdAt: 0 });
+    expect(await driveStepAction(id, form({ status: "completed", from: "confirmed", outcome: "", note: "" }))).toBeUndefined();
+    const done = (await drivesStore.get(id))!;
+    expect([done.status, done.outcome, done.outcomeNote]).toEqual(["completed", undefined, undefined]);
+    const logged = (await listActivity({ area: "test-drives" }, 1, 50)).rows.find((r) => r.refId === id);
+    expect(logged?.summary).toBe("Changed the test drive from Confirmed to Completed");
+    await driveStepAction(id, form({ status: "confirmed", from: "completed" }));
+    expect((await drivesStore.get(id))!.status).toBe("confirmed");
+  });
+  it("keeps a note given without an outcome", async () => {
+    const id = "drive-outcome-note";
+    await drivesStore.put({ id, name: "X", email: "", phone: "", carSlug: "car-1", carTitle: "Car", startsAt: Date.now() - 3_600_000, status: "confirmed", notes: "", createdAt: 0 });
+    await driveStepAction(id, form({ status: "completed", from: "confirmed", note: "Will call back" }));
+    expect(await drivesStore.get(id)).toMatchObject({ status: "completed", outcomeNote: "Will call back" });
+    expect((await drivesStore.get(id))!.outcome).toBeUndefined();
   });
   it("refuses an outcome it does not know", async () => {
     const id = "drive-outcome-bad";

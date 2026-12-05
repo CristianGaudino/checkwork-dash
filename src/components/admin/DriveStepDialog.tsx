@@ -18,7 +18,7 @@ const radio = "size-5 shrink-0 accent-accent";
 const choice = "flex min-h-11 items-center gap-3 text-body";
 
 // A step that asks first, in the house dialog: Confirm when nobody takes them out yet (who will, and that the customer is not told), and
-// Mark done (how it went, a note, and a follow-up on their lead when they have an open one: `lead`). Saved with Undo in the toast, which
+// Mark done (how it went if they pick one, a note, and a follow-up on their lead when they have an open one: `lead`). Saved with Undo in the toast, which
 // puts the status back. Made in the page's body on the first press, so it opens from a row's menu too (RowMenu closes as it is pressed).
 export function DriveStepDialog({ drive, to, label, className, team = [], me, lead = false }: { drive: { id: string; name: string; status: string }; to: "confirmed" | "completed"; label: string; className: string; team?: readonly string[]; me?: string; lead?: boolean }) {
   const [open, setOpen] = useState<boolean>();
@@ -27,7 +27,8 @@ export function DriveStepDialog({ drive, to, label, className, team = [], me, le
   const save = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const set = Object.fromEntries([...new FormData(e.currentTarget)].map(([k, v]) => [k, String(v)]));
-    const toast = done ? `${drive.name}: ${DRIVE_OUTCOME_LABELS[parseDriveOutcome(set.outcome) ?? "interested"]}` : `${drive.name}: Confirmed`;
+    const how = parseDriveOutcome(set.outcome);
+    const toast = `${drive.name}: ${!done ? "Confirmed" : how ? DRIVE_OUTCOME_LABELS[how] : "Completed"}`;
     const back = { status: drive.status, from: to, ...(!done && { assignedTo: "" }) };
     run(driveStepAction.bind(null, drive.id), { ...set, status: to, from: drive.status }, toast, back, { ok: () => setOpen(false) });
   };
@@ -43,11 +44,11 @@ export function DriveStepDialog({ drive, to, label, className, team = [], me, le
               {done ? (
                 <>
                   <fieldset className="flex flex-col">
-                    <legend className="text-meta font-semibold">How it went</legend>
+                    <legend className="text-meta font-semibold">How it went (optional)</legend>
                     <div className="grid grid-cols-1 sm:grid-cols-2 sm:gap-x-4">
                       {DRIVE_OUTCOMES.map((o, i) => (
                         <label key={o} className={choice}>
-                          <input type="radio" name="outcome" value={o} required data-autofocus={i === 0 || undefined} className={radio} />
+                          <input type="radio" name="outcome" value={o} data-autofocus={i === 0 || undefined} className={radio} />
                           {DRIVE_OUTCOME_LABELS[o]}
                         </label>
                       ))}

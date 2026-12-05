@@ -6,7 +6,7 @@ One app serves every dealer. Each dealer has a D1 database of its own (EU jurisd
 there are and who works at each. How they are kept apart: `docs/dealer-admin.md`, "Dealers kept apart".
 
 Run these from the repo with a logged-in wrangler (`npx wrangler login`). The id is a slug (`example-motors`); its binding is the id in
-capitals with underscores (`DB_EXAMPLE_MOTORS`).
+capitals with underscores (`DB_EXAMPLE_MOTORS`). A new dealer is one command per environment: `scripts/onboard.mjs` (below).
 
 ## Two environments
 
@@ -43,76 +43,96 @@ secrets.
 
 ## For each dealer
 
-1. Create its database in each environment:
+`scripts/onboard.mjs` does every step a script can, in order, for one environment: dev by default, production with `--env production`.
+Each step checks whether it is done and skips it, so run it again as often as needed (after the binding is deployed, say). Try it with
+`--dry-run` first: it reads the file and `wrangler.jsonc`, says what each step would do, and calls nothing.
 
-   ```sh
-   npx wrangler d1 create checkwork-dev-dealer-example-motors --jurisdiction eu
-   npx wrangler d1 create checkwork-dealer-example-motors --jurisdiction eu
-   ```
+```sh
+node scripts/onboard.mjs ~/dealers/example-motors.json --remote --dry-run                    # dev: what it would do
+node scripts/onboard.mjs ~/dealers/example-motors.json --remote --write                      # dev
+node scripts/onboard.mjs ~/dealers/example-motors.json --remote --write --env production     # production
+```
 
-2. Bind each: add an entry to `d1_databases` in `wrangler.jsonc`, with `migrations_dir` `drizzle`, at the top level (dev) and in
-   `env.production` (wrangler does not pass bindings down to an environment):
+### The onboarding file
 
-   ```jsonc
-   // top level (dev)
-   { "binding": "DB_EXAMPLE_MOTORS", "database_name": "checkwork-dev-dealer-example-motors", "database_id": "<dev id>", "migrations_dir": "drizzle" }
-   // env.production
-   { "binding": "DB_EXAMPLE_MOTORS", "database_name": "checkwork-dealer-example-motors", "database_id": "<production id>", "migrations_dir": "drizzle" }
-   ```
+One JSON file per dealer, kept **outside the repo** (it is the dealer's, and the repo is public: the script refuses a file inside it):
 
-   `src/lib/environments.test.ts` checks the two stay apart (dev names start `checkwork-dev-`, no id or name shared). Deploy, so each
-   Worker has the binding.
+```json
+{
+  "id": "example-motors",
+  "name": "Example Motors",
+  "staff": [{ "email": "owner@example.com", "role": "Owner" }, { "email": "sales@example.com", "role": "Sales" }],
+  "logo": { "onLight": "example-motors-logo-on-light.svg", "onDark": "example-motors-logo.svg" },
+  "siteKey": "Main website",
+  "contract": { "term": 2, "freeMonth": "2026-12" },
+  "profile": {
+    "siteUrl": "https://www.example.com",
+    "phone": "+353 45 000 000",
+    "email": "sales@example.com",
+    "address": { "street": "Main Street", "town": "Naas", "county": "Co. Kildare", "eircode": "W91 XXXX" },
+    "hours": [{ "day": "Monday", "opens": "09:00", "closes": "18:00" }, { "day": "Tuesday", "opens": "09:00", "closes": "18:00" }, { "day": "Wednesday", "opens": "09:00", "closes": "18:00" }, { "day": "Thursday", "opens": "09:00", "closes": "18:00" }, { "day": "Friday", "opens": "09:00", "closes": "18:00" }, { "day": "Saturday", "opens": "10:00", "closes": "16:00" }, { "day": "Sunday" }],
+    "plan": "both",
+    "stock": { "source": "checkwork" },
+    "rules": { "oldStockDays": 90 },
+    "leadEmail": "sales@example.com"
+  }
+}
+```
 
-3. Write the dealer's profile, a JSON file kept out of the repo (it is the dealer's): their facts, their plan, where their stock comes
-   from and their rules (every field: `src/lib/tenancy/profile.ts`; "Each dealer's profile" in `docs/dealer-admin.md`). Leave out what
-   they do not have; anything left out is the default (the dashboard alone, stock kept here, the usual rules, no website, no logo):
+- `id`: a slug; its binding is the id in capitals with underscores (`DB_EXAMPLE_MOTORS`). `name`: the business name.
+- `staff`: the first people, each with a role (`Owner`, `Manager`, `Sales` or `Finance`), at least one Owner. The owner adds the rest
+  later in Settings, Team.
+- `profile`: their facts, plan, stock source and rules (every field: `src/lib/tenancy/profile.ts`; "Each dealer's profile" in
+  `docs/dealer-admin.md`). Leave out what they do not have; anything left out is the default (the dashboard alone, stock kept here, the
+  usual rules, no website). `plan` is what they pay for (`website`, `dashboard` or `both`), a billing fact only: every dealer has every
+  part (#212). `stock.source` is `checkwork` (kept here) or `donedeal` (synced from `stock.listingSite`, `DoneDeal` or `CarsIreland`,
+  with `stock.listingUrl` their page there: see below before setting it). `placeId`: their Google place, for their reviews.
+- `logo` (optional): the files of their wide logo for a light and a dark background, `.svg`, `.png` or `.webp`, paths from the
+  onboarding file. Without one the menu shows the name.
+- `siteKey` (optional): if their website is ours, the label of its website key (`docs/site-api.md`).
+- `contract` (optional): the signed term, 1 or 2 years, and the free first month if they have one. Without it a dealer is on 1 year
+  with no free month.
 
-   ```json
-   {
-     "siteUrl": "https://www.example.com",
-     "phone": "+353 45 000 000",
-     "email": "sales@example.com",
-     "address": { "street": "Main Street", "town": "Naas", "county": "Co. Kildare", "eircode": "W91 XXXX" },
-     "hours": [{ "day": "Monday", "opens": "09:00", "closes": "18:00" }, { "day": "Tuesday", "opens": "09:00", "closes": "18:00" }, { "day": "Wednesday", "opens": "09:00", "closes": "18:00" }, { "day": "Thursday", "opens": "09:00", "closes": "18:00" }, { "day": "Friday", "opens": "09:00", "closes": "18:00" }, { "day": "Saturday", "opens": "10:00", "closes": "16:00" }, { "day": "Sunday" }],
-     "logo": { "onLight": "/brand/example-motors/logo-on-light.svg", "onDark": "/brand/example-motors/logo.svg" },
-     "plan": "both",
-     "stock": { "source": "checkwork" },
-     "rules": { "oldStockDays": 90 },
-     "leadEmail": "sales@example.com"
-   }
-   ```
+### What the script does
 
-   - `logo` is paths on this app: put the files in `public/brand/<dealer-id>/` and deploy (the app loads images from its own address
-     only). Without a logo the menu shows the name.
-   - `plan`: what they pay for, `website`, `dashboard` or `both` (`docs/dealer-admin.md`, Billing; `dashboard` when left out). A billing
-     fact only: every dealer has every part of the dashboard (#212). `stock.source` is `checkwork` (kept here) or `donedeal`
-     (synced from `stock.listingSite`, `DoneDeal` or `CarsIreland`, with `stock.listingUrl` their page there).
-   - `placeId`: their Google place, for their reviews.
+1. **Creates the database** (`checkwork-dev-dealer-<id>` on dev, `checkwork-dealer-<id>` on production, EU jurisdiction), or says it
+   exists.
+2. **Binds it** in `wrangler.jsonc` (`d1_databases`, `migrations_dir` `drizzle`; the top level for dev, `env.production` for production,
+   since wrangler does not pass bindings down). It prints the entry with the new database id; `--write` adds it to the file and prints
+   the line added. Without `--write` it stops here until the entry is in. `src/lib/environments.test.ts` checks the two environments stay
+   apart (dev names start `checkwork-dev-`, no id or name shared).
+3. **Applies the dealer migrations** to the new database.
+4. **Uploads the logo** to the dealer's part of the photo bucket (`dealers/<id>/brand/`, its name the file's hash), and sets the
+   profile's `logo` to `/logo-files/brand/...`, which serves the open dealer's logo. **Never commit a dealer's logo**: `public/brand/` is
+   Checkwork's own. A dealer with an older `/brand/<id>/` logo path keeps working until it is moved.
+5. **Adds the dealer to the directory**, active and not a demo, with its profile (the rows `add-dealer.mjs` writes). A dealer there
+   already is left as it is: change its profile as below.
+6. **Adds the first staff**. One there already keeps their role.
+7. **Makes the website key** through the owner API, if `siteKey` is given and they have no key on yet. The key is printed once: set it on
+   their website then.
+8. **Sets the contract** through the owner API, if `contract` is given and differs.
 
-4. Apply the dealer migrations to its database and add the dealer, with its profile and first owner, to the directory. Once in each
-   environment:
+Steps 7 and 8 run on the environment's Worker, which must have the dealer's binding: after the binding is deployed. They need
+`OWNER_API_TOKEN`, `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` (the owner API's service token, `docs/owner-api.md`) in the shell;
+without them, or before the deploy, they are listed as left to do. The script prints nothing personal: the staff are counted, not listed.
 
-   ```sh
-   node scripts/add-dealer.mjs example-motors "Example Motors" owner@example.com --remote --profile=example-motors.json                    # dev
-   node scripts/add-dealer.mjs example-motors "Example Motors" owner@example.com --remote --profile=example-motors.json --env production   # production
-   ```
+### Left by hand (the script lists them at the end)
 
-   `--demo` makes it a demo dealer (made-up records, the morning reset, the demo bar's switches, and the made-up team so the bar's roles
-   have people); without `--profile` it is then the demo business. An existing dealer or member is left as it is, so it is safe to run
-   again (change an existing dealer's profile as below).
+- **The binding's PR and deploy.** Commit `wrangler.jsonc` in a PR. Its merge deploys dev; production gets it in the next release. Then
+  run the script again for steps 7 and 8. Until the deploy, the new dealer's pages and jobs fail, so deploy soon after.
+- **Cloudflare Access**, while that environment is on Access (production until our own sign-in, #10): add each staff email to the
+  policy of each host they use (named emails only, never Everyone: `docs/dealer-admin.md`, "Cloudflare Access"). Each person the owner
+  adds later needs theirs added too.
+- **DNS** for their website, if it is ours (its own repo's steps).
+- **The other environment**: run the script again with (or without) `--env production`.
 
-5. Add the owner's email to the Cloudflare Access policy of each host they use (named emails only, never Everyone: `docs/dealer-admin.md`, "Cloudflare
-   Access"). The owner signs in, checks their details in Settings, Your business, adds the team in Settings, Team (which writes the
-   directory), then Lead emails. Each person they add needs their email added to the Access policy too, until our own sign-in (#10).
-
-6. If their website is ours: make its key with the owner API in each environment (`POST /api/owner/v1/dealers/<id>/site-keys`,
-   `docs/owner-api.md`) and set it on the website. The answer is the only time the key is shown.
-
-7. Set their contract as signed, in production (and on dev if you want Billing there to match): the term, 1 or 2 years, and the free first month if they have one (`PUT /api/owner/v1/dealers/<id>/billing` with `{"term": 2, "freeMonth": "2026-12"}`,
-   `docs/owner-api.md`, "Dealer contract term"). Without it a dealer is on 1 year with no free month.
+The owner then signs in, checks their details in Settings, Your business, adds the team in Settings, Team, then Lead emails.
 
 The new database is in the nightly backup from the next run, with nothing to do: the backup reads `wrangler.jsonc`. Restoring one
 dealer: `docs/backups.md`.
+
+A demo dealer (made-up records, the morning reset, the demo bar's switches) is not onboarded: use
+`node scripts/add-dealer.mjs <id> "<Name>" <owner email> --remote --demo` after steps 1 and 2.
 
 ## A dealer whose stock is synced (DoneDeal or CarsIreland)
 

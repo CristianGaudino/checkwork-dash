@@ -21,7 +21,8 @@ const BRIEF_SAID = { limit: "The monthly AI limit is reached. Ask us in Help to 
 // "Write with AI" for any text box (#179): a first draft from the record's facts, then buttons that rewrite it, Undo for one step back, and a
 // label so AI text is never taken for the dealer's own. The box stays the host's own and stays editable. `request` is read when a button is
 // pressed (the car form's boxes may have changed). `onBusy`: a write started (true) or ended (false), so the box can hold still while it is written.
-export function AIWriter({ task, request, text, onText, onBusy, format }: { task: Task; request: () => WriteRequest | null; text: string; onText: (text: string) => void; onBusy?: (busy: boolean) => void; format?: PostFormat }) {
+// `noCar`: a post that is not about a car, which gets fewer changes (adjustsFor).
+export function AIWriter({ task, request, text, onText, onBusy, format, noCar }: { task: Task; request: () => WriteRequest | null; text: string; onText: (text: string) => void; onBusy?: (busy: boolean) => void; format?: PostFormat; noCar?: boolean }) {
   const [pending, start] = useTransition();
   const [said, setSaid] = useState("");
   const [written, setWritten] = useState(false); // for a screen reader: the draft arrived
@@ -77,7 +78,7 @@ export function AIWriter({ task, request, text, onText, onBusy, format }: { task
         <div role="group" aria-label="Change the draft" className="flex flex-col gap-2 border-l-2 border-accent pl-3">
           <span aria-hidden="true" className="text-meta text-text-2">Change it</span>
           <div className="flex flex-wrap gap-2">
-            {adjustsFor(task, format).map((a) => (
+            {adjustsFor(task, format, noCar).map((a) => (
               <button key={a} type="button" disabled={pending} onClick={() => run(a)} className={chip}>
                 {ADJUSTS[a]}
               </button>

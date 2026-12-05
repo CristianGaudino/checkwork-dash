@@ -1,8 +1,10 @@
 "use client";
 
+import { useId } from "react";
 import { FORMAT_LABELS, LAYOUT_LABELS, type Network, type PostFormat, type StoryLayout } from "@/lib/admin/networks";
 import { useDealerFacts } from "@/components/DealerFacts";
 import { BrandIcon } from "@/components/admin/BrandIcon";
+import { press } from "@/components/ui";
 
 // A phone-sized look at a post as it will appear on its network (#177). A feed post and a carousel are a card with the caption under the
 // picture; a story and a reel fill the 9:16 screen, a story with its ready layout drawn over the car's photo (HTML and CSS, so it is the
@@ -72,6 +74,46 @@ export function PostPreview({ network, format, layout = "just-in", text, photos,
         !video && <p className="px-3 py-3 text-meta [overflow-wrap:anywhere]">{text || "Your text appears here."}</p>
       )}
       <p className="sr-only">{FORMAT_LABELS[format]} on {network}</p>
+    </div>
+  );
+}
+
+// A post on Facebook and Instagram together (#301): one preview at a time, picked with two tabs in the house segmented track (ThemeSwitch's),
+// so the second is never a long scroll under the first on a phone. One network: its preview alone. `children` is the shown network's preview.
+// Arrow keys move between the tabs, as tabs do.
+export function PreviewTabs({ networks, shown, onShow, children }: { networks: Network[]; shown: Network; onShow: (n: Network) => void; children: React.ReactNode }) {
+  const id = useId();
+  if (networks.length < 2) return <div className="px-4">{children}</div>;
+  const move = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = { ArrowRight: 1, ArrowLeft: networks.length - 1 }[e.key];
+    if (!step) return;
+    const next = networks[(networks.indexOf(shown) + step) % networks.length];
+    onShow(next);
+    e.currentTarget.querySelector<HTMLElement>(`#${CSS.escape(`${id}${next}`)}`)?.focus();
+  };
+  return (
+    <div className="flex flex-col gap-3 px-4">
+      <div role="tablist" aria-label="Preview on" onKeyDown={move} className="grid grid-cols-2 rounded-control bg-hairline p-1 dark:bg-surface dark:ring-1 dark:ring-inset dark:ring-hairline">
+        {networks.map((n) => (
+          <button
+            key={n}
+            id={`${id}${n}`}
+            type="button"
+            role="tab"
+            aria-selected={n === shown}
+            aria-controls={`${id}panel`}
+            tabIndex={n === shown ? 0 : -1}
+            onClick={() => onShow(n)}
+            className={`inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-[calc(var(--radius-control)-4px)] px-3 text-meta font-medium ${n === shown ? "bg-card text-text shadow-[0_1px_3px_rgb(22_26_51/0.18)] dark:bg-hairline" : "text-text-2 hover:text-text"} ${press}`}
+          >
+            <BrandIcon name={n} />
+            <span className="truncate">{n}</span>
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id={`${id}panel`} aria-labelledby={`${id}${shown}`}>
+        {children}
+      </div>
     </div>
   );
 }

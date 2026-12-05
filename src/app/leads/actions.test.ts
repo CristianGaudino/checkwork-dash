@@ -3,7 +3,9 @@ import { CONTACT_ERROR } from "@/lib/leads/constants";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
-vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => ({ get: () => null }) }));
+let role: string | undefined; // the demo bar's role; none is the owner
+vi.mock("react", async (orig) => ({ ...(await orig<typeof import("react")>()), cache: <T,>(fn: T) => fn }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: (n: string) => (n === "checkwork-demo-role" && role ? { value: role } : undefined) }), headers: async () => ({ get: () => null }) }));
 const { addLeadAction, assignLeadAction, setSpamAction, setStatusAction } = await import("./actions");
 const { customersStore, getSettings, leadsStore, statusBack } = await import("@/lib/admin/collections");
 const { noticesStore } = await import("@/lib/admin/notifications");
@@ -138,10 +140,11 @@ describe("Add a lead (#294)", () => {
 });
 
 describe("editing and deleting a note (#298)", () => {
-  it("lets its writer, or an owner or manager, change it; never anyone else, and never a note the site wrote unless they manage", async () => {
+  it("lets anyone on the team change a note a person wrote (#305); a note the site wrote only an owner or manager", async () => {
     const { mayChangeNote } = await import("@/lib/admin/note-max");
     expect(mayChangeNote({ by: "Conor Doyle" }, "Conor Doyle", false)).toBe(true);
-    expect(mayChangeNote({ by: "Conor Doyle" }, "Niamh Kavanagh", false)).toBe(false);
+    expect(mayChangeNote({ by: "Conor Doyle" }, "Niamh Kavanagh", false)).toBe(true);
+    expect(mayChangeNote({ by: "Conor Doyle" }, "", false)).toBe(false); // nobody signed in
     expect(mayChangeNote({}, "Conor Doyle", false)).toBe(false); // the site's own (WhatsApp) note
     expect(mayChangeNote({}, "", false)).toBe(false);
     expect(mayChangeNote({ by: "Conor Doyle" }, "Aoife Brennan", true)).toBe(true);
@@ -160,6 +163,35 @@ describe("editing and deleting a note (#298)", () => {
     expect(await deleteNoteAction(lead.id, form({ at: "1000" }))).toEqual({ error: "That note can't be deleted." }); // gone already
     const { activityFor } = await import("@/lib/admin/activity");
     expect((await activityFor("lead", lead.id)).slice(0, 2).map((e) => e.summary)).toEqual(["Deleted a note", "Edited a note"]); // the lead's History
+  });
+});
+
+describe("sales work any lead, not only their own (#305)", () => {
+  it("a salesperson changes the notes, status, person and follow-up on a lead given to someone else, and Activity names them", async () => {
+    const { editNoteAction, deleteNoteAction, setFollowUpAction } = await import("./actions");
+    const { team } = await getSettings();
+    const sales = team.filter((t) => t.role === "Sales");
+    const other = team.find((t) => t.role === "Manager")!.name;
+    const lead = await pick((l) => l.status === "new" && l.type !== "warranty" && l.notes.length === 0);
+    await leadsStore.put({ ...lead, assignedTo: other, notes: [{ at: 1000, text: "Rang, no answer", by: other }, { at: 2000, text: "From WhatsApp", auto: true }] });
+    role = "Sales";
+    try {
+      expect(await editNoteAction(lead.id, form({ at: "1000", note: "Rang twice" }))).toBeUndefined();
+      expect((await leadsStore.get(lead.id))!.notes[0]).toMatchObject({ text: "Rang twice", by: other });
+      const last = async () => (await listActivity({ area: "leads" }, 1, 50)).rows.find((r) => r.refId === lead.id);
+      expect(await last()).toMatchObject({ summary: "Edited a note", actor: sales[0].name });
+      // The site's own note stays with owners and managers.
+      expect(await deleteNoteAction(lead.id, form({ at: "2000" }))).toEqual({ error: "That note can't be deleted." });
+      expect(await deleteNoteAction(lead.id, form({ at: "1000" }))).toBeUndefined();
+      expect((await leadsStore.get(lead.id))!.notes.map((n) => n.at)).toEqual([2000]);
+      await setStatusAction(lead.id, form({ status: "contacted", from: "new" }));
+      await setFollowUpAction(lead.id, form({ in: "1" }));
+      await assignLeadAction(lead.id, form({ assignedTo: sales[0].name }));
+      expect(await leadsStore.get(lead.id)).toMatchObject({ status: "contacted", assignedTo: sales[0].name, followUpOn: expect.any(String) });
+      expect(await last()).toMatchObject({ actor: sales[0].name });
+    } finally {
+      role = undefined;
+    }
   });
 });
 

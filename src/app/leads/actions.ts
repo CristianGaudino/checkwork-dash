@@ -125,7 +125,7 @@ export async function addNoteAction(id: string, data: FormData) {
   revalidatePath(`/aftersales/requests/${id}`);
 }
 
-// A note changed or deleted (#298): by who wrote it, or an owner or manager (changeNote). Logged without the note.
+// A note changed or deleted (#298): by anyone on the team, a note the site wrote only by an owner or manager (changeNote). Logged without the note.
 export async function editNoteAction(id: string, data: FormData) {
   await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
   if (!(await changeNote(leadsStore, id, data))) return { error: "That note can't be changed." };

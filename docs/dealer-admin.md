@@ -87,8 +87,9 @@ What differs between dealers beyond their records is in their profile (#5): one 
 (`runAsDealer`). Nothing about a dealer is a build setting.
 
 - **Facts:** website (`siteUrl`, for "View your website" and car links), phone, email, address, opening hours (also the test drive
-  slots), social links, and the logo (`logo.onLight`, `logo.onDark`) as paths on this app (`public/brand/`,
-  since images load from here only). The name is the directory's `name` column. Owners and managers change the name, website, phone,
+  slots), social links, and the logo (`logo.onLight`, `logo.onDark`) as paths on this app (since images load from here only):
+  `/logo-files/brand/...`, the dealer's part of the bucket, uploaded by `scripts/onboard.mjs`. Never commit a dealer's logo to
+  `public/brand/`, which is Checkwork's own. The name is the directory's `name` column. Owners and managers change the name, website, phone,
   email, address and hours in Settings, Your business (`saveBusinessAction`, in the activity history); it merges into the profile, never
   over what is ours.
 - **Ours to set** (shown read only in Billing: the plan, and "What we set for you"): `plan` (`website`, `dashboard` or `both`), `stock` (`source` "checkwork" or "donedeal",
@@ -310,11 +311,11 @@ with no D1). The actor is the signed-in person (`currentMember`), or a named one
   message, no phone, or a link to a car or photos never count against a lead.
 - **On the lead** (#298): the reply draft has Send on WhatsApp and Send email, filled in (the header's Email and WhatsApp send it too),
   then offers to mark a new lead Contacted. A lead that said it has a trade-in shows Their trade-in (plate, mileage, condition). Notes
-  can be edited or deleted by who wrote them, or by an owner or manager (who alone can remove one the site wrote), logged without the
+  can be edited or deleted by anyone on the team, on any lead, claim or customer, whoever has it (#305); one the site wrote only by an owner or manager. Logged with who did it, without the
   words. History lists what Activity holds for the lead (status moves, who has it, notes, follow-ups), never a customer's words.
 - **Test drives** still to happen can move to another time (Change time on the booking, in the house dialog), by the same rules as a new booking. Change time is also in each row's menu (Today, and the List on a laptop). The List opens on today and what is to come, soonest first, then the past.
-  Mark done asks how it went (`outcome` on the booking: interested, not for them, wants finance, wants to think, and an optional note), logs the outcome (never the note),
-  and offers a follow-up on their open lead (found by email or phone). The booking and the lead show it. Confirm sends the customer nothing, and says so; with no salesperson yet it asks who takes them out.
+  Mark done asks how it went (`outcome` on the booking: interested, not for them, wants finance, wants to think, and an optional note), all optional (#305), logs the outcome (never the note),
+  and offers a follow-up on their open lead (found by email or phone). The booking and the lead show it; with nothing picked, Activity says just Completed and neither shows an outcome. Confirm sends the customer nothing, and says so; with no salesperson yet it asks who takes them out.
   Booking at the desk searches customers on file (name, phone, email) to fill in the form. No Book a test drive on a service or warranty request.
 - **First reply** (#160): on a new lead, Email and WhatsApp (the lead's buttons, Leads rows and To do) open with a short reply filled in
   (`firstReplies`, `src/lib/leads/first-replies.ts`; the text in `first-reply.ts`): who it is from, the car, its price and its full link on the dealer's website. No price
@@ -646,7 +647,9 @@ app store and no outside service.
 
 ## Marketing formats, media and AI writing
 
-- **Formats** (#177): a post is a Post, Story (9:16 with a ready layout: Just in or Price drop, drawn over the car photo), Reel or video, or Carousel (2 to 10 photos). The composer previews each at phone size. Limits live in `src/lib/admin/networks.ts` (`FORMAT_LIMITS`, `FORMATS_FOR`) and the server checks the same numbers. `PUBLISH_MODE` there says which formats a network's API publishes ("auto": every Facebook and Instagram format, stories included) and which are held ("prepare": all of TikTok, whose posting API keeps an unaudited app's posts private, until TikTok approves the app; the page says so). Publishing stays simulated.
+- **Formats** (#177): a post is a Post, Story (9:16 with a ready layout: Just in or Price drop, drawn over the car photo), Reel or video, or Carousel (2 to 10 photos). The composer previews each at phone size. Limits live in `src/lib/admin/networks.ts` (`FORMAT_LIMITS`, `FORMATS_FOR`) and the server checks the same numbers. A TikTok post is one video (a reel): it never takes photos. `PUBLISH_MODE` there says which formats a network's API publishes ("auto": every Facebook and Instagram format, stories included) and which are held ("prepare": TikTok, whose posting API keeps an unaudited app's posts private). TikTok is its own service in Settings, Services (`tiktok` in `src/lib/integrations.ts`), simulated on a demo dealer like Facebook and Instagram; only with the dealer's real TikTok account connected (live) is a post held until TikTok approves the app, and the page says so (`publishPost`, `heldNetworks`). Publishing stays simulated.
+- **A post with no car** (opening hours, a holiday, team news): New post's first step has "Not about a car". Its words are the dealer's own, its photos come from the library or the device, and it has no story (the layouts are a car's) and no ad. The AI writer gets the dealer's words as `topic`, their opening hours and website, and never a car (`buildFacts`, the mock's `dealerPost`, the prompt in `claude.ts`).
+- **Facebook and Instagram together**: the composer shows one preview at a time behind two tabs (`PreviewTabs`), beside the steps, in the last step and in the phone's Preview sheet.
 - **Media library** (`mediaStore`, tab Media): photos (JPEG, PNG, WebP; shrunk to 1,600px on the device) and videos (MP4, MOV, up to 15 MB and 90 seconds on the demo; length read in the browser and checked loosely on the server), optionally tagged to a car. Stored in R2 under `media/` in the `LEAD_PHOTOS` bucket and served by `/media-files`; with no bucket a data URL is kept in memory. Rules in `src/lib/admin/media-rules.ts`. It answers single byte ranges (206, or 416 past the end), which Safari needs to play a video.
 - **Calendar**: a week of scheduled and posted posts and started ads (`calendarWeek`); drafts are not on it. A post on it opens its page.
 - **Drafts** (#93): a post's page is `/marketing/posts/[id]`. A draft or a scheduled post opens there in the composer, filled in from what was saved, and saving, posting or scheduling updates the same post (`composeAction` with `id`, under the same checks as a new one). A post that went out is shown read-only with its figures. Post now (from a row too) needs what the post's format needs (`readyToPost`).

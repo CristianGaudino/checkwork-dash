@@ -3,11 +3,12 @@ import { PageHeader, StatCard, StatGrid } from "@/components/admin/kit";
 import { PostComposer } from "@/components/admin/PostComposer";
 import { PostPreview } from "@/components/admin/PostPreview";
 import { BrandIcon } from "@/components/admin/BrandIcon";
-import { postName, prepared } from "@/components/admin/PostNow";
+import { postName } from "@/components/admin/PostNow";
 import { carCards } from "@/lib/admin/car-cards";
 import { mediaStore, postsStore } from "@/lib/admin/collections";
 import { dublinDateTime, fmtDateTime, fmtNum } from "@/lib/admin/format";
-import { newestForSale, worthPosting } from "@/lib/admin/marketing";
+import { isHeld, newestForSale, worthPosting } from "@/lib/admin/marketing";
+import { heldNetworks } from "@/lib/admin/publishers";
 import { adminCars } from "@/lib/admin/stock-admin";
 import { slugId } from "@/lib/admin/stock-admin-pure";
 import { composeAction, composerCarAction } from "../../actions";
@@ -28,7 +29,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const title = name.charAt(0).toUpperCase() + name.slice(1);
 
   if (post.status === "posted") {
-    const held = prepared(post);
+    const held = isHeld(post);
     return (
       <>
         <PageHeader title={title} text={[post.carTitle, held ? `Waiting for ${post.network}` : `Posted ${fmtDateTime(post.postedAt ?? post.createdAt)}`].filter(Boolean).join(", ")} back={back} />
@@ -51,7 +52,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     );
   }
 
-  const [cars, posts, library] = await Promise.all([adminCars(), postsStore.list(), mediaStore.list()]);
+  const [cars, posts, library, held] = await Promise.all([adminCars(), postsStore.list(), mediaStore.list(), heldNetworks()]);
   const onSale = newestForSale(cars);
   // As on New post: the cars worth a post first, with the reason on their card.
   const ideas = new Map<string, string>(worthPosting(onSale, posts).map((i) => [i.car.slug, i.reason]));
@@ -74,7 +75,9 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           text: post.text,
           // datetime-local's form, in Irish time, which is how the action reads it back.
           when: post.status === "scheduled" && post.scheduledFor ? dublinDateTime(post.scheduledFor).replace(" ", "T") : undefined,
+          noCar: !post.carSlug,
         }}
+        held={held}
         library={library.map(({ id, kind, src, name, durationSec, carSlug }) => ({ id, kind, src, name, durationSec, carSlug }))}
         action={composeAction}
         load={composerCarAction}
