@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { assertDemo, dealerBindings, deployPhases, readWrangler, target } from "../../scripts/dealers.mjs";
+import { assertDemo, dealerBindings, deployPhases, readWrangler, scriptFlags, target } from "../../scripts/dealers.mjs";
 import { assertLive } from "../../scripts/live-version.mjs";
 
 // The two environments (wrangler.jsonc): dev is the top level and the default, production only with --env production.
@@ -51,6 +51,12 @@ describe("the scripts' environment", () => {
     expect(() => at([])).toThrow(/--remote/);
     expect(() => at(["--remote", "--local"])).toThrow(/--remote/);
     expect(at(["--local"]).args).toEqual(["--local", "--env="]);
+  });
+
+  it("hands the other scripts its own flags, not wrangler's --env=", () => {
+    expect(scriptFlags(at(["--local"]))).toEqual(["--local"]);
+    expect(scriptFlags(at(["--remote", "--env", "production"]))).toEqual(["--remote", "--env", "production"]);
+    for (const argv of [["--local"], ["--remote", "--env", "production"]]) expect(scriptFlags(at(scriptFlags(at(argv))))).toEqual(scriptFlags(at(argv)));
   });
 
   it("keeps the positionals apart from --env's value", () => {
