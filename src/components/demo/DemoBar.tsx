@@ -1,31 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useId, useState, useSyncExternalStore } from "react";
-import { THEME_KEY, type Theme } from "@/lib/demo";
+import { useCallback, useId, useState } from "react";
+import { setTheme, useTheme } from "@/components/ThemeSwitch";
 import { setDealerRole, setDemoStockSource, useDealerRole } from "@/lib/demo-role";
 import { useDealerFacts } from "@/components/DealerFacts";
 import { ROLES, type Role } from "@/lib/permission-rules";
 import { ChevronDownIcon, SlidersIcon } from "@/components/stock/icons";
 import { popIn, press } from "@/components/ui";
-
-// The theme lives on <html data-theme>; this watches that attribute, so the button is right on first paint and after any change.
-function subscribe(cb: () => void) {
-  const o = new MutationObserver(cb);
-  o.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  return () => o.disconnect();
-}
-const read = (): Theme => (document.documentElement.dataset.theme === "dark" ? "dark" : "light");
-
-function setTheme(t: Theme) {
-  if (t === "dark") document.documentElement.dataset.theme = "dark";
-  else delete document.documentElement.dataset.theme;
-  try {
-    localStorage.setItem(THEME_KEY, t);
-  } catch {
-    // Private window or blocked storage: the choice lasts for this page view only.
-  }
-}
 
 // The page keeps room for whichever form of the bar is showing (--demo-bar-h): the whole bar from 640px, the pill and its gap on a phone.
 // Hidden (display: none) forms report nothing, so the two never fight.
@@ -50,7 +32,7 @@ function useRoomFor(extra: number) {
 export function DemoBar({ demo, donedeal }: { demo: boolean; donedeal: boolean }) {
   const router = useRouter();
   const { listingSite } = useDealerFacts();
-  const theme = useSyncExternalStore(subscribe, read, () => "light" as Theme);
+  const theme = useTheme();
   const dealerRole = useDealerRole();
   const [open, setOpen] = useState(false); // mirrors the popover, for the chevron and aria-expanded
   const panelId = useId();
@@ -110,13 +92,14 @@ export function DemoBar({ demo, donedeal }: { demo: boolean; donedeal: boolean }
     <div data-demo-bar className="theme-dark text-meta text-text">
       {/* A phone or tablet: the pill, and the controls above it when open. It stays a pill until 1024px, above the tab bar that
           shows until then, so the two are never stacked at the foot of a tablet. The controls are a native popover: a tap anywhere else, or
-          Escape, folds them again. Placed 3rem above the pill's foot: its 2.5rem and an 0.5rem gap. */}
-      <div className={`fixed right-[max(0.75rem,env(safe-area-inset-right))] z-40 bottom-[calc(4rem+env(safe-area-inset-bottom))] lg:hidden`}>
+          Escape, folds them again. Placed 3rem above the pill's foot: its 2.5rem and an 0.5rem gap. Both rise
+          5rem while a record's Call and WhatsApp strip shows over the tab bar (ContactBar). */}
+      <div className={`fixed right-[max(0.75rem,env(safe-area-inset-right))] z-40 bottom-[calc(4rem+env(safe-area-inset-bottom))] [html:has([data-contact-bar]:not([hidden]))_&]:bottom-[calc(9rem+env(safe-area-inset-bottom))] lg:hidden`}>
         <div
           id={panelId}
           popover="auto"
           onToggle={(e) => setOpen(e.newState === "open")}
-          className={`fixed inset-auto right-[max(0.75rem,env(safe-area-inset-right))] m-0 w-[min(20rem,calc(100vw-1.5rem))] flex-col items-start gap-1 rounded-card border border-hairline bg-band p-2 text-text shadow-panel ${popIn} bottom-[calc(7rem+env(safe-area-inset-bottom))] max-lg:[&:popover-open]:flex lg:hidden`}
+          className={`fixed inset-auto right-[max(0.75rem,env(safe-area-inset-right))] m-0 w-[min(20rem,calc(100vw-1.5rem))] flex-col items-start gap-1 rounded-card border border-hairline bg-band p-2 text-text shadow-panel ${popIn} bottom-[calc(7rem+env(safe-area-inset-bottom))] [html:has([data-contact-bar]:not([hidden]))_&]:bottom-[calc(12rem+env(safe-area-inset-bottom))] max-lg:[&:popover-open]:flex lg:hidden`}
         >
           {controls(true)}
         </div>

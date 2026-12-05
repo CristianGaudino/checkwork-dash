@@ -5,8 +5,10 @@ import { leadRecipients, sendTo } from "@/lib/leads/mail";
 import { currentDealer } from "@/lib/tenancy/current";
 import { sendWhatsApp, whatsappChannel } from "@/lib/whatsapp/send";
 import { firstName } from "@/lib/whatsapp/rules";
+import { unsubscribeParts } from "@/lib/unsubscribe";
 import { logActivity } from "./activity";
 import { customersStore, leadsStore, salesStore, type Customer, type Lead } from "./collections";
+import { doNotContactCheck } from "./do-not-contact";
 import { dublinDay } from "./format";
 import { matchesAny, parsePersonQuery, queryKey, recordKeys, type PersonQuery } from "./person-match";
 
@@ -23,8 +25,8 @@ export async function reviewPlace(): Promise<string | undefined> {
 // Google's own page for writing a review of a place.
 export const reviewLink = (placeId: string) => `https://search.google.com/local/writereview?placeid=${encodeURIComponent(placeId)}`;
 const reviewText = (first: string, car: string, dealer: string, link: string) => `Hi ${first}, thanks for buying your ${car} from ${dealer}. If you have a minute, a Google review would help us a lot: ${link}`;
-// The email's way out (WhatsApp has its own STOP).
-export const REVIEW_OPT_OUT = "If you'd rather not hear from us, reply and say so.";
+// The email's way out (WhatsApp has its own STOP): the signed one-click link (#280), which also puts them on the do-not-contact list.
+export const optOut = (link: string) => `To stop these messages: ${link}`;
 
 // The buyer's leads: the sale's own, and every lead with their email or phone (as their customer page finds them).
 export function leadsOf(c: Pick<Customer, "email" | "phone">, leads: Lead[], leadId?: string): Lead[] {
@@ -57,13 +59,18 @@ export function reviewReach(c: Pick<Customer, "email">, theirLeads: Pick<Lead, "
 
 // One message to a buyer (the review ask, the NCT and service reminders): WhatsApp when `reach` says so and it can go, counted as `kind`
 // (canEmail false: when it cannot go after all, nothing is recorded and the email goes instead), else email with the way out, its replies
-// to the dealer's lead inbox, not to us. A demo dealer sends no email. A WhatsApp buyer sent an email has their conversation say so.
+// to the dealer's lead inbox, not to us, with the unsubscribe link in the body and the List-Unsubscribe headers (with no UNSUBSCRIBE_SECRET
+// it throws and sends nothing). A demo dealer sends no email. A WhatsApp buyer sent an email has their conversation say so.
 // Returns how it went, or null when it could not go. sendTo throws when none went, so a failed send is never recorded as sent.
-export async function messageBuyer(reach: NonNullable<Reach>, email: string, msg: { text: string; subject: string; ref?: string }, kind: "reply" | "marketing"): Promise<"whatsapp" | "email" | null> {
+// The caller checks the do-not-contact list first (doNotContactCheck).
+export async function messageBuyer(reach: NonNullable<Reach>, c: Pick<Customer, "id" | "email">, msg: { text: string; subject: string; ref?: string }, kind: "reply" | "marketing"): Promise<"whatsapp" | "email" | null> {
   const draft = { thread: "buyer" as const, from: "site" as const, ...(reach.via === "whatsapp" && { leadId: reach.leadId }), text: msg.text, ...(msg.ref && { ref: msg.ref }) };
   if (reach.via === "whatsapp" && (await sendWhatsApp(draft, kind, { canEmail: false }))) return "whatsapp";
-  if (!email) return null;
-  if (!(await simulating())) await sendTo([email], { subject: msg.subject, text: `${msg.text}\n\n${REVIEW_OPT_OUT}`, replyTo: (await leadRecipients())[0] });
+  if (!c.email) return null;
+  if (!(await simulating())) {
+    const { link, headers } = await unsubscribeParts((await currentDealer()).id, "buyer", c.id);
+    await sendTo([c.email], { subject: msg.subject, text: `${msg.text}\n\n${optOut(link)}`, replyTo: (await leadRecipients())[0], headers });
+  }
   if (reach.via === "whatsapp") await sendWhatsApp(draft, kind, { email: true });
   return "email";
 }
@@ -79,11 +86,12 @@ export async function askForReview(carId: string): Promise<"whatsapp" | "email" 
   const c = await customersStore.get(sale.customerId);
   if (!c) return null;
   // Connected alone here (not reviewByWhatsApp), so a buyer who chose WhatsApp gets "by email" in their conversation when it cannot go.
-  const reach = reviewReach(c, leadsOf(c, await leadsStore.list(), sale.leadId), await isUsable("whatsapp"));
-  if (!reach) return null;
+  const theirs = leadsOf(c, await leadsStore.list(), sale.leadId);
+  const reach = reviewReach(c, theirs, await isUsable("whatsapp"));
+  if (!reach || (await (await doNotContactCheck())([c, ...theirs]))) return null; // they asked not to be contacted (#280)
   const dealer = (await currentDealer()).name;
   const text = reviewText(firstName(c.name), sale.carTitle, dealer, reviewLink(placeId));
-  const via = await messageBuyer(reach, c.email, { text, subject: `${dealer}: how did we do?` }, "reply");
+  const via = await messageBuyer(reach, c, { text, subject: `${dealer}: how did we do?` }, "reply");
   if (!via) return null;
   await salesStore.update(carId, (s) => ({ ...s, reviewAskedOn: dublinDay() }));
   await logActivity("customers", `Asked the buyer for a Google review, by ${via === "whatsapp" ? "WhatsApp" : "email"}`, { kind: "car", id: carId, label: sale.carTitle }); // never the buyer

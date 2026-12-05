@@ -86,10 +86,12 @@ What differs between dealers beyond their records is in their profile (#5): one 
 (`dealers.profile`, `src/lib/tenancy/profile.ts`), read with the dealer in the same query, once a request (`dealerAccess`) or once a job
 (`runAsDealer`). Nothing about a dealer is a build setting.
 
-- **Facts:** website (`siteUrl`, for "View your website" and car links), phone, email, address, opening hours (also the test drive
-  slots), social links, and the logo (`logo.onLight`, `logo.onDark`) as paths on this app (`public/brand/`,
-  since images load from here only). The name is the directory's `name` column. Owners and managers change the name, website, phone,
-  email, address and hours in Settings, Your business (`saveBusinessAction`, in the activity history); it merges into the profile, never
+- **Facts:** website (`siteUrl`, for "View your website" and car links), phone, email, address, VAT number (`vatNumber`, Irish, kept as
+  `IE1234567T`; on their bills unless Billing names another), opening hours (also the test drive
+  slots), social links, and the logo (`logo.onLight`, `logo.onDark`) as paths on this app (since images load from here only):
+  `/logo-files/brand/...`, the dealer's part of the bucket, uploaded by `scripts/onboard.mjs`. Never commit a dealer's logo to
+  `public/brand/`, which is Checkwork's own. The name is the directory's `name` column. Owners and managers change the name, website, phone,
+  email, address, VAT number and hours in Settings, Your business (`saveBusinessAction`, in the activity history); it merges into the profile, never
   over what is ours.
 - **Ours to set** (shown read only in Billing: the plan, and "What we set for you"): `plan` (`website`, `dashboard` or `both`), `stock` (`source` "checkwork" or "donedeal",
   `listingSite`, `listingUrl`), `rules` (`oldStockDays`, `slowDropEur`, `soldVisibleDays`, `serviceMonths`), `placeId` (Google reviews)
@@ -120,8 +122,10 @@ code path reaches another dealer's (#3, #4, #6; `src/lib/tenancy/`).
 - **One cookie, every tab.** Switching is a POST (the chooser's action), never a GET. Each tab sends the dealer its page was drawn for with every
   action (`DealerStamp`, `src/lib/tenancy/drawn-for.ts`), and `requireStaff()` refuses one drawn for another dealer: a form left open in
   another tab says "You switched dealer. Reload the page." and saves nothing (#236). The id is only compared, never used to pick a dealer.
-- **Who is on the team and as what** is the directory's. The rest of what the dealer knows about a person stays in the dealer's own store:
-  their name in the settings record (by email), and their phone, quiet hours and notifications in `whatsapp-staff` (by their team id, the
+- **Who is on the team, as what and by which name** is the directory's (`members.name`, #315: every path that adds someone can name
+  them, and the demo's morning reset keeps a real person's name; with none, their email shows). A name saved in the settings record before
+  then still shows until the person is next saved. The rest of what the dealer knows about a person stays in the dealer's own store:
+  their team id in the settings record (by email), and their phone, quiet hours and notifications in `whatsapp-staff` (by their team id, the
   collection's old name kept so nothing stored moved; `src/lib/people.ts` reads the two as one person). Settings, Team changes both together (`changeTeamMember` in `src/lib/admin/collections.ts`):
   the directory first, so a failure there changes nothing; if the dealer's own record then fails, the directory is put back.
 - **Outside a request** (the Worker's jobs, the site API) code runs inside `runAsDealer(id, fn)`, and everything in it uses that
@@ -144,6 +148,14 @@ code path reaches another dealer's (#3, #4, #6; `src/lib/tenancy/`).
   the alert and says "You won't get these emails again". The newsletter's `k=newsletter` went with it (#149): such a link is now invalid. Done twice is fine. A bad, tampered,
   other-dealer or unknown link is the same plain page with a 404 and no reason. 60 a minute per visitor address on `SITE_LIMITER` (the binding's limit). The activity log
   gets one line by "The subscriber", with the record's kind and id and never the email. Changing the secret ends every link already sent.
+  A buyer's link (`k=buyer`, the customer's id: review asks and NCT and service reminders, #280) shows "Stop these messages?"; POST puts
+  them on the do-not-contact list below, turns their marketing consent off and stops their stock alerts.
+- **Do not contact** (#280, `src/lib/admin/do-not-contact.ts`): each dealer's list of people who asked for no more marketing, written by a
+  buyer's unsubscribe link or by staff ("Do not contact" on the customer, which then says "Asked not to be contacted"). One row per email
+  and phone, its id the HMAC-SHA256 with `UNSUBSCRIBE_SECRET` of the normalised value, so it holds nothing readable and erasure leaves it:
+  an erased or re-added person stays stopped. Review asks and reminders check it (the customer and their leads) before sending, by email
+  or WhatsApp. An empty list needs no secret; a list with rows and no secret sends nothing. Changing the secret empties it in effect.
+  Nothing in the dashboard takes anyone off it.
 - **A demo dealer** (the directory's `demo` flag) behaves as the demo on any deploy, the one shared production deploy included: its
   made-up records are seeded (`demoRecordsFor` in `src/lib/admin/docs.ts`), its outward services are simulated (`src/lib/integrations.ts`),
   its reviews are the made-up ones, its lead emails say DEMO, and the morning cron and Settings put it back to its seed. A dealer that is
@@ -171,13 +183,15 @@ code path reaches another dealer's (#3, #4, #6; `src/lib/tenancy/`).
   alerts and reads push (every request, as push always went) and email (the dealer's old morning switch, `notifications.followUps`) from the
   role until the person saves; someone with no record gets their role's. An owner's old choice for a new person (`notifyDefaults`, before
   #150) may still be stored in the settings record; nothing reads it.
-- **The bell is in the app only** (`src/lib/admin/notifications.ts`). A new website request, test drive booking or warranty request,
+- **The bell** (`src/lib/admin/notifications.ts`). A new website request, test drive booking or warranty request,
   a DoneDeal ad taken down, a sync outage (once, as it starts), a lead given to you by someone else, a buyer's WhatsApp reply, a usage
   limit or spend alert (owners and managers), and Checkwork getting your help request. Each has a heading, what happened ("Test drive
   request", "Monthly limit reached"), and a line under it, what it is about: for a lead the contact form's topic and answers as the leads
   list tags them ("Buying, this week, trade-in"), the car, and for a test drive the day and time asked for. The heading of a lead is its
-  kind (`LEAD_TYPE_LABELS`), the same words as the leads list. Never a customer's name, email or phone, so they are not personal data. Read per person; kept 60 days. No email: the lead emails above are the email. Three of them also go to the phone, for those who turned that on
-  (below, "The app on the phone").
+  kind (`LEAD_TYPE_LABELS`), the same words as the leads list. Never a customer's name, email or phone, so they are not personal data. Read per person; kept 60 days. Three of them (a new request, a test drive booking, a lead given to you) also go to the phone, for those
+  who turned that on (below, "The app on the phone"), and by email (#295) to those who keep email on for them: by default the owner for
+  every new request and everyone for a lead given to them. The email is the bell's words and a link, never the customer; it skips an address
+  that already gets the lead emails above, and the demo's made-up `example.com` addresses.
 - **No demo, draft or placeholder labels on the public site.** The demo bar and the dev-only data toggle are the only chrome that says "demo".
 - All names, emails, numbers and figures in the admin are made up. Emails use `example.com`.
 
@@ -206,13 +220,21 @@ with no D1). The actor is the signed-in person (`currentMember`), or a named one
 - **Several cars at once** (#104): tick cars on Stock, then drop their price (euros or up to 50%), mark them sold, or delete them
   (owners and managers). One confirm for the lot; each car is recorded in Activity as if changed on its own. Sold cars keep their
   price, and a car with a deposit held is neither sold nor deleted until its reservation is ended. Marked sold this way, each car keeps
-  its Record sale button.
+  its Add sale details button.
 - **A suggested price on old stock** (#172): each car for sale at or past the dealer's `oldStockDays` gets a suggested new price, its
   price less `slowDropEur` (`suggestedDrop` in `src/lib/admin/overview.ts`, the same rule the WhatsApp slow-stock alert uses). Never
   on a car on request, reserved, sold or hidden, and never down to €0. Owners and managers only (the settings permission, as for
   deleting a car): the old stock view's rows and the car's page show it, and Overview's To do says how many old cars have one. In our
   version "Drop to €X" applies it, with Undo and in Activity (`dropPriceAction`, `undoDropAction`, which refuse other roles and a price
-  changed since the page). For synced stock the row's button is Edit on DoneDeal: the price changes there.
+  changed since the page). For synced stock the row's button is Edit on DoneDeal: the price changes there. Not offered again while the
+  car's price went down in the last 30 days.
+- **Price history and "Reduced"** (#281, S.I. 597/2022, `src/lib/stock/price-history.ts`): every write of a car (the form, a bulk or
+  suggested drop and its Undo, a DoneDeal sync) keeps its dated prices in `priceHistory` (dashboard only: not in the site API's fields).
+  The earlier price shown with "Reduced by" and "was" (the dashboard, the site API's `wasPriceEur`, posts, stories and AI text) is
+  worked out from it, never typed: the lowest price in the 30 days (Irish days) before the current price took effect, counting every
+  price set in that time, shown only when higher than the current price. The list must reach back the whole 30 days, so a car added or
+  first changed less than 30 days ago shows a plain price, and a car stored before the list was kept shows none until then (`readCar`
+  drops its old `wasPriceEur`). The form's "Show as reduced, was €X" shows the rule's price, or says the new price shows as plain.
 - **Photos** (#21): on the car's page, add several at once, choose the main one, remove one. The browser shrinks each to a 1,600px
   JPEG (dropping its location data) and the server checks the bytes. On the Worker they are stored in R2 under `dealers/<dealer>/cars/{id}/`
   in the `LEAD_PHOTOS` bucket and served by `/car-photos`, which serves that
@@ -230,7 +252,7 @@ with no D1). The actor is the signed-in person (`currentMember`), or a named one
 
 - **A sale** (`salesStore`, one per car): the price it sold for, the day, who sold it and the buyer, a customer on file or a new one made
   on the form. In our version Mark sold opens the form and marks the car sold on the sale's day. In the DoneDeal version the dealer
-  answers for a car whose ad came down, and the Sold view on Stock (Record sale) asks for a sold car with none. Margins use the sale price
+  answers for a car whose ad came down, and the Sold view on Stock (Add sale details) asks for a sold car with none. Margins use the sale price
   for a sold car. After six years the daily job removes the buyer from sales, deposits, warranty claims and older factory orders (a claim or order
   also loses its lead, notes and fault text, as an erasure does) (`src/lib/admin/sales-purge.ts`,
   `{"job":"anonymise-sales"}`); the figures stay. /privacy says so.
@@ -246,10 +268,10 @@ with no D1). The actor is the signed-in person (`currentMember`), or a named one
   Back on sale stays only for a sold car with no sale recorded.
 - **More on a sale:** the warranty (12 months included, or 24 or 36 with extended cover), a trade-in (its reg and allowance; Stock then
   offers to add it, starting the car form from the reg), and the lead it came from (one on that car, marked won).
-- **Ask for a review** (#22, `src/lib/admin/review-ask.ts`): Mark sold and Record sale (not Change the sale) have "Ask them for a Google
+- **Ask for a review** (#22, `src/lib/admin/review-ask.ts`): Mark sold and Add sale details (not Change the sale) have "Ask them for a Google
   review", shown only when the profile has a `placeId` (a demo dealer without one uses a made-up place, `DEMO_PLACE_ID`), and on by default for a buyer with an email, or a lead that opted in to WhatsApp while a WhatsApp message would really go (`reviewByWhatsApp`, the channel `sendWhatsApp` picks).
   Once the sale is saved the buyer gets one message with Google's write-a-review link: WhatsApp if opted in (counted, by email past the
-  cap, the email sent before their conversation says so), else email. The email ends with a way out ("reply and say so") and its replies go to the dealer's
+  cap, the email sent before their conversation says so), else email. The email ends with a signed one-click unsubscribe link ("To stop these messages", `k=buyer`, with the `List-Unsubscribe` headers; no email goes without `UNSUBSCRIBE_SECRET`) and its replies go to the dealer's
   first lead email. Once per sale (`reviewAskedOn`), never for a sale undone, never to a buyer who stopped WhatsApp on any lead, and a demo
   dealer sends nothing outside. A failed ask never stops the sale: it logs the car's id and `review-ask-failed` (never the buyer) and Stock
   says "The review request did not go". The car's page and the customer show the day it was asked; Activity records it against the car.
@@ -269,9 +291,12 @@ with no D1). The actor is the signed-in person (`currentMember`), or a named one
   or why none will go ("No marketing", "Cannot reach"). The send is shared with the review ask (`messageBuyer` in `review-ask.ts`).
   Only dates and the channel are kept; a data request exports and erases them with the buyer, and the six-year purge removes them with
   the buyer. The job logs counts only.
-- **A lost lead** asks why, from a fixed list, and Reports shows "Why leads were lost".
-- **Close a lead** (#55): a lead no longer active (No reply needed, Not interested, Duplicate, Wrong number) is closed from More, on the
-  lead and in each Leads row's menu (To answer now and the list), with Undo. Status `closed` with `closedReason`, and `statusBefore`, the status it had: not open,
+- **Close lead** (#298) is the one way a lead ends, on the lead beside its stage and in each Leads row's menu, with Undo (`CloseLead.tsx`):
+  one list asking Won; Lost, with why (`LOST_REASONS`, so Reports shows "Why leads were lost"); or Not a sale, with why (below). The stage
+  drop-down holds the open steps only (a warranty request keeps its own, its Closed among them). Every ended lead keeps `statusBefore` and
+  has Reopen. A lead lost without a reason (by WhatsApp, or from before) asks why on the lead. Record the sale, from Close lead, opens the
+  sale of the car they asked about with the lead and its trade-in plate filled in.
+- **Not a sale** (#55): a lead no longer active (No reply needed, Not interested, Duplicate, Wrong number) is closed from Close lead. Status `closed` with `closedReason`, and `statusBefore`, the status it had: not open,
   so it leaves To answer now, the follow-ups and To do. It is still a lead in every count, chart and report (a lead that did not buy, so
   it is in a win rate's leads; the monthly report's "no reply in 24 hours" leaves out one closed as No reply needed), and never a lost
   or won sale (only lost leads have lost reasons). It is a stage to filter All by, and the lead says why and has Reopen, back to the status
@@ -287,16 +312,24 @@ with no D1). The actor is the signed-in person (`currentMember`), or a named one
   site or the dealer's own; or a web address in the name) the lead stays new with `maybeSpam`:
   "Possible spam" on the list and To answer now, with Spam and Not spam in the row's menu (as buttons on the lead). Careful by design: a name in any language, a short or empty
   message, no phone, or a link to a car or photos never count against a lead.
-- **Test drives** still to happen can move to another time (Change time on the booking, in the house dialog), by the same rules as a new booking.
+- **On the lead** (#298): the reply draft has Send on WhatsApp and Send email, filled in (the header's Email and WhatsApp send it too),
+  then offers to mark a new lead Contacted. A lead that said it has a trade-in shows Their trade-in (plate, mileage, condition). Notes
+  can be edited or deleted by anyone on the team, on any lead, claim or customer, whoever has it (#305); one the site wrote only by an owner or manager. Logged with who did it, without the
+  words. History lists what Activity holds for the lead (status moves, who has it, notes, follow-ups), never a customer's words.
+- **Test drives** still to happen can move to another time (Change time on the booking, in the house dialog), by the same rules as a new booking. Change time is also in each row's menu (Today, and the List on a laptop). The List opens on today and what is to come, soonest first, then the past.
+  Mark done asks how it went (`outcome` on the booking: interested, not for them, wants finance, wants to think, and an optional note), all optional (#305), logs the outcome (never the note),
+  and offers a follow-up on their open lead (found by email or phone). The booking and the lead show it; with nothing picked, Activity says just Completed and neither shows an outcome. Confirm sends the customer nothing, and says so; with no salesperson yet it asks who takes them out.
+  Booking at the desk searches customers on file (name, phone, email) to fill in the form. No Book a test drive on a service or warranty request.
 - **First reply** (#160): on a new lead, Email and WhatsApp (the lead's buttons, Leads rows and To do) open with a short reply filled in
   (`firstReplies`, `src/lib/leads/first-replies.ts`; the text in `first-reply.ts`): who it is from, the car, its price and its full link on the dealer's website. No price
   for a sold car (it says it has sold), a reserved one (it says so) or one on request, no link without a website or a page there, and neither for a lead about no car.
   Once the lead is past New the buttons open blank. The AI reply draft gets the same price and link in its facts.
 - **Leads rows** (#94): a row shows its next action (Call, WhatsApp or Email, the way they asked) and a menu with the rest (the next
-  step, Spam, Not spam, Close). A To answer now row a press takes off the list stays in its place, faded, saying what it became
-  (Contacted, Spam, Closed) with its buttons gone, until the page is left or reloaded (`HeldTasks`); Undo puts it back. The count is the
+  step, Spam, Not spam, Close lead). A To answer now row a press takes off the list stays in its place, faded, saying what it became
+  (Contacted, Spam, Won, Lost, Closed) with its buttons gone, until the page is left or reloaded (`HeldTasks`); Undo puts it back. The count is the
   rows still to answer.
-- **A follow-up** (`followUpOn` on a lead): Tomorrow, In 3 days, Next week or a day, on the lead. Cleared when the lead is won or lost.
+- **A follow-up** (`followUpOn` on a lead): Tomorrow, In 3 days, Next week or a day, on the lead, each set in one press, with an optional
+  time (`followUpAt`, #298). Cleared when the lead is won or lost.
   Overview counts the ones due (today and overdue); the leads list filters by them. The morning email (each person's Notifications, "Your
   follow-ups due"; for anyone who has not chosen, the dealer's old switch, off by default) sends each salesperson theirs, and the unassigned ones to owners and managers, at 07:00 UTC (`/api/follow-ups/digest`).
 - **What needs doing is one count** (#38). The leads waiting on you come from one rule, `leadsToAnswer` (`src/lib/admin/follow-ups.ts`):
@@ -463,8 +496,8 @@ their own, so each has its own audience tag and its own list of people.
    The policy is **Allow** for **named emails only** (an Emails include, or an Access group of them): never Everyone, never a
    whole email domain. The dashboard is private: sign-in only, with no sign-up and no public demo (owner, 2026-11-22). Which dealer a
    person opens, and as what, is still the app's decision, from the directory (#4).
-   On each host, give `/api/owner/*` and `/api/site/*` their own applications with a **Bypass** policy (each brings its own token or key,
-   `docs/owner-api.md`, `docs/site-api.md`): four Bypass applications in all.
+   On each host, give `/api/site/*` its own application with a **Bypass** policy (it brings its own key, `docs/site-api.md`), and
+   `/api/owner/*` its own with a **Service Auth** policy (a service token as well as the owner token, `docs/owner-api.md`): four applications in all.
 2. **Adding a person** takes both, until our own sign-in replaces Access (#10): they are added in Settings, Team (the directory), and their
    email is added to the Access policy (ours to do). Removing someone: take them off both. Dev has its own directory and policy.
 3. Copy each application's Audience tag. Your team domain is `<team>.cloudflareaccess.com` (the same for both).
@@ -617,7 +650,9 @@ app store and no outside service.
 
 ## Marketing formats, media and AI writing
 
-- **Formats** (#177): a post is a Post, Story (9:16 with a ready layout: Just in or Price drop, drawn over the car photo), Reel or video, or Carousel (2 to 10 photos). The composer previews each at phone size. Limits live in `src/lib/admin/networks.ts` (`FORMAT_LIMITS`, `FORMATS_FOR`) and the server checks the same numbers. `PUBLISH_MODE` there says which formats a network's API publishes ("auto": every Facebook and Instagram format, stories included) and which are held ("prepare": all of TikTok, whose posting API keeps an unaudited app's posts private, until TikTok approves the app; the page says so). Publishing stays simulated.
+- **Formats** (#177): a post is a Post, Story (9:16 with a ready layout: Just in or Price drop, drawn over the car photo), Reel or video, or Carousel (2 to 10 photos). The composer previews each at phone size. Limits live in `src/lib/admin/networks.ts` (`FORMAT_LIMITS`, `FORMATS_FOR`) and the server checks the same numbers. A TikTok post is one video (a reel): it never takes photos. `PUBLISH_MODE` there says which formats a network's API publishes ("auto": every Facebook and Instagram format, stories included) and which are held ("prepare": TikTok, whose posting API keeps an unaudited app's posts private). TikTok is its own service in Settings, Services (`tiktok` in `src/lib/integrations.ts`), simulated on a demo dealer like Facebook and Instagram; only with the dealer's real TikTok account connected (live) is a post held until TikTok approves the app, and the page says so (`publishPost`, `heldNetworks`). Publishing stays simulated.
+- **A post with no car** (opening hours, a holiday, team news): New post's first step has "Not about a car". Its words are the dealer's own, its photos come from the library or the device, and it has no story (the layouts are a car's) and no ad. The AI writer gets the dealer's words as `topic`, their opening hours and website, and never a car (`buildFacts`, the mock's `dealerPost`, the prompt in `claude.ts`).
+- **Facebook and Instagram together**: the composer shows one preview at a time behind two tabs (`PreviewTabs`), beside the steps, in the last step and in the phone's Preview sheet.
 - **Media library** (`mediaStore`, tab Media): photos (JPEG, PNG, WebP; shrunk to 1,600px on the device) and videos (MP4, MOV, up to 15 MB and 90 seconds on the demo; length read in the browser and checked loosely on the server), optionally tagged to a car. Stored in R2 under `media/` in the `LEAD_PHOTOS` bucket and served by `/media-files`; with no bucket a data URL is kept in memory. Rules in `src/lib/admin/media-rules.ts`. It answers single byte ranges (206, or 416 past the end), which Safari needs to play a video.
 - **Calendar**: a week of scheduled and posted posts and started ads (`calendarWeek`); drafts are not on it. A post on it opens its page.
 - **Drafts** (#93): a post's page is `/marketing/posts/[id]`. A draft or a scheduled post opens there in the composer, filled in from what was saved, and saving, posting or scheduling updates the same post (`composeAction` with `id`, under the same checks as a new one). A post that went out is shown read-only with its figures. Post now (from a row too) needs what the post's format needs (`readyToPost`).

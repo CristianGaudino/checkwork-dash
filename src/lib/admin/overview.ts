@@ -1,26 +1,29 @@
 import type { AdminReview, Lead, Reservation, TestDrive } from "./collections";
 import { DAY } from "@/lib/time";
 import { forSale, isReduced, isSold, onRequest, type Car } from "@/lib/stock/types";
-import { isOpenDrive } from "./drives";
+import { isOpenDrive, waitingDrives } from "./drives";
 import { droppedPrice, slugId } from "./stock-admin-pure";
-import { dublinDay } from "./format";
+import { droppedLately } from "@/lib/stock/price-history";
+import { daysSince, dublinDay } from "./format";
 import { counted } from "./reports";
 import { forPerson, leadsToAnswer } from "./follow-ups";
 import type { DealerRules } from "@/lib/tenancy/profile";
 
-// Old stock: for sale `oldDays` or more, the dealer's rule (their profile's oldStockDays).
-export const isOldStock = (c: Car, now: number, oldDays: number) => forSale(c) && c.listedAt !== undefined && now - Date.parse(`${c.listedAt}T00:00:00Z`) >= oldDays * DAY;
+// Old stock: for sale `oldDays` or more, the dealer's rule (their profile's oldStockDays), counted in Irish days as Stock's "In stock"
+// column and Results' Stock by age count them (daysSince), so every page puts a car on the same side of the line (#296).
+export const isOldStock = (c: Car, now: number, oldDays: number) => forSale(c) && c.listedAt !== undefined && daysSince(c.listedAt, now) >= oldDays;
 // The price drop suggested on old stock: the dealer's slowDropEur off the price, as the WhatsApp slow-stock alert offers. The new price and
-// the earlier one (droppedPrice), or null: not old stock (so never sold, reserved or off the website), on request, already reduced (one
-// suggested drop per car, so it is not offered again straight after) or it would reach €0.
+// the earlier one (droppedPrice), or null: not old stock (so never sold, reserved or off the website), on request, already reduced or
+// dropped in the last 30 days (one suggested drop per car, so it is not offered again straight after) or it would reach €0.
 export const suggestedDrop = (c: Car, rules: Pick<DealerRules, "oldStockDays" | "slowDropEur">, now = Date.now()) =>
-  isOldStock(c, now, rules.oldStockDays) && !onRequest(c) && !isReduced(c) ? droppedPrice(c, rules.slowDropEur, "eur") : null;
+  isOldStock(c, now, rules.oldStockDays) && !onRequest(c) && !isReduced(c) && !droppedLately(c, dublinDay(now)) ? droppedPrice(c, rules.slowDropEur, "eur") : null;
 
 // The numbers on the dealer's overview, worked out from the records. Pure, so the rules are tested.
 // How soon it needs doing, which is what its colour says: now (red, filled), soon (amber), or worth knowing (grey). Most urgent first.
 export type Urgency = "now" | "soon" | "info";
 export type Attention = { key: string; label: string; count: number; href: string; urgency: Urgency; detail?: string };
 const RANK: Record<Urgency, number> = { now: 0, soon: 1, info: 2 };
+const DAILY = new Set(["answer", "drives"]);
 
 // `cars`: the whole stock, sold too. `costs`: the car ids with a cost, only for staff with the margins permission. `syncProblem`: the
 // DoneDeal sync is failing (only for stock from DoneDeal).
@@ -38,24 +41,19 @@ export function overview(input: { leads: Lead[]; drives: TestDrive[]; reviews: A
   const today = dublinDay(now);
   const offSale = new Set(cars.filter((c) => !forSale(c)).map((c) => c.id));
   const ownDrives = input.mine === undefined ? drives : drives.filter((d) => !d.assignedTo || d.assignedTo === input.mine);
-  const withMe = input.mine === undefined ? "" : `&with=${encodeURIComponent(input.mine)}`;
 
   // The records behind the to-dos the overview lists one by one, each in the order to work them: the most urgent and longest waiting first,
   // the soonest next.
   const every = leadsToAnswer(leads, now, today, slaHours);
   const answer = input.mine === undefined ? every : forPerson(every, input.mine);
-  const reply = answer.filter((t) => t.kind === "reply");
-  const due = answer.filter((t) => t.kind === "follow");
-  const toConfirm = ownDrives.filter((d) => d.status === "requested" && d.startsAt >= now).sort((a, b) => a.startsAt - b.startsAt);
+  const toConfirm = waitingDrives(ownDrives, now); // the same requests as Test drives' own lists (#296)
   const unrecorded = input.sales ? cars.filter((c) => isSold(c) && !input.sales!.has(c.id)).sort((a, b) => a.soldAt!.localeCompare(b.soldAt!)) : []; // oldest first, as on Stock
   // Reservations past their date; with just one, its task opens it.
   const overdue = (input.reservations ?? []).filter((r) => r.status === "held" && r.until < today);
   const drops = input.drops ? cars.filter((c) => suggestedDrop(c, rules, now)).length : 0;
   const attention: Attention[] = ([
-    // Each kind of lead is now (red) when any one of its leads is (leadsToAnswer).
-    { key: "follow", label: "Follow-ups due", count: due.length, href: `/leads?need=due${withMe}`, urgency: due.some((t) => t.urgency === "now") ? "now" : "soon" },
-    // Where This week's To answer goes: Leads' To answer now, the same leads.
-    { key: "reply", label: "New leads to answer", count: reply.length, href: input.mine === undefined ? "/leads" : "/leads?mine=1", urgency: reply.some((t) => t.urgency === "now") ? "now" : "soon" },
+    // New leads and follow-ups as one list in one order (#293), red when any one is (leadsToAnswer); it opens Leads' To answer, the same leads.
+    { key: "answer", label: "Leads to answer", count: answer.length, href: input.mine === undefined ? "/leads" : "/leads?mine=1", urgency: answer.some((t) => t.urgency === "now") ? "now" : "soon" },
     { key: "drives", label: "Test drives to confirm", count: toConfirm.length, href: "/test-drives?view=list&status=requested&when=ahead", urgency: "soon" },
     // Warranty requests from the website with no claim opened yet (openWarrantyRequests), as Aftersales' Requests.
     { key: "warranty", label: "Warranty requests to answer", count: input.warrantyRequests ?? 0, href: "/aftersales?view=requests", urgency: "soon" },
@@ -69,7 +67,8 @@ export function overview(input: { leads: Lead[]; drives: TestDrive[]; reviews: A
     { key: "costs", label: "Cars for sale with no cost price", count: input.costs ? cars.filter((c) => !isSold(c) && !input.costs!.has(c.id)).length : 0, href: "/margins", urgency: "info" },
   ] satisfies Attention[])
     .filter((a) => a.count > 0)
-    .sort((a, b) => RANK[a.urgency] - RANK[b.urgency]); // stable: same urgency keeps this order
+    // The leads to answer and the drives to confirm first, always in sight (#293); then the most urgent. Stable: same urgency keeps this order.
+    .sort((a, b) => Number(DAILY.has(b.key)) - Number(DAILY.has(a.key)) || RANK[a.urgency] - RANK[b.urgency]);
 
   // Leads in each of the last 8 weeks (7-day windows ending now), oldest first, and a usual week: the middle of the 7 before this one.
   const weeks = Array.from({ length: 8 }, (_, i) => leads.filter((l) => counted(l) && l.createdAt > now - (8 - i) * 7 * DAY && l.createdAt <= now - (7 - i) * 7 * DAY).length);
@@ -77,9 +76,7 @@ export function overview(input: { leads: Lead[]; drives: TestDrive[]; reviews: A
   return {
     weeks,
     usualWeek: before[Math.floor(before.length / 2)],
-    answer, // every lead waiting on you, for This week's To answer
-    reply,
-    due,
+    answer, // every lead waiting on you, in the order to work them: To do's rows and This week's To answer
     toConfirm,
     unrecorded,
     now, // the time these were worked out at, for the page's own "has it started" checks

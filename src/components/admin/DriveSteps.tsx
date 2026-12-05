@@ -8,7 +8,10 @@ import { DRIVE_NEXT } from "@/lib/admin/drives";
 import { driveSteps } from "@/lib/admin/drive-steps";
 import { setDriveStatusAction } from "@/app/test-drives/actions";
 
-type Drive = Pick<TestDrive, "id" | "name" | "status" | "startsAt" | "phone">;
+import { DriveStepDialog } from "@/components/admin/DriveStepDialog";
+import { MoveDrive, type Slots } from "@/components/admin/AddDriveForm";
+
+type Drive = Pick<TestDrive, "id" | "name" | "status" | "startsAt" | "phone" | "assignedTo" | "carSlug">;
 
 // Book a test drive again for the same person and car: the form reads the booking's id and fills itself in (test-drives/new).
 export const rebookHref = (id: string) => `/test-drives/new?rebook=${encodeURIComponent(id)}`;
@@ -18,14 +21,19 @@ export const rebookHref = (id: string) => `/test-drives/new?rebook=${encodeURICo
 // `page`: the booking's own page: every step in view, the first filled and right-most, Cancel at the far left. In a row (#95): only the first step, and
 // everything else (Call, the other steps, Cancel, Rebook) under the row's menu, out of a slipping thumb's way; with no step due, only the
 // menu.
-export function DriveSteps({ drive, page = false }: { drive: Drive; page?: boolean }) {
+// Mark done asks how it went, and Confirm with nobody to take them out asks who will (DriveStepDialog). `team` and `me` for that question;
+// `lead`: they have an open lead, so Mark done offers a follow-up on it. `slots`: the free times, for Change time in a row's menu.
+export function DriveSteps({ drive, page = false, team = [], me, lead = false, slots }: { drive: Drive; page?: boolean; team?: readonly string[]; me?: string; lead?: boolean; slots?: Slots }) {
   const next = driveSteps(drive);
   // Cancel asks first: a second press on Confirm, landing where Cancel then shows, must never cancel.
-  const step = ([to, label]: (typeof next)[number], className: string) => (
-    <ActButton key={to} act={setDriveStatusAction.bind(null, drive.id, to, drive.status)} undo={setDriveStatusAction.bind(null, drive.id, drive.status, to)} done={`${drive.name}: ${DRIVE_STATUS_LABELS[to]}`} confirm={to === "cancelled" ? { title: `Cancel ${drive.name}'s test drive?`, yes: "Cancel test drive" } : undefined} label={`${label}: ${drive.name}`} className={className}>
-      {label}
-    </ActButton>
-  );
+  const step = ([to, label]: (typeof next)[number], className: string) =>
+    to === "completed" || (to === "confirmed" && !drive.assignedTo) ? (
+      <DriveStepDialog key={to} drive={drive} to={to} label={label} className={className} team={team} me={me} lead={lead} />
+    ) : (
+      <ActButton key={to} act={setDriveStatusAction.bind(null, drive.id, to, drive.status)} undo={setDriveStatusAction.bind(null, drive.id, drive.status, to)} done={to === "confirmed" ? `${drive.name}: Confirmed. We don't tell them, so let them know.` : `${drive.name}: ${DRIVE_STATUS_LABELS[to]}`} confirm={to === "cancelled" ? { title: `Cancel ${drive.name}'s test drive?`, yes: "Cancel test drive", no: "Keep it" } : undefined} label={`${label}: ${drive.name}`} className={className}>
+        {label}
+      </ActButton>
+    );
   const cancel = next.find(([to]) => to === "cancelled");
   const rest = next.filter((s) => s !== cancel);
   const over = !DRIVE_NEXT[drive.status];
@@ -56,6 +64,7 @@ export function DriveSteps({ drive, page = false }: { drive: Drive; page?: boole
       {first && step(first, rowButtonStrong)}
       <RowMenu label={`More for ${drive.name}`}>
         <CallButton phone={drive.phone} name={drive.name} quiet />
+        {slots && !over && <MoveDrive id={drive.id} carSlug={drive.carSlug} startsAt={drive.startsAt} slots={slots} inMenu />}
         {others.map((s) => step(s, rowButton))}
         {cancel && step(cancel, rowButton)}
         {over && rebook(rowButton)}

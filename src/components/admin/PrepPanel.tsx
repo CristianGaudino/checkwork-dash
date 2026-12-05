@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useOptimistic, useState } from "react";
 import { useKeptForm } from "@/components/admin/useKeptForm";
 import { Select } from "@/components/Select";
 import { Field, FormActions, Panel, adminButton, adminInput, rowButton, rowDanger } from "@/components/admin/kit";
 import { ActButton, BUSY } from "@/components/admin/ActButton";
 import { Dialog, DialogCancel } from "@/components/admin/Dialog";
 import { RowMenu } from "@/components/admin/RowMenu";
+import { showToast } from "@/components/toast";
 import { removePrepAction, savePrepAction, type PrepFormState } from "@/app/stock/actions";
 import { PREP_KINDS, type PrepLine } from "@/lib/admin/prep";
 import { fmtDate, fmtEur } from "@/lib/admin/format";
@@ -21,7 +22,10 @@ export function PrepPanel({ carId, lines }: { carId: string; lines: PrepLine[] }
   const [open, setOpen] = useState(false);
   const [line, setLine] = useState<PrepLine | undefined>(); // the line being changed, none for a new one (kept while the dialog closes)
   const edit = (l?: PrepLine) => (setLine(l), setOpen(true));
-  const total = lines.reduce((s, l) => s + l.eur, 0);
+  // A removed line goes at once, with the total: the menu it was removed from has closed, so nothing else would show it working. A refused
+  // removal puts it back when the page comes back.
+  const [shown, hide] = useOptimistic(lines, (ls, at: number) => ls.filter((l) => l.at !== at));
+  const total = shown.reduce((s, l) => s + l.eur, 0);
   return (
     <Panel
       title="Prep costs"
@@ -32,12 +36,12 @@ export function PrepPanel({ carId, lines }: { carId: string; lines: PrepLine[] }
         </button>
       }
     >
-      {lines.length === 0 ? (
+      {shown.length === 0 ? (
         <p className="text-body text-text-2">None yet. Valet, tyres, NCT and the like go here, on top of the cost price.</p>
       ) : (
         <div className="-mx-5 flex flex-col">
           <ul className="flex flex-col">
-            {lines.map((l) => (
+            {shown.map((l) => (
               <li key={l.at} className="flex items-center gap-3 py-2 pl-5 pr-3 even:bg-row-alt">
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="font-medium">{l.kind}</span>
@@ -52,7 +56,7 @@ export function PrepPanel({ carId, lines }: { carId: string; lines: PrepLine[] }
                     <PencilIcon aria-hidden="true" className="size-4 shrink-0" />
                     Edit
                   </button>
-                  <ActButton act={removePrepAction.bind(null, carId, l.at)} confirm={{ title: `Remove ${l.kind}, ${fmtEur(l.eur)}?`, yes: "Remove" }} className={rowDanger}>
+                  <ActButton act={() => (hide(l.at), removePrepAction(carId, l.at))} confirm={{ title: `Remove ${l.kind}, ${fmtEur(l.eur)}?`, yes: "Remove" }} className={rowDanger}>
                     Remove
                   </ActButton>
                 </RowMenu>
@@ -68,7 +72,7 @@ export function PrepPanel({ carId, lines }: { carId: string; lines: PrepLine[] }
       )}
       <Dialog open={open} onClose={() => setOpen(false)} title={line ? "Change prep cost" : "Add a prep cost"}>
         {/* Keyed on the line: the dialog draws its body once per closing, before the next line is chosen. */}
-        <PrepForm key={line?.at ?? "new"} carId={carId} line={line} onSaved={() => setOpen(false)} />
+        <PrepForm key={line?.at ?? "new"} carId={carId} line={line} onSaved={() => (setOpen(false), showToast(line ? "Prep cost changed" : "Prep cost added"))} />
       </Dialog>
     </Panel>
   );

@@ -10,7 +10,8 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({ get: (n: string) => (n === "checkwork-demo-role" && role ? { value: role } : undefined) }),
   headers: async () => ({ get: () => null }),
 }));
-const { listActivity, logActivity, resetActivity } = await import("./activity");
+const { listActivity, logActivity, resetActivity, seedActivity } = await import("./activity");
+const { demoAlerts, demoDrives, demoLeads, demoPosts, demoReviews } = await import("./collections");
 
 // The memory path (no D1 binding): the same rules as on D1 (activity.int.test.ts).
 describe("activity history", () => {
@@ -55,5 +56,34 @@ describe("activity history", () => {
     const one = await listActivity({}, 1, 10);
     const two = await listActivity({}, 2, 10);
     expect(new Set([...one.rows, ...two.rows].map((r) => r.id)).size).toBe(20);
+  });
+});
+
+// The demo's history is read off the seeded records, so a prospect never sees it contradict them (#296).
+describe("the demo's seeded history", () => {
+  const now = Date.now();
+  const log = seedActivity(now);
+  const about = (id: string) => log.filter((e) => e.refId === id).map((e) => e.summary);
+
+  it("gives a lead only to the person it is with, and never one nobody has", () => {
+    for (const l of demoLeads().filter((x) => x.createdAt > now - 13 * 86_400_000)) { // the history tells of the last two weeks' leads
+      const given = about(l.id).filter((s) => s.startsWith("Gave the lead to "));
+      expect(given).toEqual(l.assignedTo ? [`Gave the lead to ${l.assignedTo}`] : []);
+    }
+  });
+
+  it("stops only the alerts that are stopped, and publishes posts on their own day and network", () => {
+    for (const a of demoAlerts()) expect(about(a.id).includes("Stopped the stock alert")).toBe(!a.active);
+    for (const p of demoPosts()) {
+      const published = log.filter((e) => e.refId === p.id && e.summary.startsWith("Published"));
+      if (p.status !== "posted") expect(published).toEqual([]);
+      else if (p.postedAt! > now - 45 * 86_400_000) expect(published.map((e) => [e.summary.includes(p.network), Math.abs(e.at - p.postedAt!) < 60_000])).toEqual([[true, true]]); // the seeds read the clock apart
+    }
+  });
+
+  it("confirms only drives someone takes out, replies only where there is a reply, and nothing after now", () => {
+    for (const d of demoDrives()) if (!d.assignedTo || d.status === "requested") expect(about(d.id)).toEqual([]);
+    for (const v of demoReviews()) if (!v.reply) expect(about(v.id)).toEqual([]);
+    expect(log.every((e) => e.at <= now && e.at > now - 45 * 86_400_000)).toBe(true);
   });
 });

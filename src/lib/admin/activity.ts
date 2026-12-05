@@ -1,6 +1,7 @@
 import "server-only";
 import { and, count, desc, eq, gte, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
+import { quiet } from "@/lib/db/quiet";
 import { activity, adminDocs } from "@/lib/db/schema";
 import { currentDealer, hasD1 } from "@/lib/tenancy/current";
 import { currentMember } from "@/lib/permissions";
@@ -9,9 +10,10 @@ import type { Car } from "@/lib/stock/types";
 import { DAY, HOUR, MINUTE } from "@/lib/time";
 import { SEEDED, demoRecordsFor } from "./docs";
 import { aOrAn } from "./activity-text";
-import { fmtEur } from "./format";
+import { dublinDay, dublinMs, fmtEur } from "./format";
 import { newId } from "./ids";
 import { carTitleOf, rng } from "./seed-data";
+import { DRIVE_STATUS_LABELS, demoAlerts, demoDrives, demoLeads, demoPosts, demoReviews, leadStatusLabel, type LeadStatus } from "./collections";
 
 // The dashboard's activity history: who changed what, and when. Written by every dashboard action through logActivity, read by
 // /activity (owners and managers). Changes only, never page views. Never what a customer wrote: a record that holds personal
@@ -21,9 +23,9 @@ export const ACTIVITY_AREAS = ["stock", "leads", "test-drives", "customers", "re
 export type ActivityArea = (typeof ACTIVITY_AREAS)[number];
 export const AREA_LABELS: Record<ActivityArea, string> = { stock: "Stock", leads: "Leads", "test-drives": "Test drives", customers: "Customers", reviews: "Reviews", marketing: "Marketing", settings: "Settings" };
 
-export type RefKind = "car" | "lead" | "drive" | "alert" | "review" | "post" | "ad" | "team";
+export type RefKind = "car" | "lead" | "drive" | "alert" | "review" | "post" | "ad" | "team" | "customer";
 // The kinds whose label is personal data: never stored, looked up at show time.
-export const PERSONAL_KINDS: readonly RefKind[] = ["lead", "drive", "alert", "review"];
+export const PERSONAL_KINDS: readonly RefKind[] = ["lead", "drive", "alert", "review", "customer"];
 export type Ref = { kind: RefKind; id: string; label?: string };
 export type ActivityEntry = { id: string; at: number; actor: string; area: ActivityArea; summary: string; refKind: RefKind | null; refId: string | null; refLabel: string | null };
 
@@ -43,34 +45,56 @@ const row = (at: number, actor: string, area: ActivityArea, summary: string, ref
   refLabel: ref && !PERSONAL_KINDS.includes(ref.kind) ? (ref.label ?? null) : null, // a person's name is never stored
 });
 
-// The demo's lived-in history: the made-up team at work over the last six weeks, on the seeded records (collections.ts).
-function seedActivity(now = Date.now()): ActivityEntry[] {
+// The demo's lived-in history: the made-up team at work over the last six weeks. What it says of a lead, a booking, a post, a review or an
+// alert is read off the seeded record itself (collections.ts), so the history never contradicts it (#296): a lead is given to the person it
+// is with and moved to where it stands, a booking confirmed by who takes it out, a post published on its day on its network, a reply on its
+// day, an alert stopped only when it is. The stock lines stay made up (a car's history is not kept on the car).
+export function seedActivity(now = Date.now()): ActivityEntry[] {
   const r = rng(97);
   const cars = demoCars as Car[];
   const live = cars.filter((c) => !c.soldAt);
   const car = (c: Car): Ref => ({ kind: "car", id: c.id, label: carTitleOf(c) });
-  const STEPS = ["New to Contacted", "Contacted to Appointment set", "Appointment set to Won", "Contacted to Lost"];
-  const make: ((at: number) => ActivityEntry)[] = [
+  const before = (t: number) => Math.min(t, now - MINUTE); // nothing happens after now
+  const stock: ((at: number) => ActivityEntry)[] = [
     (at) => {
       const c = r.pick(live);
       const drop = r.pick([250, 500, 750, 1000]);
       return row(at, "Aoife Brennan", "stock", `Changed the price from ${fmtEur(c.priceEur + drop)} to ${fmtEur(c.priceEur)}`, car(c));
     },
     (at) => row(at, "Aoife Brennan", "stock", "Added the car", car(r.pick(live))),
-    (at) => row(at, "Conor Doyle", "leads", `Moved the lead from ${r.pick(STEPS)}`, { kind: "lead", id: `lead-${1000 + r.int(0, 27)}` }),
-    (at) => row(at, "Ciara Walsh", "leads", r.pick(["Gave the lead to Conor Doyle", "Gave the lead to Aoife Brennan"]), { kind: "lead", id: `lead-${1000 + r.int(0, 27)}` }),
-    (at) => row(at, "Conor Doyle", "leads", "Added a note", { kind: "lead", id: `lead-${1000 + r.int(0, 27)}` }),
-    (at) => row(at, "Conor Doyle", "test-drives", "Changed the test drive from Requested to Confirmed", { kind: "drive", id: `drive-${200 + r.int(0, 15)}` }),
     (at) => {
       const c = r.pick(live);
       return row(at, "Niamh Kavanagh", "stock", `Changed the cost from ${fmtEur(Math.round(c.priceEur * 0.82))} to ${fmtEur(Math.round(c.priceEur * 0.8))}`, car(c));
     },
-    (at) => row(at, "Ciara Walsh", "marketing", `Published ${aOrAn(r.pick(["Facebook", "Instagram"]))} post`, { kind: "post", id: `post-${700 + r.int(4, 8)}`, label: carTitleOf(r.pick(live)) }),
-    (at) => row(at, "Aoife Brennan", "reviews", "Replied to the review", { kind: "review", id: `review-${600 + r.int(0, 9)}` }),
-    (at) => row(at, "Ciara Walsh", "customers", r.pick(["Stopped the stock alert", "Removed a stock alert"]), { kind: "alert", id: `alert-${400 + r.int(0, 13)}` }),
   ];
+  const rows = Array.from({ length: 30 }, (_, i) => stock[r.int(0, stock.length - 1)](now - i * 32 * HOUR - r.int(5, 50) * MINUTE));
+
+  // Each lead's way to where it stands now, by the manager who handed it on and the person it is with.
+  const PATH: Partial<Record<LeadStatus, LeadStatus[]>> = { contacted: ["contacted"], appointment: ["contacted", "appointment"], won: ["contacted", "appointment", "won"], lost: ["contacted", "lost"] };
+  for (const l of demoLeads().filter((x) => x.createdAt > now - 14 * DAY)) { // the last two weeks' leads: a lived-in log, not every lead's
+    const ref: Ref = { kind: "lead", id: l.id };
+    const steps = PATH[l.status] ?? [];
+    const gap = (now - l.createdAt) / (steps.length + 1); // the steps spread over the lead's life so far, the last before now
+    let at = l.createdAt;
+    // In working hours (09:00 to 17:00 that day), each after the one before.
+    const next = (t: number) => (at = before(Math.max(at + 10 * MINUTE, dublinMs(dublinDay(t), "09:00") + (t % (8 * HOUR)))));
+    if (l.assignedTo) rows.push(row(next(l.createdAt + Math.min(HOUR, gap / 2)), l.assignedTo === "Ciara Walsh" ? "Aoife Brennan" : "Ciara Walsh", "leads", `Gave the lead to ${l.assignedTo}`, ref));
+    const who = l.assignedTo ?? "Ciara Walsh";
+    steps.forEach((to, i) => rows.push(row(next(l.createdAt + gap * (i + 1)), who, "leads", `Moved the lead from ${leadStatusLabel(l.type, i ? steps[i - 1] : "new")} to ${leadStatusLabel(l.type, to)}`, ref)));
+    for (const n of l.notes ?? []) rows.push(row(before(n.at), who, "leads", "Added a note", ref));
+  }
+  // A booking is confirmed by who takes it out, the day it was made; one that went ahead is marked done after it.
+  for (const d of demoDrives()) {
+    const ref: Ref = { kind: "drive", id: d.id };
+    if (!d.assignedTo || d.status === "requested" || d.status === "cancelled") continue;
+    rows.push(row(before(d.createdAt + 2 * HOUR), d.assignedTo, "test-drives", "Changed the test drive from Requested to Confirmed", ref));
+    if (d.status !== "confirmed") rows.push(row(before(d.startsAt + HOUR), d.assignedTo, "test-drives", `Changed the test drive from Confirmed to ${DRIVE_STATUS_LABELS[d.status]}`, ref));
+  }
+  for (const p of demoPosts()) if (p.status === "posted" && p.postedAt) rows.push(row(before(p.postedAt), "Ciara Walsh", "marketing", `Published ${aOrAn(p.network)} post`, { kind: "post", id: p.id, label: p.carTitle ?? "A post" }));
+  for (const v of demoReviews()) if (v.repliedAt) rows.push(row(before(v.repliedAt), "Aoife Brennan", "reviews", "Replied to the review", { kind: "review", id: v.id }));
+  for (const a of demoAlerts()) if (!a.active) rows.push(row(before(Math.max(a.createdAt + DAY, now - 40 * DAY)), "Ciara Walsh", "customers", "Stopped the stock alert", { kind: "alert", id: a.id }));
+
   const sold = cars.filter((c) => c.soldAt).map((c) => row(new Date(`${c.soldAt}T15:00:00Z`).getTime(), "Conor Doyle", "stock", "Marked sold", car(c)));
-  const rows = Array.from({ length: 70 }, (_, i) => make[r.int(0, make.length - 1)](now - i * 14 * HOUR - r.int(5, 50) * MINUTE));
   // The stories seeded in collections.ts: the deposits, the car brought back, the newest claim and order.
   const byId = (id: string) => car(cars.find((c) => c.id === id)!);
   rows.push(
@@ -81,8 +105,8 @@ function seedActivity(now = Date.now()): ActivityEntry[] {
     row(now - 2 * DAY + HOUR, "Conor Doyle", "customers", "Opened a warranty claim", byId(cars.filter((c) => c.soldAt)[0].id)),
   );
   rows.push(row(now - 20 * DAY, "Aoife Brennan", "settings", "Changed the lead reply target from 24 to 12 hours"),row(now - 33 * DAY, "Aoife Brennan", "settings", "Added Ciara Walsh to the team as Manager", { kind: "team", id: "u4", label: "Ciara Walsh" }));
-  // Fixed ids, so two first visits at once insert the history once (the second insert is ignored), like the other seeds.
-  return [...rows, ...sold.filter((s) => s.at > now - 45 * DAY)].map((e, i) => ({ ...e, id: `seed-${i}` }));
+  // The last six weeks only. Fixed ids, so two first visits at once insert the history once (the second insert is ignored), like the other seeds.
+  return [...rows, ...sold].filter((e) => e.at > now - 45 * DAY).map((e, i) => ({ ...e, id: `seed-${i}` }));
 }
 
 // The demo seeds its history once, the first time the log is read or written. A real dealer's log starts empty.
@@ -92,11 +116,11 @@ async function ready(): Promise<ActivityEntry[] | undefined> {
   if (!hasD1()) return memory.get(dealer.id) ?? memory.set(dealer.id, demoRecordsFor(dealer) ? seedActivity() : []).get(dealer.id)!;
   if (seededHere.has(dealer.id) || !demoRecordsFor(dealer)) return;
   const db = await getDb();
-  const done = await db.select({ id: adminDocs.id }).from(adminDocs).where(and(eq(adminDocs.collection, SEEDED), eq(adminDocs.id, "activity"))).limit(1);
+  const done = await quiet(db.select({ id: adminDocs.id }).from(adminDocs).where(and(eq(adminDocs.collection, SEEDED), eq(adminDocs.id, "activity"))).limit(1), "activity ready");
   if (!done.length) {
     const rows = seedActivity();
-    for (let i = 0; i < rows.length; i += 10) await db.insert(activity).values(rows.slice(i, i + 10)).onConflictDoNothing(); // D1: 100 bound values a statement
-    await db.insert(adminDocs).values({ collection: SEEDED, id: "activity", data: {} }).onConflictDoNothing();
+    for (let i = 0; i < rows.length; i += 10) await quiet(db.insert(activity).values(rows.slice(i, i + 10)).onConflictDoNothing(), "activity seed"); // D1: 100 bound values a statement
+    await quiet(db.insert(adminDocs).values({ collection: SEEDED, id: "activity", data: {} }).onConflictDoNothing(), "activity seed");
   }
   seededHere.add(dealer.id);
 }
@@ -133,13 +157,22 @@ export async function listActivity(filter: ActivityFilter, page: number, size: n
   const db = await getDb();
   const base = [filter.actor ? eq(activity.actor, filter.actor) : undefined, filter.since ? gte(activity.at, filter.since) : undefined];
   const where = and(...base, filter.area ? eq(activity.area, filter.area) : undefined);
-  const [rows, [{ n }], areas, actors] = await Promise.all([
+  const [rows, [{ n }], areas, actors] = await quiet(Promise.all([
     db.select().from(activity).where(where).orderBy(desc(activity.at), desc(sql`rowid`)).limit(size).offset(offset), // rowid: newest written first on a tie
     db.select({ n: count() }).from(activity).where(where),
     db.select({ area: activity.area, n: count() }).from(activity).where(and(...base)).groupBy(activity.area),
     db.selectDistinct({ actor: activity.actor }).from(activity).orderBy(activity.actor),
-  ]);
+  ]), "activity list");
   return { rows: rows as ActivityEntry[], total: n, byArea: Object.fromEntries(areas.map((a) => [a.area, a.n])), actors: actors.map((a) => a.actor) };
+}
+
+// One record's history (#298): its entries, newest first, at most `limit`. Summaries only, never a customer's words (see the top).
+// shortcut: no index on ref_kind and ref_id, so D1 scans the log (months of a dealer's changes); add one if a lead page grows slow.
+export async function activityFor(kind: RefKind, id: string, limit = 50): Promise<ActivityEntry[]> {
+  const mem = await ready();
+  if (mem) return mem.filter((e) => e.refKind === kind && e.refId === id).reverse().sort((a, b) => b.at - a.at).slice(0, limit);
+  const db = await getDb();
+  return (await db.select().from(activity).where(and(eq(activity.refKind, kind), eq(activity.refId, id))).orderBy(desc(activity.at), desc(sql`rowid`)).limit(limit)) as ActivityEntry[];
 }
 
 // "Reset demo data": the history goes back to the seed with the rest of the demo. Demo only (the caller checks).
@@ -150,8 +183,8 @@ export async function resetActivity(): Promise<void> {
     return;
   }
   const db = await getDb();
-  await db.delete(activity);
-  await db.delete(adminDocs).where(and(eq(adminDocs.collection, SEEDED), eq(adminDocs.id, "activity")));
+  await quiet(db.delete(activity), "activity reset");
+  await quiet(db.delete(adminDocs).where(and(eq(adminDocs.collection, SEEDED), eq(adminDocs.id, "activity"))), "activity reset");
   seededHere.delete(dealer.id);
   await ready(); // at once: other Worker isolates still remember the log as seeded
 

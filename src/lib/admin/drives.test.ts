@@ -2,10 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import { DEMO_PROFILE } from "@/lib/tenancy/profile";
 
 vi.mock("server-only", () => ({}));
-const { DRIVE_NEXT, clashes, drivePhoneError, filterDrives, parseDriveStatus, seededSlot, settleSeededDrive, slotData, waitingDrives } = await import("./drives");
+const { DRIVE_NEXT, clashes, drivePhoneError, filterDrives, linked, parseDriveOutcome, parseDriveStatus, samePerson, seededSlot, settleSeededDrive, slotData, upcomingFirst, waitingDrives } = await import("./drives");
 const { demoDrives } = await import("./collections");
 const { dublinDateTime } = await import("./format");
-const { inDriveHours } = await import("@/lib/leads/constants");
+const { driveTimes, inDriveHours } = await import("@/lib/leads/constants");
+const { firstOpen } = await import("./slots");
 type D = import("./collections").TestDrive;
 
 const at = (day: number, hour: number) => new Date(2026, 10, day, hour, 0).getTime();
@@ -23,6 +24,24 @@ describe("test drive agenda", () => {
     expect(clashes(list, "ford-focus-2019-12", at(10, 11)).map((d) => d.id)).toEqual(["a"]);
     expect(clashes(list, "ford-focus-2018-112", at(10, 11))).toEqual([]); // another car whose id ends the same way
     expect(slotData(list, DEMO_PROFILE.hours, undefined, at(9, 9)).taken["12"]).toEqual([dublinDateTime(at(10, 11))]);
+  });
+  // Settings, Business, opening hours are what the desk's slot picker offers (#302): one rule, driveTimes, for the days and the times.
+  it("offers the dealer's own business hours: their open days only, from opening until an hour before closing", () => {
+    const hours = [
+      { day: "Monday" }, // closed
+      ...["Tuesday", "Wednesday", "Thursday", "Friday"].map((day) => ({ day, opens: "09:00", closes: "17:30" })),
+      { day: "Saturday", opens: "10:00", closes: "13:00" },
+      { day: "Sunday", opens: "12:00", closes: "14:00" },
+    ];
+    const now = Date.UTC(2026, 10, 9, 8, 0); // Monday 9 November, 08:00 in Dublin
+    const { days } = slotData([], hours, undefined, now);
+    expect(days.slice(0, 7)).toEqual(["2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13", "2026-11-14", "2026-11-15", "2026-11-17"]); // no Mondays
+    expect(driveTimes("2026-11-14", hours)).toEqual(["10:00", "10:30", "11:00", "11:30", "12:00"]); // Saturday: the last drive back by 13:00
+    expect(driveTimes("2026-11-15", hours)).toEqual(["12:00", "12:30", "13:00"]); // open on Sunday here, unlike the demo
+    expect(driveTimes("2026-11-10", hours).at(-1)).toBe("16:30");
+    // The picker's Next available reads the same hours: Saturday full, so Sunday at noon.
+    const taken = ["10:00", "11:00", "12:00"].map((t) => `2026-11-14 ${t}`);
+    expect(firstOpen(days, taken, 60, "2026-11-13 18:00", (d) => driveTimes(d, hours), "2026-11-13")).toEqual({ date: "2026-11-15", time: "12:00" });
   });
   it("accepts only known statuses", () => {
     expect(parseDriveStatus("confirmed")).toBe("confirmed");
@@ -65,8 +84,8 @@ describe("test drive agenda", () => {
   });
   it("a phone: missing, typed but not one we can call, or fine", () => {
     expect(drivePhoneError("  ")).toBe("Enter a phone number");
-    expect(drivePhoneError("087 12")).toBe("Enter a valid phone number");
-    expect(drivePhoneError("call me")).toBe("Enter a valid phone number");
+    expect(drivePhoneError("087 12")).toBe("Enter a phone number we can call, like 087 123 4567.");
+    expect(drivePhoneError("call me")).toBe("Enter a phone number we can call, like 087 123 4567.");
     expect(drivePhoneError(" 087 123 4567 ")).toBeUndefined();
   });
   it("car=gone keeps the open bookings on a car no longer for sale", () => {
@@ -99,5 +118,29 @@ describe("test drive agenda", () => {
       for (const b of demoDrives()) expect(inDriveHours(dublinDateTime(b.startsAt).slice(0, 10), dublinDateTime(b.startsAt).slice(11), DEMO_PROFILE.hours), dublinDateTime(b.startsAt)).toBe(true);
       vi.useRealTimers();
     }
+  });
+});
+
+describe("the list's order and who a drive is for", () => {
+  it("opens on today and what is to come, soonest first, then the past, latest first", () => {
+    const now = at(12, 15);
+    const list = [drive("past-old", at(1, 11)), drive("later", at(20, 11)), drive("today-early", at(12, 10)), drive("past-new", at(11, 11)), drive("soon", at(13, 11))];
+    expect(upcomingFirst(list, now).map((d) => d.id)).toEqual(["today-early", "soon", "later", "past-new", "past-old"]);
+  });
+  it("finds the newest record with the booking's email or phone, however the phone is written", () => {
+    const recs = [{ id: "old", email: "a@x.ie", phone: "", createdAt: 1 }, { id: "new", email: "", phone: "+353 87 123 4567", createdAt: 2 }, { id: "other", email: "b@x.ie", phone: "", createdAt: 3 }];
+    expect(samePerson({ email: "A@x.ie", phone: "087 123 4567" }, recs)?.id).toBe("new");
+    expect(samePerson({ email: "a@x.ie", phone: "" }, recs)?.id).toBe("old");
+    expect(samePerson({ email: "", phone: "" }, recs)).toBeUndefined();
+  });
+  it("prefers the id the booking keeps, and falls back to the match for one without it", () => {
+    const recs = [{ id: "kept", email: "", phone: "", createdAt: 1 }, { id: "match", email: "a@x.ie", phone: "", createdAt: 2 }];
+    expect(linked("kept", { email: "a@x.ie", phone: "" }, recs)?.id).toBe("kept");
+    expect(linked(undefined, { email: "a@x.ie", phone: "" }, recs)?.id).toBe("match");
+    expect(linked("gone", { email: "a@x.ie", phone: "" }, recs)?.id).toBe("match"); // the kept one since erased
+  });
+  it("accepts only known outcomes", () => {
+    expect(parseDriveOutcome("wants-to-think")).toBe("wants-to-think");
+    expect(parseDriveOutcome("loved-it")).toBeUndefined();
   });
 });

@@ -21,14 +21,16 @@ export type DealerProfile = {
   address: { street: string; town: string; county: string; eircode: string };
   hours: Hours; // Monday first, 24 hour HH:MM; a day with no opens is closed
   social: { name: "Facebook" | "Instagram" | "TikTok"; href: string }[];
-  // The wide logo for a light and a dark background: paths on this app (public/brand/), since the content security policy loads images
-  // from here only. Without a logo the menu shows the name.
+  // The wide logo for a light and a dark background: paths on this app, since the content security policy loads images from here only.
+  // A dealer's is in its part of the bucket, served by /logo-files/brand/... (scripts/onboard.mjs uploads it); /brand/ in public/ is
+  // Checkwork's own (the demo dealer) and older paths there still work. Without a logo the menu shows the name.
   logo?: { onLight: string; onDark: string };
   plan: PlanId; // what they pay for (src/lib/billing/rules.ts PLANS): a billing fact only, every dealer sees every part (#212)
   stock: { source: "checkwork" | "donedeal"; listingSite: ListingSite; listingUrl: string };
   rules: DealerRules;
   placeId?: string; // the dealer's Google place, for their reviews (the API key is ours, a Worker secret)
   leadEmail?: string; // where lead emails go when Settings, Lead emails has none
+  vatNumber: string; // the dealer's VAT number, as vatNumberOf keeps it (IE1234567T); "" when not given. On their bills unless Billing names another
 };
 
 const HOURS_OF = (week: [string | undefined, string | undefined][]): Hours =>
@@ -42,6 +44,7 @@ export const DEFAULT_PROFILE: DealerProfile = {
   address: { street: "", town: "", county: "", eircode: "" },
   hours: HOURS_OF([]),
   social: [],
+  vatNumber: "",
   plan: "dashboard",
   stock: { source: "checkwork", listingSite: "DoneDeal", listingUrl: "https://www.donedeal.ie/" },
   rules: { oldStockDays: 60, slowDropEur: 500, soldVisibleDays: 30, serviceMonths: 12 },
@@ -96,6 +99,23 @@ export function parseProfile(raw: string | null | undefined, base: DealerProfile
   return { ...d, ...v, plan: planOf(v, d.plan), address: { ...d.address, ...v.address }, stock: { ...d.stock, ...v.stock }, rules: { ...d.rules, ...v.rules } };
 }
 
+// An Irish VAT number, kept as IE and the number with no spaces, or null when it is not one. Lenient: any case, spaces, dots or dashes, with
+// or without IE; today's form (7 digits and 1 or 2 letters) and the old one (a digit, a letter, + or *, 5 digits and a letter).
+// scripts/dealers.mjs (checkProfile) checks the onboarding file with the same pattern.
+export const VAT_NUMBER = /^(IE)?(\d{7}[A-Z]{1,2}|\d[A-Z+*]\d{5}[A-Z])$/;
+export const vatNumberOf = (v: string): string | null => {
+  const s = v.toUpperCase().replace(/[\s.-]/g, "");
+  return VAT_NUMBER.test(s) ? (s.startsWith("IE") ? s : `IE${s}`) : null;
+};
+export const VAT_INVALID = "An Irish VAT number, like IE1234567T";
+// Empty (or not sent) is ""; anything else must be a VAT number, kept as vatNumberOf gives it.
+export const vatField = z.string().optional().transform((v, ctx) => {
+  if (!v?.trim()) return "";
+  const n = vatNumberOf(v);
+  if (!n) ctx.addIssue({ code: "custom", message: VAT_INVALID });
+  return n ?? v;
+});
+
 // What an owner or manager changes in Settings, Your business. The website must be an https address; a time is HH:MM.
 const time = z.union([z.literal(""), z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "A time like 09:30")]);
 export const FACTS_SCHEMA = z.object({
@@ -107,5 +127,6 @@ export const FACTS_SCHEMA = z.object({
   town: z.string().trim().max(60, tooLong(60)),
   county: z.string().trim().max(60, tooLong(60)),
   eircode: z.string().trim().max(10, tooLong(10)),
+  vatNumber: vatField,
   hours: z.array(z.object({ opens: time, closes: time })).length(7),
 });

@@ -25,17 +25,35 @@ const BY_TASK: Record<Task, Adjust[]> = {
   reviewReply: ["apologetic", "shorter"],
   leadBrief: [], // a brief to read before a call: written again, never reworded
 };
-// A story is a few words on a photo: it only gets the buttons that make sense there.
-export const adjustsFor = (task: Task, format?: PostFormat): Adjust[] => (task === "post" && format === "story" ? ["shorter", "urgency"] : BY_TASK[task]);
+// A story is a few words on a photo: it only gets the buttons that make sense there. A post with no car (`noCar`) has no specs to add and
+// nothing to sell quickly.
+export const adjustsFor = (task: Task, format?: PostFormat, noCar = false): Adjust[] =>
+  task === "post" && format === "story" ? ["shorter", "urgency"] : task === "post" && noCar ? ["professional", "friendlier", "shorter", "hashtags"] : BY_TASK[task];
+
+// The brief's lines, with each run of "- " lines (the cars to suggest) as one list.
+export function briefParts(text: string): (string | string[])[] {
+  const out: (string | string[])[] = [];
+  for (const l of text.split("\n").map((x) => x.trim()).filter(Boolean)) {
+    const item = /^[-*•]\s+(.+)/.exec(l)?.[1];
+    const last = out.at(-1);
+    if (item === undefined) out.push(l);
+    else if (Array.isArray(last)) last.push(item);
+    else out.push([item]);
+  }
+  return out;
+}
 
 // The only facts a prompt gets. Names and numbers come from the record; nothing else is ever passed in (no phone, no email).
 export type CarFacts = { name: string; year?: number; mileageKm?: number; fuel?: string; gearbox?: string; body?: string; engineLitres?: number; colour?: string; doors?: number; seats?: number; owners?: number; nctExpiry?: string; price?: string; was?: string; features?: string[]; link?: string };
 export type Voice = { signOff: string; hashtags: string };
 export type FactsOf = {
-  post: { dealer: string; car: CarFacts; network: Network; format: PostFormat; layout?: StoryLayout; voice: Voice };
+  // A post about a car has `car`. One with no car (opening hours, Christmas, the team) has the dealer's own words on what it is about
+  // (`topic`), their opening hours as lines, and their website (`site`), and never a car.
+  post: { dealer: string; car?: CarFacts; topic?: string; hours?: string[]; site?: string; network: Network; format: PostFormat; layout?: StoryLayout; voice: Voice };
   carDescription: { dealer: string; car: CarFacts; notes?: string };
   // type: the lead type id (stable), so a reply chooses its ask by it and never by the label, which can be reworded.
-  leadReply: { dealer: string; firstName: string; kind: string; type?: string; message: string; details?: Record<string, string>; car?: string; carDetails?: CarFacts & { forSale: boolean; reserved?: true } };
+  // tags: the guided form's taps ("Buying", "this week", "trade-in"); viewed: the other cars they opened this visit, by name (stock only).
+  leadReply: { dealer: string; firstName: string; kind: string; type?: string; tags?: string[]; message: string; details?: Record<string, string>; car?: string; carDetails?: CarFacts & { forSale: boolean; reserved?: true }; viewed?: string[] };
   reviewReply: { dealer: string; firstName: string; rating: number; text: string };
   // "Prepare me" (#34): the lead's own fields (no name, no contacts), what they did on the site this visit, and the closest cars for sale.
   // Every string is the lead's cut message, the dealer's name, a fixed label or a car of the dealer's stock: nothing else about the person.
@@ -66,7 +84,8 @@ export const unmaskContacts = (s: string, m: { emails: string[]; phones: string[
 
 // What the browser sends: ids and the form's own fields. The server builds the facts from the records, so the browser never supplies them.
 export type WriteRequest =
-  | { task: "post"; carSlug: string; network: Network; format: PostFormat; layout?: StoryLayout }
+  // No carSlug: a post that is not about a car, with what the dealer has typed so far as its topic.
+  | { task: "post"; carSlug?: string; topic?: string; network: Network; format: PostFormat; layout?: StoryLayout }
   | { task: "carDescription"; fields: Record<string, string> }
   | { task: "leadReply"; leadId: string }
   | { task: "reviewReply"; reviewId: string }

@@ -1,7 +1,9 @@
 import "server-only";
-import { and, eq, inArray, notLike, sql } from "drizzle-orm";
+import { and, count, eq, inArray, notLike, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
+import { quiet as quietDb } from "@/lib/db/quiet";
 import { adminDocs } from "@/lib/db/schema";
+import { matches, orderSql, runQuery, whereSql, type Cond, type Query } from "./docs-query";
 import { currentDealer, hasD1 } from "@/lib/tenancy/current";
 import type { Dealer } from "@/lib/tenancy/directory";
 
@@ -30,10 +32,7 @@ export function defineCollection<T extends Doc>(name: string, demoSeed: (demo: b
   const seedFor = (dealer: Dealer) => (always || demoRecordsFor(dealer) ? demoSeed(demoRecordsFor(dealer)) : []);
   // A failed query's error carries its values (a lead's name, email, phone), and an uncaught error is printed to Workers Logs. Rethrown
   // with the collection's name only, so a D1 hiccup never puts a customer in the logs.
-  const quiet = <R,>(q: PromiseLike<R>, op: string): Promise<R> =>
-    Promise.resolve(q).catch(() => {
-      throw new Error(`admin_docs ${name} ${op} failed`);
-    });
+  const quiet = <R,>(q: PromiseLike<R>, op: string): Promise<R> => quietDb(q, `admin_docs ${name} ${op}`);
   // `seedIfNew` false is for a public page: it never writes, so a visitor's page view cannot seed a collection. Returns whether it is ready.
   // The current dealer's records of this collection: a map in memory, or their D1 database. `ok` false: not seeded, and not to be.
   type Where = { ok: boolean; mem?: Map<string, Doc>; db?: Awaited<ReturnType<typeof getDb>>; dealer: Dealer };
@@ -71,6 +70,41 @@ export function defineCollection<T extends Doc>(name: string, demoSeed: (demo: b
       const rows = await quiet(w.db!.select({ data: adminDocs.data }).from(adminDocs).where(eq(adminDocs.collection, name)), "list");
       return rows.map((r) => r.data as T);
     },
+    // Part of the collection (#276): the records that match, in order, a page of them. Read in SQL on D1, so a page of leads is a page
+    // read, not the whole list. docs-query.ts says what a query can say; memory gives the same answer.
+    async find(q: Query & { seed?: boolean } = {}): Promise<T[]> {
+      const w = await ready(q.seed ?? true);
+      if (!w.ok) return [];
+      if (w.mem) return runQuery(w.mem.values() as Iterable<T>, q);
+      const base = w.db!.select({ data: adminDocs.data }).from(adminDocs).where(and(eq(adminDocs.collection, name), whereSql(q.where))).orderBy(...orderSql(q.order));
+      // SQLite needs a LIMIT before an OFFSET (and drizzle drops SQLite's -1 for none): an offset alone gets a limit no page reaches.
+      const rows = await quiet(q.limit === undefined && !q.offset ? base : base.limit(q.limit ?? 2 ** 31 - 1).offset(q.offset ?? 0), "find");
+      return rows.map((r) => r.data as T);
+    },
+    async count(where?: Cond[]): Promise<number> {
+      const w = await ready();
+      if (w.mem) return [...w.mem.values()].filter((d) => matches(d, where)).length;
+      const [row] = await quiet(w.db!.select({ n: count() }).from(adminDocs).where(and(eq(adminDocs.collection, name), whereSql(where))), "count");
+      return row?.n ?? 0;
+    },
+    // These records, those that exist, in no set order. 90 ids a statement (D1 allows 100 bound values).
+    async getMany(ids: string[]): Promise<T[]> {
+      const w = await ready();
+      const want = [...new Set(ids)];
+      if (w.mem) return want.flatMap((id) => (w.mem!.has(id) ? [w.mem!.get(id) as T] : []));
+      const out: T[] = [];
+      for (let i = 0; i < want.length; i += 90) {
+        const rows = await quiet(w.db!.select({ data: adminDocs.data }).from(adminDocs).where(and(eq(adminDocs.collection, name), inArray(adminDocs.id, want.slice(i, i + 90)))), "getMany");
+        out.push(...rows.map((r) => r.data as T));
+      }
+      return out;
+    },
+    // The values one field takes across the collection (a filter's choices), without nulls, sorted.
+    async distinct(field: string): Promise<string[]> {
+      const w = await ready();
+      const all = w.mem ? [...w.mem.values()].map((d) => d[field]) : (await quiet(w.db!.selectDistinct({ v: sql`json_extract(${adminDocs.data}, ${"$." + field})` }).from(adminDocs).where(eq(adminDocs.collection, name)), "distinct")).map((r) => r.v);
+      return [...new Set(all.filter((v): v is string => typeof v === "string"))].sort();
+    },
     async get(id: string): Promise<T | undefined> {
       const w = await ready();
       if (w.mem) return w.mem.get(id) as T | undefined;
@@ -91,21 +125,30 @@ export function defineCollection<T extends Doc>(name: string, demoSeed: (demo: b
     },
     // A change to a record that may be changed at the same time (a note while the status moves): `fn` gets the record as it is now, and
     // the write only lands if nobody wrote it since (updated_at unchanged); one retry on a clash. A record that is gone (erased, purged)
-    // stays gone: nothing is written and it returns undefined.
-    async update(id: string, fn: (doc: T) => T | Promise<T>): Promise<T | undefined> {
+    // stays gone: nothing is written and it returns undefined. With `blank`, a missing record is made from it first (a car's first prep
+    // line, a month's first use), so two first changes at once both land.
+    async update(id: string, fn: (doc: T) => T | Promise<T>, blank?: T): Promise<T | undefined> {
       const w = await ready();
       if (w.mem) {
-        const cur = w.mem.get(id) as T | undefined;
-        if (!cur) return undefined;
-        const next = await fn(cur);
-        if (!w.mem.has(id)) return undefined;
-        w.mem.set(id, next);
-        return next;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const was = w.mem.get(id) as T | undefined;
+          if (!was && !blank) return undefined;
+          const next = await fn(was ?? blank!);
+          if (w.mem.get(id) !== was) continue; // written (or removed) while `fn` ran: read again, as on D1
+          w.mem.set(id, next);
+          return next;
+        }
+        throw new Error(`admin_docs ${name} update clashed`);
       }
       const db = w.db!;
       const where = and(eq(adminDocs.collection, name), eq(adminDocs.id, id));
+      const read = async () => (await quiet(db.select({ data: adminDocs.data, at: adminDocs.updatedAt }).from(adminDocs).where(where).limit(1), "update"))[0];
       for (let attempt = 0; attempt < 2; attempt++) {
-        const [row] = await quiet(db.select({ data: adminDocs.data, at: adminDocs.updatedAt }).from(adminDocs).where(where).limit(1), "update");
+        let row = await read();
+        if (!row && blank) {
+          await quiet(db.insert(adminDocs).values({ collection: name, id, data: blank }).onConflictDoNothing(), "update");
+          row = await read();
+        }
         if (!row) return undefined;
         const next = await fn(row.data as T);
         // At least a millisecond on from the last write, so two writes in the same millisecond still tell apart.

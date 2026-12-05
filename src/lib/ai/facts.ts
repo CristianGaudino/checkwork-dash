@@ -1,10 +1,11 @@
 import { FUEL_LABELS, GEARBOX_LABELS, forSale, isSold, type Car, type Fuel, type Gearbox } from "@/lib/stock/types";
 import { readLead } from "@/lib/leads/lead-text";
-import { askedCar, closestCars, readVisit, wantOf } from "@/lib/leads/journey";
-import { leadChips } from "@/components/admin/LeadKind";
-import { carFacts } from "@/lib/admin/marketing";
+import { askedCar, closestCars, readVisit, visitCars, wantOf } from "@/lib/leads/journey";
+import { leadChips, leadKind } from "@/components/admin/LeadKind";
+import { carFacts, hoursLines } from "@/lib/admin/marketing";
+import { dealerProfile } from "@/lib/tenancy/current";
 import { adminCars } from "@/lib/admin/stock-admin";
-import { getSettings, leadsStore, LEAD_TYPE_LABELS, reviewsStore, type Lead } from "@/lib/admin/collections";
+import { getSettings, leadsStore, reviewsStore, type Lead } from "@/lib/admin/collections";
 import { noContacts, type CarFacts, type FactsOf, type VisitFacts, type WriteRequest } from "./tasks";
 import { firstName } from "@/lib/whatsapp/rules";
 import { replyLink, replyPrice } from "@/lib/leads/first-reply";
@@ -41,8 +42,11 @@ export async function buildFacts(req: WriteRequest, dealer: string, siteUrl: str
   const v = { signOff: voice.signOff, hashtags: voice.hashtags };
   switch (req.task) {
     case "post": {
+      const base = { dealer, network: req.network, format: req.format, layout: req.layout, voice: v };
+      // No car: the dealer's own words, cut and without contacts, their hours and their website. Never a car, so none can be named.
+      if (!req.carSlug) return req.format === "story" ? null : { task: "post", facts: { ...base, topic: text(noContacts(req.topic ?? ""), 600), hours: hoursLines((await dealerProfile()).hours), ...(siteUrl && { site: siteUrl }) } };
       const car = askedCar((await adminCars()).filter(forSale), req.carSlug);
-      return car ? { task: "post", facts: { dealer, car: carFacts(car, siteUrl), network: req.network, format: req.format, layout: req.layout, voice: v } } : null;
+      return car ? { task: "post", facts: { ...base, car: carFacts(car, siteUrl) } } : null;
     }
     case "carDescription": {
       const car = formCarFacts(req.fields);
@@ -53,10 +57,14 @@ export async function buildFacts(req: WriteRequest, dealer: string, siteUrl: str
       if (!lead) return null;
       // The car's own details, so the reply can answer "is it still there, what mileage" instead of "I'll check". Its price and link as
       // the first reply gives them (#160): none for a sold or reserved car or one on request, and no link to a page the website does not show.
-      const car = askedCar(await adminCars(), lead.carSlug);
+      const stock = await adminCars();
+      const car = askedCar(stock, lead.carSlug);
       const price = car && replyPrice(car);
       const carDetails = car && { ...carFacts(car, siteUrl), price, ...(!price && { was: undefined }), link: replyLink(car, siteUrl), forSale: forSale(car), ...(car.reserved && !isSold(car) && { reserved: true as const }) };
-      return { task: "leadReply", facts: { dealer, firstName: firstName(lead.name, ""), kind: LEAD_TYPE_LABELS[lead.type], type: lead.type, ...said(lead), car: lead.carTitle, carDetails } };
+      // A guided form often has no words, only taps (#298): its tags and the cars they opened this visit say what they want, as in the brief.
+      const viewed = lead.journey ? visitCars(lead.journey, stock, lead).flatMap((v) => (v.name && !v.asked ? [v.name] : [])) : [];
+      const tags = leadChips(lead.type, lead.topic, lead.answers);
+      return { task: "leadReply", facts: { dealer, firstName: firstName(lead.name, ""), kind: leadKind(lead.type, lead.topic).label, type: lead.type, ...(tags.length > 0 && { tags }), ...said(lead), car: lead.carTitle, carDetails, ...(viewed.length > 0 && { viewed }) } };
     }
     case "leadBrief": {
       const lead = await leadsStore.get(req.leadId);
@@ -79,7 +87,7 @@ export async function buildFacts(req: WriteRequest, dealer: string, siteUrl: str
       const brief = (c: Car): CarFacts => (({ name, year, mileageKm, fuel, gearbox, body, price }) => ({ name, year, mileageKm, fuel, gearbox, body, price }))(carFacts(c, siteUrl));
       return {
         task: "leadBrief",
-        facts: { dealer, kind: LEAD_TYPE_LABELS[lead.type], type: lead.type, tags: leadChips(lead.type, lead.topic, lead.answers), ...said(lead), car: lead.carTitle, ...(asked && { carForSale: forSale(asked) }), visit, closest: closest.map(brief) },
+        facts: { dealer, kind: leadKind(lead.type, lead.topic).label, type: lead.type, tags: leadChips(lead.type, lead.topic, lead.answers), ...said(lead), car: lead.carTitle, ...(asked && { carForSale: forSale(asked) }), visit, closest: closest.map(brief) },
       };
     }
     case "reviewReply": {

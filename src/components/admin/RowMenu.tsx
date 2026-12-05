@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { MoreIcon } from "@/components/stock/icons";
 import { rowButton } from "./kit";
 import { popIn } from "@/components/ui";
@@ -19,12 +19,18 @@ export function RowMenu({ label, children, trigger, triggerClassName }: { label:
     requestAnimationFrame(() => {
       const m = menu.current;
       const b = button.current?.getBoundingClientRect();
-      if (!m || !b || !m.matches(":popover-open")) return;
-      const below = b.bottom + 4 + m.offsetHeight <= window.innerHeight - 8;
-      m.style.top = `${below ? b.bottom + 4 : Math.max(8, b.top - 4 - m.offsetHeight)}px`;
-      m.style.left = `${Math.max(8, b.right - m.offsetWidth)}px`;
-      window.addEventListener("scroll", () => m.matches(":popover-open") && m.hidePopover(), { capture: true, once: true });
+      if (!m || !b) return;
+      if (m.matches(":popover-open")) {
+        const below = b.bottom + 4 + m.offsetHeight <= window.innerHeight - 8;
+        m.style.top = `${below ? b.bottom + 4 : Math.max(8, b.top - 4 - m.offsetHeight)}px`;
+        m.style.left = `${Math.max(8, b.right - m.offsetWidth)}px`;
+        window.addEventListener("scroll", () => m.matches(":popover-open") && m.hidePopover(), { capture: true, once: true });
+      }
+      m.dataset.ready = "";
     });
+  // A press before the page is ready opens it through the browser alone (popoverTarget), with no `place`: it stays hidden until the page
+  // is ready (data-ready), then it is put in place, so that first press is never lost in a corner of the screen.
+  useEffect(() => void place(), []);
   return (
     <>
       {/* An icon, square at the row's button height; its hit area stays 44px in compact rows (32px tall) too. */}
@@ -37,7 +43,7 @@ export function RowMenu({ label, children, trigger, triggerClassName }: { label:
         id={id}
         popover="auto"
         onClick={(e) => (e.target as HTMLElement).closest("a,button") && menu.current?.hidePopover()}
-        className={`fixed inset-auto m-0 min-w-44 flex-col gap-1 rounded-control border border-hairline bg-card p-1 text-text shadow-lift ${popIn} [&:popover-open]:flex *:w-full *:justify-start *:border-0 *:not-[.text-bad]:text-text`}
+        className={`fixed inset-auto m-0 min-w-44 not-data-ready:invisible flex-col gap-1 rounded-control border border-hairline bg-card p-1 text-text shadow-lift ${popIn} [&:popover-open]:flex *:w-full *:justify-start *:border-0 *:not-[.text-bad]:text-text`}
       >
         {children}
       </div>

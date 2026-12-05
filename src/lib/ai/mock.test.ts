@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mockText } from "./mock";
-import { ADJUSTS, adjustsFor, maskContacts, noContacts, unmaskContacts, type Adjust, type CarFacts, type FactsOf } from "./tasks";
+import { ADJUSTS, adjustsFor, briefParts, maskContacts, noContacts, unmaskContacts, type Adjust, type CarFacts, type FactsOf } from "./tasks";
 
 const car: CarFacts = { name: "2019 Ford Focus 1.0 Titanium", year: 2019, mileageKm: 129999, fuel: "Petrol", gearbox: "Manual", body: "Hatchback", engineLitres: 1, colour: "Blue", doors: 5, seats: 5, owners: 2, nctExpiry: "2027-07", price: "€13,950 Inc. VAT", was: "€14,450", features: ["Bluetooth", "Parking sensors", "Cruise control"], link: "https://x.test/used-cars/ford-focus" };
 const voice = { signOff: "Call in to see it.", hashtags: "#usedcars" };
@@ -120,14 +120,15 @@ describe("the demo's Prepare me", () => {
     ...o,
   });
 
-  it("writes 3 or 4 lines: what they want, the cars to have ready, an opening line and, when used, the tools", () => {
+  it("leads with one line, then the cars to suggest as a list, an opening line and, when used, the tools (#298)", () => {
     const t = mockText("leadBrief", brief());
-    expect(t.split("\n")).toHaveLength(4);
-    expect(t).toContain("They mostly looked at SUVs, €20k to €30k, automatic and asked about the 2021 Toyota RAV4.");
-    expect(t).toContain("Have ready: the 2021 Toyota RAV4, the 2020 Kia Sportage 1.6 (€24,950), the 2019 Hyundai Tucson (€22,500).");
-    expect(t).toContain('Open with: "');
-    expect(t).toContain("finance calculator at €320 a month and started a trade-in");
-    expect(mockText("leadBrief", brief({ visit: { ...brief().visit, tools: [] } })).split("\n")).toHaveLength(3);
+    const l = t.split("\n");
+    expect(l[0]).toBe("Wants SUVs, €20k to €30k, automatic, has a trade-in, asked about the 2021 Toyota RAV4.");
+    expect(l.slice(1, 5)).toEqual(["Cars to suggest:", "- 2021 Toyota RAV4", "- 2020 Kia Sportage 1.6, €24,950", "- 2019 Hyundai Tucson, €22,500"]);
+    expect(l[5]).toMatch(/^Open with: "/);
+    expect(l[6]).toContain("finance calculator at €320 a month and started a trade-in");
+    expect(l).toHaveLength(7);
+    expect(mockText("leadBrief", brief({ visit: { ...brief().visit, tools: [] } })).split("\n")).toHaveLength(6);
     expect(t).toBe(mockText("leadBrief", brief()));
     expect(t).not.toMatch(/[—–]/);
   });
@@ -141,9 +142,39 @@ describe("the demo's Prepare me", () => {
 
   it("with no car and no pattern, says they got in touch, and how long they looked when it is known", () => {
     const bare = (minutes: number) => mockText("leadBrief", brief({ kind: "General message", car: undefined, carForSale: undefined, visit: { ...brief().visit, minutes, cars: [], pattern: undefined } }));
-    expect(bare(9).split("\n")[0]).toBe("They got in touch after 9 minutes on the site.");
-    expect(bare(1).split("\n")[0]).toBe("They got in touch after 1 minute on the site.");
-    expect(bare(0).split("\n")[0]).toBe("They got in touch through the site.");
+    expect(bare(9).split("\n")[0]).toBe("Got in touch after 9 minutes on the site, has a trade-in.");
+    expect(bare(1).split("\n")[0]).toBe("Got in touch after 1 minute on the site, has a trade-in.");
+    expect(bare(0).split("\n")[0]).toBe("Got in touch through the site, has a trade-in.");
     expect(bare(9)).not.toMatch(/message message|after 0/);
+  });
+});
+
+describe("briefParts", () => {
+  it("keeps each line apart and makes the run of car lines one list", () => {
+    expect(briefParts(mockText("leadBrief", { dealer: "D", kind: "Enquiry", type: "enquiry", tags: [], message: "", car: "2021 Toyota RAV4", carForSale: true, visit: { minutes: 3, cars: [], searches: [], tools: [] }, closest: [{ name: "2020 Kia Sportage", price: "€24,950" }] }))).toEqual([
+      "Wants the 2021 Toyota RAV4.",
+      "Cars to suggest:",
+      ["2021 Toyota RAV4", "2020 Kia Sportage, €24,950"],
+      expect.stringMatching(/^Open with/),
+    ]);
+  });
+});
+
+describe("the demo writer, a post with no car", () => {
+  const noCar = (o: Partial<FactsOf["post"]> = {}): FactsOf["post"] => ({ dealer: "Checkwork Motors", hours: ["Monday to Friday 09:30 to 18:00", "Saturday 10:00 to 16:00", "Sunday closed"], site: "https://x.test", network: "Facebook", format: "post", voice, ...o });
+  it("writes the dealer's own words, or with none their opening hours, and never a car, a price or an offer", () => {
+    expect(mockText("post", noCar({ topic: "Closed on Christmas Day." }))).toBe("Closed on Christmas Day.\nhttps://x.test");
+    expect(mockText("post", noCar())).toBe("Our opening hours:\nMonday to Friday 09:30 to 18:00\nSaturday 10:00 to 16:00\nSunday closed\nhttps://x.test");
+    expect(mockText("post", noCar({ network: "Instagram" }))).toContain("Link in bio.\n#usedcars");
+    for (const a of [undefined, ...adjustsFor("post", "post", true)]) {
+      const t = mockText("post", noCar({ topic: "Meet Aoife, our new sales lead." }), a);
+      expect(t, a).toContain("Meet Aoife");
+      expect(t, a).not.toMatch(/€|Ford|viewing|just in|price/i);
+      expect(t, a).not.toMatch(INVENTED);
+    }
+  });
+  it("offers only the changes that suit a post with no car", () => {
+    expect(adjustsFor("post", "post", true)).toEqual(["professional", "friendlier", "shorter", "hashtags"]);
+    expect(adjustsFor("post", "story", true)).toEqual(["shorter", "urgency"]); // a story is never carless (formatsFor), so its buttons stay
   });
 });

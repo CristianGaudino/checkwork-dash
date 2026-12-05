@@ -137,6 +137,11 @@ describe("the visit's cars and tools", () => {
     expect(got.map((v) => [v.asked, v.name])).toEqual([[true, "2019 Ford Focus"], [false, "2020 Toyota RAV4"], [false, undefined]]);
   });
 
+  it("names a car gone from the stock by its sale, when the dealer recorded one (#298)", () => {
+    const j = journey({ cars: [{ id: "88", views: 1 }, { id: "99", views: 1 }] });
+    expect(visitCars(j, [], {}, { "88": "2018 Skoda Octavia" }).map((v) => v.name)).toEqual(["2018 Skoda Octavia", undefined]);
+  });
+
   it("says what else they used, in plain words", () => {
     expect(toolLines(journey().tools)).toEqual(["Tried the finance calculator: €320 a month", "Started a trade-in", "Saved 2 cars", "Compared 3 cars"]);
     expect(toolLines({ finance: {}, saved: 1, compared: 0 })).toEqual(["Tried the finance calculator", "Saved 1 car"]);

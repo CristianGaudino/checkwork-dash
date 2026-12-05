@@ -10,7 +10,7 @@ a page to do one of a few jobs. They should know within five seconds what needs 
 
 ## Rules
 1. **Start with what needs doing.** A page that has work waiting opens with it, as a task list (`TaskList` and `Task` in the kit): what it is,
-   why now, and the button that does it in the row (Reply, Call, Confirm, Record sale). Never a count that only links somewhere else.
+   why now, and the button that does it in the row (Reply, Call, Confirm, Add sale details). Never a count that only links somewhere else.
 2. **One main job, obvious.** One filled accent button per page, for the job people come for (Add a car, Book a test drive, New post). Other
    actions are quiet buttons. On the Overview, the main jobs are the page header's actions (`docs/dashboard-polish.md` rule 12): an icon and a verb each.
 3. **Actions where the thing is.** A row shows only its next step, as a labelled button, and a menu (`RowMenu`: three dots, named "More
@@ -38,8 +38,9 @@ main jobs are the page header's actions (`docs/dashboard-polish.md` rule 12). Bu
 is where a small edit happens (#133): both in `docs/dashboard-polish.md`, "Dialogs and button rows".
 
 Form controls (#130), as checkwork-demo builds them: every drop-down is `Select` (the site's Combobox: typable on a desktop, a list on a
-phone, a hidden input so the form still posts its `name`), never the browser's select. The one exception is the role select in the demo
-bar, which is fixed to the screen (`DemoBar.tsx` says why). Text, email, phone and number boxes use `adminInput` (44px, the control radius
+phone, a hidden input so the form still posts its `name`), never the browser's select. The exceptions are the role select in the demo
+bar, which is fixed to the screen (`DemoBar.tsx` says why), and a drop-down that saves the moment it is picked (`ActSelect`: a lead's
+stage and salesperson, a claim's status, #298), where a box that selects its text or raises a keyboard on a tap reads as one to type in. Text, email, phone and number boxes use `adminInput` (44px, the control radius
 and border, the focus ring from `globals.css`); a whole number asks for the digits keypad (`inputMode="numeric"`), a decimal for the one
 with a point. Dates and times stay the browser's own picker (a sold date, opening hours, a follow-up day, when a post goes out): any day or
 minute can be right, and a phone's wheel beats a long list. Checkboxes and radios are native, `size-5 shrink-0 accent-accent`, in a row at

@@ -5,13 +5,14 @@ import { dealers, members, passkeys, sessions, signInAttempts, siteKeys, staff }
 import { same, sha256Hex } from "@/lib/cron";
 import type { Role } from "@/lib/permission-rules";
 import { DEMO_NAME, DEMO_PROFILE, parseProfile, type DealerProfile } from "./profile";
+import { quiet as quietDb } from "@/lib/db/quiet";
 
 // The directory: the dealers, and who works at each with which role. On the Worker the DIRECTORY D1 database; with no D1 (next dev, the
 // E2E run, unit tests) a copy in memory with two dealers: Checkwork Motors (the demo, with its made-up team) and Test Motors (empty, not a
 // demo). The only place that answers who may open which dealer (src/lib/tenancy/current.ts).
 // `profile`: the dealer's facts, plan, stock source and rules (profile.ts), read with the dealer, so it costs no second read.
 export type Dealer = { id: string; name: string; binding: string; demo: boolean; status: "active" | "paused"; createdAt: number; profile: DealerProfile };
-export type Member = { dealerId: string; email: string; role: Role; addedAt: number };
+export type Member = { dealerId: string; email: string; role: Role; name?: string | null; addedAt: number }; // name: empty shows the email
 
 // D1 or memory, for the whole app at once: with the directory bound (the Worker) every store is D1 and a dealer whose database is missing
 // fails; with no Cloudflare bindings at all (next dev, next start for the E2E run, unit tests) every store is in memory, kept per dealer.
@@ -30,11 +31,11 @@ const SEED_DEALERS: Row[] = [
 // The demo's made-up team (TEAM_SEED in src/lib/admin/collections.ts) and the open app's person, who is at both dealers.
 const SEED_MEMBERS: Member[] = [
   ...[
-    ["aoife@example.com", "Owner"],
-    ["conor@example.com", "Sales"],
-    ["niamh@example.com", "Finance"],
-    ["ciara@example.com", "Manager"],
-  ].map(([email, role], i): Member => ({ dealerId: DEMO_DEALER, email, role: role as Role, addedAt: i })),
+    ["aoife@example.com", "Owner", "Aoife Brennan"],
+    ["conor@example.com", "Sales", "Conor Doyle"],
+    ["niamh@example.com", "Finance", "Niamh Kavanagh"],
+    ["ciara@example.com", "Manager", "Ciara Walsh"],
+  ].map(([email, role, name], i): Member => ({ dealerId: DEMO_DEALER, email, role: role as Role, name, addedAt: i })),
   { dealerId: DEMO_DEALER, email: DEV_EMAIL, role: "Owner", addedAt: 10 },
   { dealerId: "test-motors", email: DEV_EMAIL, role: "Owner", addedAt: 11 },
 ];
@@ -78,12 +79,8 @@ const db = () => {
   if (!d1) throw new Error("Missing binding DIRECTORY");
   return drizzle(d1);
 };
-// A failed query's error carries its values (a staff email, a key's hash), and an uncaught error is printed to Workers Logs. Rethrown with
-// the operation's name only, as the record store does (src/lib/admin/docs.ts).
-const quiet = <R,>(q: PromiseLike<R>, op: string): Promise<R> =>
-  Promise.resolve(q).catch(() => {
-    throw new Error(`directory ${op} failed`);
-  });
+// A failed query's error carries its values (a staff email, a key's hash): rethrown with the operation's name only (src/lib/db/quiet.ts).
+const quiet = <R,>(q: PromiseLike<R>, op: string): Promise<R> => quietDb(q, `directory ${op}`);
 // The memory copy, the D1 handle and the quiet rethrow, for our sign-in's tables in the directory (src/lib/auth/session.ts).
 export { mem as memoryDirectory, db as directoryDb, quiet as quietDirectory };
 // What is stored, over the made-up demo business (its facts) for a demo dealer and over the plain defaults for any other.
@@ -133,17 +130,18 @@ export async function membersOf(dealerId: string): Promise<Member[]> {
   return (await quiet(db().select().from(members).where(eq(members.dealerId, dealerId)).orderBy(asc(members.addedAt)), "membersOf")).map(toMember);
 }
 
-// Adds the person, or changes their role. Lower case, so a signed-in address always matches.
-export async function putMember(dealerId: string, email: string, role: Role): Promise<void> {
+// Adds the person, or changes their role, and their name when one is given (undefined keeps it). Lower case, so a signed-in address always matches.
+export async function putMember(dealerId: string, email: string, role: Role, name?: string | null): Promise<void> {
   const e = email.trim().toLowerCase();
+  const set = name === undefined ? { role } : { role, name: name?.trim() || null };
   if (!hasD1()) {
     const m = mem();
     const cur = m.members.find((x) => x.dealerId === dealerId && x.email === e);
-    if (cur) cur.role = role;
-    else m.members.push({ dealerId, email: e, role, addedAt: Date.now() });
+    if (cur) Object.assign(cur, set);
+    else m.members.push({ dealerId, email: e, name: null, ...set, addedAt: Date.now() });
     return;
   }
-  await quiet(db().insert(members).values({ dealerId, email: e, role }).onConflictDoUpdate({ target: [members.dealerId, members.email], set: { role } }), "putMember");
+  await quiet(db().insert(members).values({ dealerId, email: e, ...set }).onConflictDoUpdate({ target: [members.dealerId, members.email], set }), "putMember");
 }
 
 export async function removeMember(dealerId: string, email: string): Promise<void> {

@@ -5,7 +5,7 @@
 // --build-only and --built are for CI (deploy.yml): the build runs with no Cloudflare credentials, then --built migrates and deploys what
 // it built. By hand, use neither.
 import { execFileSync } from "node:child_process";
-import { deployPhases, target } from "./dealers.mjs";
+import { deployPhases, scriptFlags, target } from "./dealers.mjs";
 
 const t = target(["--remote", ...process.argv.slice(2)], { "build-only": { type: "boolean" }, built: { type: "boolean" } });
 const { build, ship } = deployPhases(t.values);
@@ -25,11 +25,19 @@ if (t.env === "production") {
   }
   if (!ok) throw new Error("Production deploys only committed code that is on main: commit and merge it first, then deploy from main.");
 }
+const flags = scriptFlags(t);
+// Stops before the build and the migrations when an active dealer has no binding here (#314). It reads the directory, so it needs the
+// Cloudflare credentials: --build-only (none) skips it, and the --built step, which has them, runs it first. It prints why.
+if (ship) {
+  try {
+    run("node", "scripts/check-bindings.mjs", ...flags);
+  } catch {
+    process.exit(1);
+  }
+}
 console.log(`\nDeploying ${t.env}: Worker ${t.config.name}`);
 if (build) run("npx", "opennextjs-cloudflare", "build", ...env);
 if (!ship) process.exit(0);
-// The migration scripts take this script's own flags, not wrangler's (t.args holds --env= for wrangler, which they refuse).
-const flags = ["--remote", ...(t.env === "production" ? ["--env", "production"] : [])];
 run("node", "scripts/migrate-dealers.mjs", "--directory", ...flags);
 run("node", "scripts/migrate-dealers.mjs", ...flags);
 // The Worker version is tagged with the commit, which scripts/live-version.mjs checks after the deploy (OpenNext hands --tag to wrangler).

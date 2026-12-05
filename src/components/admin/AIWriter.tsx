@@ -5,7 +5,7 @@ import { SparkleIcon } from "@/components/stock/icons";
 import { press } from "@/components/ui";
 import { writeAction } from "@/lib/ai/actions";
 import { DEALER_SWITCHED, switchedDealer } from "@/lib/tenancy/drawn-for";
-import { ADJUSTS, adjustsFor, type Adjust, type Task, type WriteRequest } from "@/lib/ai/tasks";
+import { ADJUSTS, adjustsFor, briefParts, type Adjust, type Task, type WriteRequest } from "@/lib/ai/tasks";
 import type { PostFormat } from "@/lib/admin/networks";
 import { adminButtonQuiet, adminInput, rowButton } from "./kit";
 import { BUSY } from "./ActButton";
@@ -21,7 +21,8 @@ const BRIEF_SAID = { limit: "The monthly AI limit is reached. Ask us in Help to 
 // "Write with AI" for any text box (#179): a first draft from the record's facts, then buttons that rewrite it, Undo for one step back, and a
 // label so AI text is never taken for the dealer's own. The box stays the host's own and stays editable. `request` is read when a button is
 // pressed (the car form's boxes may have changed). `onBusy`: a write started (true) or ended (false), so the box can hold still while it is written.
-export function AIWriter({ task, request, text, onText, onBusy, format }: { task: Task; request: () => WriteRequest | null; text: string; onText: (text: string) => void; onBusy?: (busy: boolean) => void; format?: PostFormat }) {
+// `noCar`: a post that is not about a car, which gets fewer changes (adjustsFor).
+export function AIWriter({ task, request, text, onText, onBusy, format, noCar }: { task: Task; request: () => WriteRequest | null; text: string; onText: (text: string) => void; onBusy?: (busy: boolean) => void; format?: PostFormat; noCar?: boolean }) {
   const [pending, start] = useTransition();
   const [said, setSaid] = useState("");
   const [written, setWritten] = useState(false); // for a screen reader: the draft arrived
@@ -77,7 +78,7 @@ export function AIWriter({ task, request, text, onText, onBusy, format }: { task
         <div role="group" aria-label="Change the draft" className="flex flex-col gap-2 border-l-2 border-accent pl-3">
           <span aria-hidden="true" className="text-meta text-text-2">Change it</span>
           <div className="flex flex-wrap gap-2">
-            {adjustsFor(task, format).map((a) => (
+            {adjustsFor(task, format, noCar).map((a) => (
               <button key={a} type="button" disabled={pending} onClick={() => run(a)} className={chip}>
                 {ADJUSTS[a]}
               </button>
@@ -93,10 +94,10 @@ export function AIWriter({ task, request, text, onText, onBusy, format }: { task
 }
 
 // A text box with the writer under it, for the places that have no state of their own (a form that posts the box by `name`). `request` is
-// the ask, or (from a client component only) a function that gets the box, so the car form can read its sibling fields. `copy` adds a Copy button (a string names it), for a draft that is sent from somewhere else.
+// the ask, or (from a client component only) a function that gets the box, so the car form can read its sibling fields. `onText`: told of each change (a lead's send buttons read it). `copy` adds a Copy button (a string names it), for a draft that is sent from somewhere else.
 // `folded`: only Write with AI until it is pressed, then the box, focused (a lead's reply, so a phone is not handed a big empty box). It
 // opens on the press, not on success, so a failed write or the AI limit still leaves a box to type in.
-export function AITextarea({ id, name, label, defaultValue = "", rows = 5, maxLength, task, request, copy = false, folded = false }: { id?: string; name?: string; label: string; defaultValue?: string; rows?: number; maxLength?: number; task: Task; request: WriteRequest | ((box: HTMLTextAreaElement | null) => WriteRequest | null); copy?: boolean | string; folded?: boolean }) {
+export function AITextarea({ id, name, label, defaultValue = "", rows = 5, maxLength, task, request, copy = false, folded = false, onText }: { onText?: (text: string) => void; id?: string; name?: string; label: string; defaultValue?: string; rows?: number; maxLength?: number; task: Task; request: WriteRequest | ((box: HTMLTextAreaElement | null) => WriteRequest | null); copy?: boolean | string; folded?: boolean }) {
   const box = useRef<HTMLTextAreaElement>(null);
   const own = useId();
   id ??= own;
@@ -117,10 +118,10 @@ export function AITextarea({ id, name, label, defaultValue = "", rows = 5, maxLe
       {open && (
         <>
           <label className="sr-only" htmlFor={id}>{label}</label>
-          <textarea ref={box} id={id} name={name} rows={rows} maxLength={maxLength} autoFocus={folded} readOnly={busy} aria-busy={busy || undefined} value={text} onChange={(e) => { setText(e.target.value); setCopied(false); setCopyError(""); }} className={`${adminInput} h-auto py-2 ${WRITING}`} />
+          <textarea ref={box} id={id} name={name} rows={rows} maxLength={maxLength} autoFocus={folded} readOnly={busy} aria-busy={busy || undefined} value={text} onChange={(e) => { setText(e.target.value); onText?.(e.target.value); setCopied(false); setCopyError(""); }} className={`${adminInput} h-auto py-2 ${WRITING}`} />
         </>
       )}
-      <AIWriter task={task} text={text} request={() => (typeof request === "function" ? request(box.current) : request)} onBusy={(b) => { setBusy(b); if (b) setOpen(true); }} onText={(t) => { setText(t); setCopied(false); setCopyError(""); }} />
+      <AIWriter task={task} text={text} request={() => (typeof request === "function" ? request(box.current) : request)} onBusy={(b) => { setBusy(b); if (b) setOpen(true); }} onText={(t) => { setText(t); onText?.(t); setCopied(false); setCopyError(""); }} />
       {copy && text.trim() && (
         <>
           <button type="button" onClick={copyText} className={`${adminButtonQuiet} self-start`}>
@@ -167,10 +168,18 @@ export function AIBrief({ leadId }: { leadId: string }) {
           </span>
         )}
       </div>
-      {/* A line a paragraph, so the parts (what they want, the cars, the opening line) read apart on a phone. */}
+      {/* A line a paragraph, so the parts (what they want, the cars, the opening line) read apart on a phone; the cars ("- " lines) a list. */}
       {brief && (
         <div aria-label="Brief" role="group" aria-busy={pending || undefined} className={`flex max-w-measure flex-col gap-2 rounded-control bg-row-alt px-4 py-3 text-body ${WRITING}`}>
-          {brief.split("\n").filter((l) => l.trim()).map((l, i) => <p key={i}>{l}</p>)}
+          {briefParts(brief).map((p, i) =>
+            typeof p === "string" ? (
+              <p key={i} className={i === 0 ? "font-semibold" : undefined}>{p}</p>
+            ) : (
+              <ul key={i} className="-mt-1 flex list-disc flex-col gap-0.5 pl-5">
+                {p.map((c) => <li key={c}>{c}</li>)}
+              </ul>
+            ),
+          )}
         </div>
       )}
       <p aria-live="polite" className="-mt-3 text-meta text-text-2 [&:not(:empty)]:mt-0">{said}</p>

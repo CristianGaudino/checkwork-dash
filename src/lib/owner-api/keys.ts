@@ -14,7 +14,8 @@ const MAX_BODY = 16_000;
 const perDealer = INTEGRATIONS.filter((i) => i.perDealer);
 
 export async function ownerKeys(req: Request, dealerId: string, service?: string): Promise<Response> {
-  if (!ownerAuth(req).ok) return say(404);
+  const auth = await ownerAuth(req);
+  if (!auth.ok) return say(auth.status);
   const dealer = await dealerById(dealerId);
   if (!dealer) return say(404, "No dealer with that id");
   const log = (outcome: string) => console.log(JSON.stringify({ job: "owner-keys", dealer: dealerId, service: service ?? "all", method: req.method, outcome }));

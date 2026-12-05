@@ -1,4 +1,4 @@
-import { postText } from "@/lib/admin/marketing";
+import { postLead, postText } from "@/lib/admin/marketing";
 import { RESERVED_LINE } from "@/lib/leads/first-reply";
 import { ADJUSTS, type Adjust, type CarFacts, type FactsOf, type Task } from "./tasks";
 
@@ -14,7 +14,22 @@ const extras = (c: CarFacts) => [c.colour, c.doors && `${c.doors} doors`, c.seat
 const kit = (c: CarFacts, n = 6) => (c.features?.length ? `Equipment includes ${c.features.slice(0, n).join(", ")}.` : "");
 const tag = (s: string) => `#${s.replace(/[^A-Za-z0-9]/g, "")}`;
 
+// A post with no car: the dealer's own words (or, with none yet, their opening hours), then their website. Never a car, a price or an offer.
+function dealerPost(f: FactsOf["post"], a: Adjust | undefined): string {
+  const social = f.network === "Instagram" || f.network === "TikTok";
+  const link = f.site && (social ? "Link in bio." : f.site);
+  const words = f.topic?.trim() || (f.hours?.length ? ["Our opening hours:", ...f.hours].join(BR) : `News from ${f.dealer}.`);
+  switch (a) {
+    case "professional": return lines(`From all of us at ${f.dealer}:`, words, link);
+    case "friendlier": return lines(`Hello from the team at ${f.dealer}.`, words, "We would love to see you.", link);
+    case "shorter": return lines(words.split(BR)[0], link);
+    case "hashtags": return lines(words, link, [f.voice.hashtags.trim(), tag(f.dealer)].filter(Boolean).join(" "));
+    default: return lines(words, link, f.network === "Facebook" ? "" : f.voice.hashtags.trim());
+  }
+}
+
 function post(f: FactsOf["post"], a: Adjust | undefined, current: string): string {
+  if (!f.car) return dealerPost(f, a);
   const { car: c, voice, network, format } = f;
   const social = network === "Instagram" || network === "TikTok";
   const link = c.link && (social ? "Link in bio." : c.link);
@@ -26,7 +41,7 @@ function post(f: FactsOf["post"], a: Adjust | undefined, current: string): strin
     if (a === "urgency") return lines(`${head}: ${c.name}.`, drop, "Message us today.");
     return lines(`${head}: ${c.name}.`, drop, "See it on our site.");
   }
-  const lead = { post: "Just in", story: "Just in", reel: "Walkaround", carousel: "More photos" }[format];
+  const lead = postLead(c, format);
   const plain = clean(postText(c, network, voice, format)); // the free writer's text (src/lib/admin/marketing.ts): only the buttons write differently
   const base = [`${lead}: ${c.name}.`, specs(c) && `${specs(c)}.`, price, voice.signOff.trim(), link, network === "Facebook" ? "" : voice.hashtags.trim()];
   switch (a) {
@@ -85,24 +100,25 @@ function reviewReply(f: FactsOf["reviewReply"], a: Adjust | undefined): string {
   return lines(`Thank you, ${f.firstName}, for the kind words.`, "We are glad you were happy with us.", BR, `The team at ${f.dealer}`);
 }
 
-// Prepare me (#34): what they want, the cars to have ready, an opening line, and what their tools call for. Only from the facts.
+// Prepare me (#34, #298): one line of what they want, the cars to suggest as a list ("- " a line), an opening line, and what their tools
+// call for. Only from the facts.
 function leadBrief(f: FactsOf["leadBrief"]): string {
   const v = f.visit;
   const seen = v.cars.filter((c) => !c.askedAbout).map((c) => c.name);
+  const trade = f.tags.includes("Trade-in") || v.tools.includes("Started a trade-in") ? ", has a trade-in" : "";
   const want = v.pattern
-    ? `They mostly looked at ${v.pattern.replace(/^Mostly /, "")}${f.car ? ` and asked about the ${f.car}` : ""}.`
-    : f.car ? `They asked about the ${f.car}${seen.length ? ` and also opened the ${seen.slice(0, 2).join(" and the ")}` : ""}.`
-    : v.minutes > 0 ? `They got in touch after ${v.minutes} ${v.minutes === 1 ? "minute" : "minutes"} on the site.` : "They got in touch through the site.";
-  const others = f.closest.map((c) => `the ${c.name}${c.price ? ` (${c.price})` : ""}`);
-  const ready = [f.car && f.carForSale && `the ${f.car}`, ...others].filter(Boolean).join(", ");
-  const sold = f.car && f.carForSale === false ? `The ${f.car} is no longer for sale. ` : ""; // sold or reserved: the facts do not say which
-  const have = ready ? `${sold}Have ready: ${ready}.` : `${sold}Nothing close is in stock right now: ask what would suit them.`;
+    ? `Wants ${v.pattern.replace(/^Mostly /, "")}${trade}${f.car ? `, asked about the ${f.car}` : ""}.`
+    : f.car ? `Wants the ${f.car}${trade}${seen.length ? `, also opened the ${seen.slice(0, 2).join(" and the ")}` : ""}.`
+    : v.minutes > 0 ? `Got in touch after ${v.minutes} ${v.minutes === 1 ? "minute" : "minutes"} on the site${trade}.` : `Got in touch through the site${trade}.`;
+  const suggest = [...(f.car && f.carForSale ? [{ name: f.car, price: undefined }] : []), ...f.closest].map((c) => `- ${c.name}${c.price ? `, ${c.price}` : ""}`);
+  const sold = f.car && f.carForSale === false ? `The ${f.car} is no longer for sale.` : ""; // sold or reserved: the facts do not say which
+  const cars = suggest.length ? ["Cars to suggest:", ...suggest].join(BR) : "Nothing close is in stock right now: ask what would suit them.";
   const topic = f.car ?? v.cars[0]?.name;
   const open = `Open with: "Hi, it's ${f.dealer}. ${topic ? `You were looking at the ${topic} on our site.` : "You were in touch through our site."} Is now a good time for a quick chat about it?"`;
   const did = v.tools.map((t) => t[0]!.toLowerCase() + t.slice(1).replace(": ", " at "));
   const figures = v.tools.some((t) => /finance|trade-in/.test(t)) ? " Have the figures to hand." : "";
   const tools = did.length ? `They also ${[did.slice(0, -1).join(", "), did.at(-1)].filter(Boolean).join(" and ")}.${figures}` : "";
-  return lines(want, have, open, tools);
+  return lines(want, sold, cars, open, tools);
 }
 
 export function mockText<T extends Task>(task: T, facts: FactsOf[T], adjust?: Adjust, current = ""): string {

@@ -3,16 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { navGroups, openGroupsCookie, type NavGroup, type NavItem } from "@/lib/admin/nav";
+import { navGroups, openGroupsCookie, tabSplit, type NavGroup, type NavItem } from "@/lib/admin/nav";
 import { Sheet, leaveSheet } from "@/components/Sheet";
 import { ChevronDownIcon, MenuIcon, NAV_ICONS as ICONS, PlusIcon } from "@/components/stock/icons";
 import { NEW_TAB, press } from "@/components/ui";
 import { useDealerFacts } from "@/components/DealerFacts";
 import { LinkPending } from "./LinkPending";
-
-// The places staff go all day: the tab bar on a phone shows these either side of the +, and More opens the rest (Test drives too: booking
-// one is behind the +, and the next ones are on the Overview). Two either side, so the + is dead centre.
-const TABS = ["/", "/leads", "/stock"];
 
 const OPEN_MS = 200; // the groups' ease, duration-200 below
 
@@ -118,9 +114,9 @@ function NavSection({ group, open, holdsCurrent, onToggle, current }: { group: N
 // marked when the page you are on is one of its own. As iOS's own tab bar: the bar's background runs to every edge, and the tabs sit inside
 // the safe area (above the home indicator, clear of the notch on a phone on its side).
 function TabBar({ items, adds, label, current }: { items: NavItem[]; adds: NavItem[]; label: string; current: (it: NavItem) => boolean }) {
-  const tabs = items.filter((i) => TABS.includes(i.href));
-  // Each item under its sidebar group, so More shows the same headings. An everyday place that is not a tab (Marketing) gets one too.
-  const more = items.map((it) => ({ ...it, section: it.group ?? "Daily work" })).filter((i) => !TABS.includes(i.href));
+  // Each item of More under its sidebar group, so More shows the same headings; an everyday place that is not a tab (Stock, Marketing) has
+  // none, as in the sidebar (#241).
+  const { tabs, more } = tabSplit(items);
   const inMore = more.some(current);
   const { siteUrl } = useDealerFacts();
   const tab = (on: boolean) => `flex min-h-14 min-w-0 flex-col px-0.5 items-center justify-center gap-0.5 text-[0.75rem] font-medium leading-tight ${on ? "text-accent-text group-has-data-pending/nav:not-has-data-pending:text-text-2" : "text-text-2 has-data-pending:text-accent-text"} ${press}`;
@@ -132,7 +128,14 @@ function TabBar({ items, adds, label, current }: { items: NavItem[]; adds: NavIt
         <Link href={it.href} aria-current={on ? "page" : undefined} className={tab(on)}>
           <LinkPending />
           <Icon className="size-6 shrink-0" />
-          <span className="max-w-full truncate">{it.label}</span>
+          {it.short ? (
+            <>
+              <span className="max-w-full truncate min-[360px]:hidden">{it.short}</span>
+              <span className="max-w-full truncate max-[359.98px]:hidden">{it.label}</span>
+            </>
+          ) : (
+            <span className="max-w-full truncate">{it.label}</span>
+          )}
         </Link>
       </li>
     );
@@ -163,7 +166,7 @@ function TabBar({ items, adds, label, current }: { items: NavItem[]; adds: NavIt
           const on = current(it);
           return (
             <div key={it.href} className="contents">
-              {it.section && it.section !== more[i - 1]?.section && <p className={`pb-1 text-meta text-text-2 ${i ? "pt-4" : ""}`}>{it.section}</p>}
+              {it.group && it.group !== more[i - 1]?.group && <p className={`pb-1 text-meta text-text-2 ${i ? "pt-4" : ""}`}>{it.group}</p>}
               <Link href={it.href} aria-current={on ? "page" : undefined} onClick={leaveSheet} className={`flex min-h-12 items-center gap-3 text-body font-medium ${on ? "text-accent-text" : ""}`}>
                 <Icon className="size-5 shrink-0 text-text-2" />
                 {it.label}

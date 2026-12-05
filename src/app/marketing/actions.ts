@@ -3,14 +3,14 @@
 import { dealerProfile } from "@/lib/tenancy/current";
 import { askedCar } from "@/lib/leads/journey";
 import { revalidatePath } from "next/cache";
-import { AD_PLATFORMS, FORMATS_FOR, FORMAT_LIMITS, POST_FORMATS, POST_LIMITS, PUBLISH_MODE, STORY_LAYOUTS } from "@/lib/admin/networks";
+import { AD_PLATFORMS, FORMAT_LIMITS, POST_FORMATS, POST_LIMITS, STORY_LAYOUTS, formatsFor } from "@/lib/admin/networks";
 import { checkUpload, MEDIA_LIMITS } from "@/lib/admin/media-rules";
 import { dropMedia, storeMedia } from "@/lib/admin/media";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { NETWORKS, adsStore, getSettings, mediaStore, postsStore, type Ad, type MediaItem, type SocialPost } from "@/lib/admin/collections";
-import { readyToPost, simulatedAd, simulatedPost, writePost, type SendResult } from "@/lib/admin/marketing";
-import { publishPost, startAd } from "@/lib/admin/publishers";
+import { pickedNetworks, readyToPost, twinsOf, simulatedAd, simulatedPost, writePost, type SendResult } from "@/lib/admin/marketing";
+import { publishPost, serviceFor, startAd } from "@/lib/admin/publishers";
 import { adminCars } from "@/lib/admin/stock-admin";
 import { carName } from "@/lib/stock/format";
 import { forSale, isReduced } from "@/lib/stock/types";
@@ -30,16 +30,20 @@ const adRef = (a: Ad) => ({ kind: "ad" as const, id: a.id, label: a.carTitle });
 
 // A result goes back to the page as a short code, never as text from the request, so the page can only ever say what it knows.
 const go = (tab: string, notice: string): never => redirect(`/marketing?tab=${tab}&notice=${notice}`);
-// `kind` is the service that was tried (social or ads), which picks the "not connected" wording.
+// `kind` is the service that was tried (social, tiktok or ads), which picks the "not connected" wording.
 const outcome = (tab: string, kind: string, r: SendResult, ok: string) => go(tab, r.ok ? ok : r.reason === "not-connected" ? `${kind}-not-connected` : `${kind}-not-installed`);
 
-// The composer: one post, and an ad for the same car if the switch is on. A draft is kept first, so a post that cannot go out is not lost.
-// With `id` it saves over that draft or scheduled post (its edit page), under the same checks; a post that went out is never changed.
+// The composer: one post for each network picked (Facebook and Instagram together, #301: a record each, as the networks, the calendar and the
+// figures count them), and one ad for the same car if the switch is on. With no car (an empty carSlug) it is a post about the dealer:
+// opening hours, Christmas, the team. Its words are the dealer's own and its photos come from the library; it has no story and no ad. A draft is kept first, so a post that cannot go out is not lost.
+// With `id` it saves over that draft or scheduled post (its edit page), under the same checks; a post that went
+// out is never changed. Facebook and Instagram made together share a pairId (#313); editing one of a pair saves both, each with its own words,
+// and a network taken off leaves its post as it was, on its own.
+const postWords = z.string().trim().min(1).max(POST_LIMITS.text);
 const compose = z.object({
   id: z.string().optional(),
-  carSlug: z.string().min(1),
-  network: z.enum(NETWORKS),
-  text: z.string().trim().min(1).max(POST_LIMITS.text),
+  carSlug: z.string().default(""),
+  text: postWords,
   intent: z.enum(["publish", "draft"]),
   timing: z.enum(["now", "later"]),
   format: z.enum(POST_FORMATS).default("post"),
@@ -54,81 +58,112 @@ const compose = z.object({
 export async function composeAction(data: FormData) {
   await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
   const r = compose.safeParse(Object.fromEntries(data));
-  const car = r.success ? askedCar(await adminCars(), r.data.carSlug) : undefined;
-  if (!r.success || !car) return go("posts", "invalid");
-  if (!forSale(car)) return go("posts", "car-gone"); // sold or hidden while the composer was open
+  const networks = pickedNetworks(data.getAll("network").map(String));
+  // The first network's words are the text box; any other's come as text-<network> (its own suggestion, or the same words typed).
+  const texts = networks?.map((n, i) => (i === 0 ? (r.data?.text ?? "") : postWords.safeParse(data.get(`text-${n}`)).data));
+  const car = r.success && r.data.carSlug ? askedCar(await adminCars(), r.data.carSlug) : undefined;
+  if (!r.success || (r.data.carSlug && !car) || !networks || !texts || texts.some((t) => !t)) return go("posts", "invalid");
+  if (car && !forSale(car)) return go("posts", "car-gone"); // sold or hidden while the composer was open
   const d = r.data;
   const existing = d.id ? await postsStore.get(d.id) : undefined;
   if (d.id && (!existing || existing.status === "posted")) return go("posts", "invalid");
+  const members = existing ? twinsOf(await postsStore.list(), existing) : []; // the post being edited and its twin
   // shortcut: refuses only while the scheduler holds its claim, not a true conditional write; enough for one dealer's staff.
-  if (existing?.claimedAt && Date.now() - existing.claimedAt < CLAIM_MS) return go("posts", "invalid"); // being sent right now
+  if (members.some((m) => m.claimedAt && Date.now() - m.claimedAt < CLAIM_MS)) return go("posts", "invalid"); // being sent right now
   const later = d.intent === "publish" && d.timing === "later";
   // The time is typed in Irish time (datetime-local has no zone), like the test drive form.
   const [day = "", time = ""] = (d.when ?? "").split("T");
   const when = later ? dublinMs(day, time) : 0;
   if (later && (Number.isNaN(when) || when < Date.now())) return go("posts", "invalid-time");
-  // Only photos of this car, from the dealer's own library or already on the post being edited (while it stays on the same car) can go
-  // on a post; a video must be one from the library and short enough.
+  // Only photos of this car, from the dealer's own library or already on the post being edited (while it stays on the same car, or on none)
+  // can go on a post; a video must be one from the library and short enough.
   const library = await mediaStore.list();
-  const okPhoto = (src: string) => car.photos.some((p) => p.src === src) || library.some((m) => m.kind === "image" && m.src === src) || (existing !== undefined && slugId(existing.carSlug ?? "") === slugId(car.slug) && Boolean(existing.photos?.includes(src)));
+  const sameCar = existing !== undefined && slugId(existing.carSlug ?? "") === slugId(car?.slug ?? "");
+  const okPhoto = (src: string) => Boolean(car?.photos.some((p) => p.src === src)) || library.some((m) => m.kind === "image" && m.src === src) || (sameCar && Boolean(existing.photos?.includes(src)));
   const limits = FORMAT_LIMITS[d.format];
   const photos = data.getAll("photos").map(String).filter(okPhoto).slice(0, limits.photos[1]);
   const clip = limits.video ? library.find((m) => m.kind === "video" && m.src === d.video && (m.durationSec ?? 0) <= limits.maxSeconds) : undefined;
-  const post: SocialPost = { id: existing?.id ?? newId("post"), network: d.network, carSlug: car.slug, carTitle: carName(car), text: d.text, ...(photos.length && { photos }), ...(d.format !== "post" && { format: d.format }), ...(d.format === "story" && d.layout && { layout: d.layout }), ...(clip && { video: clip.src }), status: later ? "scheduled" : "draft", ...(later && { scheduledFor: when }), createdAt: existing?.createdAt ?? Date.now() };
+  // Each saved post stays the record for its own network; the post being edited takes the first free one when its network was taken off
+  // (as before pairs); any other network is a new record. A saved post left without a network stays as it was, on its own.
+  const slot = new Map(members.filter((m) => networks.includes(m.network)).map((m) => [m.network, m]));
+  const free = networks.find((n) => !slot.has(n));
+  if (existing && ![...slot.values()].includes(existing) && free) slot.set(free, existing);
+  const left = members.filter((m) => ![...slot.values()].includes(m));
+  // A pair keeps its id; a post whose twin went out on its own gets a new one, so the two never join it.
+  const pairId = networks.length > 1 ? ((members.length > 1 && members[0].pairId) || newId("pair")) : undefined;
+  const now = Date.now();
+  const posts: SocialPost[] = networks.map((network, i) => ({ id: slot.get(network)?.id ?? newId("post"), network, ...(pairId && { pairId }), ...(car && { carSlug: car.slug, carTitle: carName(car) }), text: texts[i]!, ...(photos.length && { photos }), ...(d.format !== "post" && { format: d.format }), ...(d.format === "story" && d.layout && { layout: d.layout }), ...(clip && { video: clip.src }), status: later ? "scheduled" : "draft", ...(later && { scheduledFor: when }), createdAt: slot.get(network)?.createdAt ?? now }));
   // A draft can be unfinished; what goes out (now or later) must have what its format needs.
-  if (!(FORMATS_FOR[d.network] as readonly string[]).includes(d.format) || (d.intent === "publish" && !readyToPost(post))) return go("posts", "invalid");
-  await postsStore.put(post);
-  if (existing) await dropUnused(existing); // a photo the edit took off is let go, as on delete
-  const prepared = PUBLISH_MODE[d.network][d.format] === "prepare";
-  // An ad starts with the post, so not for a scheduled one, nor for one held until the network approves us (it is not out yet).
-  const withAd = d.ad === "on" && !later && !prepared && d.platform && d.budgetEur;
+  if (posts.some((p) => !formatsFor(p.network, Boolean(car)).includes(d.format)) || (d.intent === "publish" && !readyToPost(posts[0]))) return go("posts", "invalid");
+  for (const p of posts) await postsStore.put(p);
+  for (const m of left) await postsStore.put({ ...m, pairId: undefined });
+  for (const m of members) await dropUnused(m); // a photo the edit took off is let go, as on delete
+  const both = posts.length > 1 ? "both-" : ""; // the notice says posts, not post
+  // An ad starts with the post, so not for a scheduled one. It is a car's ad on Meta or Google, so only for a car's Facebook or Instagram post
+  // (a TikTok post may also be held until TikTok approves us, so not out yet).
+  const withAd = d.ad === "on" && !later && car && !networks.includes("TikTok") && d.platform && d.budgetEur;
   const adDraft: Ad | null = withAd ? { id: newId("ad"), name: `${carName(car)} ${d.platform} ad`, platform: d.platform!, carTitle: carName(car), budgetEur: d.budgetEur!, status: "draft", impressions: 0, clicks: 0, leads: 0, createdAt: Date.now() } : null;
   if (adDraft) await adsStore.put(adDraft);
   if (d.intent === "draft") {
-    await logActivity("marketing", `Saved a draft ${d.network} post${adDraft ? " and ad" : ""}`, postRef(post));
-    return go("posts", adDraft ? "draft-ad" : "post-draft");
+    for (const [i, p] of posts.entries()) await logActivity("marketing", `Saved a draft ${p.network} post${adDraft && i === 0 ? " and ad" : ""}`, postRef(p));
+    return go("posts", both + (adDraft ? "draft-ad" : "post-draft"));
   }
   if (later) {
-    await logActivity("marketing", `Scheduled ${aOrAn(d.network)} post`, postRef(post));
-    return go("posts", "post-scheduled");
+    for (const p of posts) await logActivity("marketing", `Scheduled ${aOrAn(p.network)} post`, postRef(p));
+    return go("posts", both + "post-scheduled");
   }
-  const sent = prepared ? { ok: true as const } : await publishPost(post); // a held post never reaches a network
-  if (!sent.ok) {
-    await logActivity("marketing", `Saved a draft ${d.network} post (it could not be posted)`, postRef(post));
-    return outcome("posts", "social", sent, "");
+  let held = false;
+  for (const post of posts) {
+    const sent = await publishPost(post); // a held post never reaches a network
+    if (!sent.ok) {
+      // This one and any after it stay drafts; one already sent stays sent.
+      await logActivity("marketing", `Saved a draft ${post.network} post (it could not be posted)`, postRef(post));
+      return outcome("posts", serviceFor(post.network), sent, "");
+    }
+    held ||= Boolean(sent.held);
+    await postsStore.put({ ...post, status: "posted", postedAt: Date.now(), ...(sent.simulated && { simulated: true, ...simulatedPost(post.id) }) });
+    await logActivity("marketing", sent.held ? `Saved ${aOrAn(post.network)} post to go out once ${post.network} approves us` : `Published ${aOrAn(post.network)} post`, postRef(post));
   }
-  await postsStore.put({ ...post, status: "posted", postedAt: Date.now(), ...(sent.simulated && { simulated: true, ...simulatedPost(post.id) }) });
-  await logActivity("marketing", prepared ? `Saved ${aOrAn(d.network)} post to go out once ${d.network} approves us` : `Published ${aOrAn(d.network)} post`, postRef(post));
-  // Anything on TikTok is held until TikTok approves us (PUBLISH_MODE): the notice says so.
-  if (!adDraft) return go("posts", prepared ? "post-held" : "post-published");
+  // A live TikTok post is held until TikTok approves us (publishPost): the notice says so. It goes on its own, with no ad.
+  if (!adDraft) return go("posts", held ? "post-held" : both + "post-published");
   const started = await startAd(adDraft);
   if (started.ok) {
     await adsStore.put({ ...adDraft, status: "running", startedAt: Date.now(), ...(started.simulated && simulatedAd(adDraft.id)) });
     await logActivity("marketing", `Started a ${adDraft.platform} ad with a ${fmtEur(adDraft.budgetEur)} budget`, adRef(adDraft));
   }
-  go("posts", started.ok ? "published-ad" : "published-ad-draft");
+  go("posts", both + (started.ok ? "published-ad" : "published-ad-draft"));
 }
 
+// Posts a draft or a scheduled post now, with its twin (#313): the confirm showed both.
 export async function publishPostAction(id: string) {
   await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
   const post = await postsStore.get(id);
-  if (!post || post.status === "posted" || !readyToPost(post)) return go("posts", "invalid"); // a draft or a scheduled post only (never the same post twice), with what its format needs
-  const held = PUBLISH_MODE[post.network][post.format ?? "post"] === "prepare";
-  const r = held ? { ok: true as const } : await publishPost(post); // a held post never reaches a network
-  if (r.ok) {
-    await postsStore.put({ ...post, status: "posted", postedAt: Date.now(), ...(r.simulated && { simulated: true, ...simulatedPost(post.id) }) });
-    await logActivity("marketing", held ? `Saved ${aOrAn(post.network)} post to go out once ${post.network} approves us` : `Published ${aOrAn(post.network)} post`, postRef(post));
+  if (!post || post.status === "posted") return go("posts", "invalid"); // a draft or a scheduled post only (never the same post twice)
+  const pair = twinsOf(await postsStore.list(), post);
+  if (!pair.every(readyToPost)) return go("posts", "invalid"); // with what its format needs
+  let held = false;
+  for (const p of pair) {
+    const r = await publishPost(p); // a held post never reaches a network
+    // This one and any after it stay as they were; one already sent stays sent.
+    if (!r.ok) return outcome("posts", serviceFor(p.network), r, "");
+    held ||= Boolean(r.held);
+    await postsStore.put({ ...p, status: "posted", postedAt: Date.now(), ...(r.simulated && { simulated: true, ...simulatedPost(p.id) }) });
+    await logActivity("marketing", r.held ? `Saved ${aOrAn(p.network)} post to go out once ${p.network} approves us` : `Published ${aOrAn(p.network)} post`, postRef(p));
   }
-  outcome("posts", "social", r, held ? "post-held" : "post-published");
+  go("posts", held ? "post-held" : pair.length > 1 ? "both-post-published" : "post-published");
 }
 
-export async function deletePostAction(id: string) {
+// Deletes a post, or with `both` the post and its twin (#313). Deleted alone, its twin stays as its own post.
+export async function deletePostAction(id: string, both = false) {
   await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
   const post = await postsStore.get(id);
-  await postsStore.remove(id);
-  if (post) {
-    await logActivity("marketing", `Deleted ${aOrAn(post.network)} post`, postRef(post));
-    await dropUnused(post);
+  const pair = post ? twinsOf(await postsStore.list(), post) : [];
+  const gone = both ? pair : pair.filter((p) => p.id === id);
+  for (const p of gone) await postsStore.remove(p.id);
+  for (const p of pair) if (!gone.includes(p)) await postsStore.put({ ...p, pairId: undefined });
+  for (const p of gone) {
+    await logActivity("marketing", `Deleted ${aOrAn(p.network)} post`, postRef(p));
+    await dropUnused(p);
   }
   revalidatePath("/marketing");
   go("posts", "deleted");

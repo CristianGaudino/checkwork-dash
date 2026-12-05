@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { NoticeToast } from "@/components/admin/NoticeToast";
 import { DataTable, EmptyState, FormActions, Notice, PageHeader, Panel, SummaryTabs, TableFooter, TableToolbar, Task, TaskList, adminButton, adminButtonQuiet, pageOf, rowButton, rowButtonStrong, sortRows, type Column, type FilterGroup } from "@/components/admin/kit";
-import { CarFlags, ListingButton, PostToSocial, ViewOnSite, daysInStock } from "@/components/admin/CarActions";
+import { CarFlags, ListingButton, PostToSocial, ViewOnSite, daysInStock, isOld } from "@/components/admin/CarActions";
 import { ActButton } from "@/components/admin/ActButton";
 import { RowMenu } from "@/components/admin/RowMenu";
 import { CameraIcon, CheckIcon, ExternalIcon, HistoryIcon, PencilIcon, PlusIcon, ReceiptIcon } from "@/components/stock/icons";
@@ -67,7 +68,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sto
   ];
 
   // What needs doing about the stock, at the top, each with the button that does it. Every sold car with no sale, as the overview and the
-  // Sold view's Record sale buttons count them; photos and price drops for the cars still to sell. Drafts only in our version.
+  // Sold view's Add sale details buttons count them; photos and price drops for the cars still to sell. Drafts only in our version.
   const toRecord = all.filter((c) => isSold(c) && !sales.has(c.id)).sort((a, b) => a.soldAt!.localeCompare(b.soldAt!));
   const needPhotos = all.filter((c) => !isSold(c) && c.photos.length < FEW_PHOTOS);
   const old = all.filter((c) => STOCK_VIEWS.old.test(c));
@@ -79,7 +80,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sto
     // One at a time, oldest first: the row and its button open the next sale to record, so the count and the page behind it agree.
     toRecord.length > 0 && (
       <Task key="sale" urgency="now" icon={<ReceiptIcon />} count={toRecord.length} title={one(toRecord, "sold cars with no sale recorded", "sold car with no sale recorded")} detail={phoneless("Add the buyer and the price, so your reports are right.")} href={`/stock/${toRecord[0].id}/sale`}
-        action={<Link href={`/stock/${toRecord[0].id}/sale`} aria-label={`Record sale: ${carName(toRecord[0])}`} className={rowButtonStrong}>Record sale</Link>} />
+        action={<Link href={`/stock/${toRecord[0].id}/sale`} aria-label={`Add sale details: ${carName(toRecord[0])}`} className={rowButtonStrong}>Add sale details</Link>} />
     ),
     !synced && needPhotos.length > 0 && (
       <Task key="photos" urgency="soon" icon={<CameraIcon />} count={needPhotos.length} title={one(needPhotos, "cars need more photos", "car needs more photos")} detail={phoneless(`Cars with ${FEW_PHOTOS} or more photos get more enquiries.`)} href={href("photos")}
@@ -133,35 +134,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sto
           )}
         </div>
       )}
-      {sync && sp.synced && !sync.problem && <Notice>Stock refreshed. {counts(sync.result ?? { added: 0, changed: 0, takenDown: 0 }, "No changes")}.</Notice>}
-      {saved && (
-        <Notice>
-          Saved {carName(saved)}.
-          {!synced && saved.photos.length === 0 && (
-            <>
-              {" "}
-              <Link href={`/stock/${saved.id}#photos`} className="font-semibold underline">Add its photos</Link>
-            </>
-          )}
-        </Notice>
-      )}
-      {saleFor && (
-        <Notice>
-          Sale recorded for {carName(saleFor)}.
-          {/* The car taken as a trade-in is the next car in stock: start it from its registration. Our version only. */}
-          {!synced && tradeIn && (
-            <>
-              {" "}
-              <Link href={`/stock/new?reg=${encodeURIComponent(tradeIn.reg)}`} className="font-semibold underline">Add the trade-in, {tradeIn.reg}, to stock</Link>
-            </>
-          )}
-        </Notice>
-      )}
-      {saleFor && sp.review === "failed" && <Notice tone="warn">The review request did not go.</Notice>}
-      {saleFor && sp.review === "none" && <Notice tone="neutral">No review request went.</Notice>}
-      {sp.deleted && <Notice tone="neutral">Car deleted.</Notice>}
-      {reservedNow && <Notice>Deposit taken. {carName(reservedNow)} shows as Reserved on the website.</Notice>}
-      {undoneNow && <Notice tone="neutral">Sale undone for {carName(undoneNow)}. The record is kept.</Notice>}
+      {/* What went through is said in the toast (#301), with its next step as a link; a failing sync above stays in view. */}
+      {sync && sp.synced && !sync.problem && <NoticeToast text={`Stock refreshed. ${counts(sync.result ?? { added: 0, changed: 0, takenDown: 0 }, "No changes")}.`} params={["synced"]} />}
+      {saved && <NoticeToast text={`Saved ${carName(saved)}.`} link={!synced && saved.photos.length === 0 ? { href: `/stock/${saved.id}#photos`, label: "Add its photos" } : undefined} params={["saved"]} />}
+      {/* The car taken as a trade-in is the next car in stock: start it from its registration. Our version only. */}
+      {saleFor && <NoticeToast text={`Sale recorded for ${carName(saleFor)}.${sp.review === "failed" ? " The review request did not go." : sp.review === "none" ? " No review request went." : ""}`} link={!synced && tradeIn ? { href: `/stock/new?reg=${encodeURIComponent(tradeIn.reg)}`, label: `Add the trade-in, ${tradeIn.reg}` } : undefined} params={["sale", "review"]} />}
+      {sp.deleted && <NoticeToast text="Car deleted." params={["deleted"]} />}
+      {reservedNow && <NoticeToast text={`Deposit taken. ${carName(reservedNow)} shows as Reserved on the website.`} params={["reserved"]} />}
+      {undoneNow && <NoticeToast text={`Sale undone for ${carName(undoneNow)}. The record is kept.`} params={["undone"]} />}
       {/* DoneDeal does not say why an ad came down, so the car is hidden until the dealer says. Above the table, so a phone has it too. */}
       {takenDown.length > 0 && (
         <Panel title={`Ads taken down on ${listingSite}`}>
@@ -186,11 +166,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sto
           </ul>
         </Panel>
       )}
-      {/* Hidden and Drafts only show when they hold a car (or are open), so a dealer who never uses them never sees them. Need photos and
-          the old stock view are reached from To do, so they show only while open. */}
+      {/* Hidden, Drafts and the old stock view only show when they hold a car (or are open), so a dealer who never uses them never sees
+          them; old stock whenever there is some (#301), not only after To do's See them. Need photos is reached from To do, so it shows only while open. */}
       <SummaryTabs label="Stock views" items={(Object.keys(STOCK_VIEWS) as StockView[])
           .map((v) => [v, all.filter(STOCK_VIEWS[v].test).length] as const)
-          .filter(([v, count]) => view === v || (!["photos", "old"].includes(v) && (count > 0 || !["hidden", "drafts", "reserved"].includes(v))))
+          .filter(([v, count]) => view === v || (v === "old" ? count > 0 : v !== "photos" && (count > 0 || !["hidden", "drafts", "reserved"].includes(v))))
           .map(([v, count]) => ({ label: STOCK_VIEWS[v].label, count, href: href(v), active: view === v, lead: v === "for-sale" }))} />
       {/* Under the views, so they stay put when one is picked. On the plain list only, as on Leads: its counts are of the whole stock, a search is looking for something else. */}
       {todo.length > 0 && view === "for-sale" && !q && !make && !fuel && !gearbox && (!sp.page || sp.page === "1") && (
@@ -215,8 +195,8 @@ async function StockTable({ sp, matching, sales, view, q, synced, canUndo, siteU
   // A sold car with no sale recorded gets the button: Mark sold in our version records it; after the DoneDeal sync it is asked for here.
   const recordSale = (c: Car) =>
     isSold(c) && !sales.has(c.id) ? (
-      <Link href={`/stock/${c.id}/sale`} aria-label={`Record sale: ${carName(c)}`} className={rowButtonStrong}>
-        Record sale
+      <Link href={`/stock/${c.id}/sale`} aria-label={`Add sale details: ${carName(c)}`} className={rowButtonStrong}>
+        Add sale details
       </Link>
     ) : null;
   // The margin column is for staff with the margins permission; without it the costs are not even read.
@@ -277,13 +257,13 @@ async function StockTable({ sp, matching, sales, view, q, synced, canUndo, siteU
               {c.reg && <span className="block whitespace-nowrap text-meta text-text-2">{c.reg}</span>}
               <span title={[c.year, c.variant].filter(Boolean).join(" · ")} className="line-clamp-2 text-meta text-text-2">
                 {c.year}
-                {/* The days in stock have their own column from 1024px. */}
-                {c.listedAt && !isSold(c) && <span className="lg:hidden"> · <span className="whitespace-nowrap">{daysInStock(c.listedAt)}</span></span>}
+                {/* The days in stock have their own column from 1024px. Said once (#301): amber on an old car, with no In stock badge. */}
+                {c.listedAt && !isSold(c) && <span className="lg:hidden"> · <Days car={c} oldDays={OLD_DAYS} /></span>}
                 {c.variant && ` · ${c.variant}`}
               </span>
             </span>
             {/* Photo warnings only in Need photos: elsewhere To do counts them already. */}
-            <CarFlags car={c} status={view === "all"} photos={view === "photos"} />
+            <CarFlags car={c} status={view === "all"} photos={view === "photos"} old={false} />
           </div>
         </div>
       ),
@@ -313,7 +293,7 @@ async function StockTable({ sp, matching, sales, view, q, synced, canUndo, siteU
       ),
     },
     // A sold car's margin is on what it sold for, as on Margins; a car on request (price 0, no sale) has none.
-    ...(costs ? [{ key: "margin", header: "Margin", align: "right" as const, hide: "md" as const, nowrap: true, sort: (c: Car) => (costs.has(c.id) && marginPrice(c) ? marginOf(marginPrice(c), costs.get(c.id)!).eur : undefined), cell: (c: Car) => (!marginPrice(c) ? "" : costs.has(c.id) ? <MarginCell eur={marginOf(marginPrice(c), costs.get(c.id)!).eur} /> : <span className="text-text-2">Not set</span>) }] : []),
+    ...(costs ? [{ key: "margin", header: "Margin, VAT included", align: "right" as const, hide: "md" as const, nowrap: true, sort: (c: Car) => (costs.has(c.id) && marginPrice(c) ? marginOf(marginPrice(c), costs.get(c.id)!).eur : undefined), cell: (c: Car) => (!marginPrice(c) ? "" : costs.has(c.id) ? <MarginCell eur={marginOf(marginPrice(c), costs.get(c.id)!).eur} /> : <span className="text-text-2">Not set</span>) }] : []),
     // How long a car has been for sale: what a dealer watches to decide on a price drop.
     // The days, and a bar that turns amber at the dealer's old stock days (the old stock view): which cars are ageing, down the column at a glance.
     {
@@ -330,7 +310,7 @@ async function StockTable({ sp, matching, sales, view, q, synced, canUndo, siteU
             <span className="hidden 2xl:contents">
               <AgeBar days={daysSince(c.listedAt)} late={forSale(c) ? OLD_DAYS : Infinity} oldDays={OLD_DAYS} />
             </span>
-            <span>{daysInStock(c.listedAt)}</span>
+            <Days car={c} oldDays={OLD_DAYS} />
           </span>
         ) : (
           <span className="text-text-2">-</span>
@@ -342,7 +322,7 @@ async function StockTable({ sp, matching, sales, view, q, synced, canUndo, siteU
       header: "",
       hide: "sm", // on a phone the row opens the car, and its page has these at the top
       cell: (c) => (
-        // Above the row's own link, so these buttons are what a press on them hits. A button only for a step that is due (Record sale, a
+        // Above the row's own link, so these buttons are what a press on them hits. A button only for a step that is due (Add sale details, a
         // price drop), and the rest under the row's menu, Mark sold first (#95).
         <div className="relative z-10 flex justify-end gap-2">
           {recordSale(c)}
@@ -416,6 +396,10 @@ async function StockTable({ sp, matching, sales, view, q, synced, canUndo, siteU
     </>
   );
 }
+
+// A car's days in stock, amber and in words for a screen reader on one the old stock view counts (#301: the badge said it twice).
+const Days = ({ car, oldDays }: { car: Car; oldDays: number }) =>
+  isOld(car, oldDays) ? <span className="whitespace-nowrap font-medium text-warn" title={`${oldDays} days or more`}>{daysInStock(car.listedAt!)}<span className="sr-only">, {oldDays} days or more</span></span> : <span className="whitespace-nowrap">{daysInStock(car.listedAt!)}</span>;
 
 // A loss is red, as on Margins.
 const MarginCell = ({ eur }: { eur: number }) => <span className={eur < 0 ? "text-bad" : undefined}>{fmtEur(eur)}</span>;

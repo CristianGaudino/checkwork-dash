@@ -63,7 +63,7 @@ export async function saveTargetsAction(_p: SettingsState, data: FormData): Prom
   const { leadSlaHours, driveSlotMinutes } = r.data;
   await change((s) => ({ ...s, leadSlaHours, driveSlotMinutes }));
   if (was.leadSlaHours !== leadSlaHours) await logActivity("settings", `Changed the lead reply target from ${was.leadSlaHours} to ${leadSlaHours} hours`);
-  if (was.driveSlotMinutes !== driveSlotMinutes) await logActivity("settings", `Changed the test drive slot from ${was.driveSlotMinutes} to ${driveSlotMinutes} minutes`);
+  if (was.driveSlotMinutes !== driveSlotMinutes) await logActivity("settings", `Changed the test drive length from ${was.driveSlotMinutes} to ${driveSlotMinutes} minutes`);
   return { saved: true };
 }
 
@@ -80,7 +80,7 @@ export async function saveMarketingAction(_p: SettingsState, data: FormData): Pr
   return { saved: true };
 }
 
-// The dealer's own facts (name, website, phone, email, address, hours), kept in their profile in the directory, not in their store. Only
+// The dealer's own facts (name, website, phone, email, address, VAT number, hours), kept in their profile in the directory, not in their store. Only
 // the facts: the stock source and rules are ours to set. Hours come as opens0..6 and closes0..6, Monday first; a day with neither is
 // closed, and a day with one needs both, closing after opening.
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -91,14 +91,14 @@ export async function saveBusinessAction(_p: SettingsState, data: FormData): Pro
   const raw = Object.fromEntries(data);
   const r = FACTS_SCHEMA.safeParse({ ...raw, hours: DAYS.map((_, i) => ({ opens: raw[`opens${i}`] ?? "", closes: raw[`closes${i}`] ?? "" })) });
   if (!r.success) return { errors: Object.fromEntries(r.error.issues.map((i) => [i.path[0] === "hours" ? `opens${String(i.path[1])}` : String(i.path[0]), i.message])) };
-  const { name, siteUrl, phone, email, street, town, county, eircode, hours } = r.data;
+  const { name, siteUrl, phone, email, street, town, county, eircode, vatNumber, hours } = r.data;
   const bad = hours.findIndex((h) => Boolean(h.opens) !== Boolean(h.closes) || (h.opens && h.opens >= h.closes));
   if (bad >= 0) return { errors: { [`opens${bad}`]: "Give an opening time before the closing time, or leave both empty" } };
   const dealer = await currentDealer();
-  const facts = { siteUrl, phone, email, address: { street, town, county, eircode }, hours: hours.map((h, i) => (h.opens ? { day: DAYS[i], ...h } : { day: DAYS[i] })) };
+  const facts = { siteUrl, phone, email, address: { street, town, county, eircode }, vatNumber, hours: hours.map((h, i) => (h.opens ? { day: DAYS[i], ...h } : { day: DAYS[i] })) };
   await patchDealer(dealer.id, name, facts);
   const p = dealer.profile;
-  if (!same([dealer.name, p.siteUrl, p.phone, p.email, p.address, p.hours], [name, facts.siteUrl, phone, email, facts.address, facts.hours])) await logActivity("settings", "Changed the business details");
+  if (!same([dealer.name, p.siteUrl, p.phone, p.email, p.address, p.vatNumber, p.hours], [name, facts.siteUrl, phone, email, facts.address, vatNumber, facts.hours])) await logActivity("settings", "Changed the business details");
   revalidatePath("/", "layout"); // the name and website show in the menu on every page
   return { saved: true };
 }
@@ -153,6 +153,10 @@ export async function addTeamAction(_p: SettingsState, data: FormData): Promise<
   if (!r.success) return fail(r.error);
   const no = await mayTouch(r.data.role);
   if (no) return { errors: { role: no } };
+  // Their mobile, for WhatsApp alerts (#302): optional, checked as Profile checks it.
+  const phone = String(data.get("phone") ?? "").trim();
+  const bad = profileErrors(r.data.name, phone);
+  if (Object.keys(bad).length) return { errors: bad };
   const s = await getSettings();
   const clash = taken(s.team, r.data);
   if (clash) return { errors: clash };
@@ -161,8 +165,8 @@ export async function addTeamAction(_p: SettingsState, data: FormData): Promise<
   const prefs = roleDefaults(r.data.role, s.notifications.followUps);
   await changeTeamMember(r.data.email, r.data.role, async () => {
     await change((x) => ({ ...x, team: [...x.team.filter((t) => t.email.toLowerCase() !== r.data.email), { id, ...r.data }] }));
-    await staffStore.put({ id, name: r.data.name, phone: "", alerts: alertsOf(prefs), quietFrom: "", quietTo: "", push: prefs.push, email: prefs.email });
-  });
+    await staffStore.put({ id, name: r.data.name, phone, alerts: alertsOf(prefs), quietFrom: "", quietTo: "", push: prefs.push, email: prefs.email });
+  }, r.data.name);
   await logActivity("settings", `Added ${r.data.name} to the team as ${r.data.role}`, { kind: "team", id, label: r.data.name });
   // Adding them is the invitation (docs/sign-in.md, section 1): one email, no token. It never undoes the add (src/lib/auth/invite.ts).
   await sendInvitation({ email: r.data.email, by: (await currentMember()).name || "Someone", dealer: await currentDealer() });
@@ -194,7 +198,7 @@ async function renameEverywhere(from: string, to: string) {
   if (fb) await feedbackStore.replaceMany([from], [{ ...fb, id: to }]);
 }
 
-// One person's details, saved together (#142): the team's record (name, email, role: the directory too, when the email or role changes)
+// One person's details, saved together (#142): the team's record (name, email, role: the directory too, when any of them changes)
 // and their own (phone, quiet hours, notifications). `p` is the person as they are now.
 type Next = { name: string; email: string; role: Role; phone: string; quietFrom: string; quietTo: string; prefs: Prefs };
 async function writePerson(p: Person, n: Next) {
@@ -203,8 +207,8 @@ async function writePerson(p: Person, n: Next) {
     await change((s) => ({ ...s, team: s.team.some((t) => t.id === p.id) ? s.team.map((t) => (t.id === p.id ? { ...t, name: n.name, email: n.email, role: n.role } : t)) : [...s.team, { id: p.id, name: n.name, email: n.email, role: n.role }] }));
     await staffStore.put({ id: p.id, name: n.name, phone: n.phone, alerts: alertsOf(n.prefs), quietFrom: n.quietFrom, quietTo: n.quietTo, push: n.prefs.push, email: n.prefs.email });
   };
-  if (n.email !== was) await moveTeamMember(was, n.email, n.role, details);
-  else if (n.role !== p.role) await changeTeamMember(was, n.role, details);
+  if (n.email !== was) await moveTeamMember(was, n.email, n.role, details, n.name);
+  else if (n.role !== p.role || n.name !== p.name) await changeTeamMember(was, n.role, details, n.name);
   else await details();
   if (n.email !== was) {
     // Their devices and what they have read in the bell are kept by email: they follow the person.

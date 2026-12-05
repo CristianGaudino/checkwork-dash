@@ -74,6 +74,16 @@ describe("defineCollection (D1 path, on SQLite)", () => {
     expect(String(err)).toContain("admin_docs i-gone update clashed");
   });
 
+  it("update with a blank makes a missing record, and two changes at once both land (#271)", async () => {
+    const c = defineCollection<{ id: string; lines: number[] }>("i-blank", () => []);
+    const add = (n: number) => c.update("car", (p) => ({ ...p, lines: [...p.lines, n] }), { id: "car", lines: [] });
+    await Promise.all([add(1), add(2)]);
+    expect((await c.get("car"))!.lines.sort()).toEqual([1, 2]);
+    await Promise.all([add(3), add(4)]);
+    expect((await c.get("car"))!.lines.sort()).toEqual([1, 2, 3, 4]);
+    expect(await c.update("other", (p) => p)).toBeUndefined(); // no blank: nothing made
+  });
+
   it("reset brings the seed back, and collections stay apart", async () => {
     const x = defineCollection<Item>("i-x", () => [{ id: "s", n: 1 }]);
     const y = defineCollection<Item>("i-y", () => []);

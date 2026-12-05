@@ -65,6 +65,73 @@ describe("the post composer action", () => {
     expect(await adsStore.list()).toHaveLength(1);
   });
 
+  it("posts to Facebook and Instagram together: a record each, with each one's own words, and one ad (#301)", async () => {
+    const [car] = (await adminCars()).filter(forSale);
+    const n = await notice(() => composeAction(form({ carSlug: car.slug, network: ["Facebook", "Instagram"], text: "On Facebook", "text-Instagram": "On Instagram", intent: "publish", timing: "now", photos: car.photos[0].src, ad: "on", platform: "Meta", budgetEur: "100" })));
+    expect(n).toBe("both-published-ad");
+    const posts = await postsStore.list();
+    expect(posts.map((p) => [p.network, p.text, p.status]).sort()).toEqual([["Facebook", "On Facebook", "posted"], ["Instagram", "On Instagram", "posted"]]);
+    expect(new Set(posts.map((p) => p.id)).size).toBe(2);
+    expect(posts.every((p) => p.photos?.[0] === car.photos[0].src)).toBe(true);
+    expect(await adsStore.list()).toHaveLength(1);
+  });
+
+  it("saves over a draft as its own network's post and adds the other; refuses TikTok with another, or a second network's empty words", async () => {
+    const [car] = (await adminCars()).filter(forSale);
+    await notice(() => composeAction(form({ carSlug: car.slug, network: "Facebook", text: "Draft", intent: "draft", timing: "now" })));
+    const [draft] = await postsStore.list();
+    expect(await notice(() => composeAction(form({ id: draft.id, carSlug: car.slug, network: ["Instagram", "Facebook"], text: "Both", "text-Instagram": "Both", intent: "draft", timing: "now" })))).toBe("both-post-draft");
+    const posts = await postsStore.list();
+    expect(posts).toHaveLength(2);
+    expect(posts.find((p) => p.id === draft.id)?.network).toBe("Facebook"); // the draft stays its own network's record
+    await notice(() => composeAction(form({ carSlug: car.slug, network: "Instagram", text: "Insta", intent: "draft", timing: "now" })));
+    const insta = (await postsStore.list()).find((p) => p.text === "Insta")!;
+    await notice(() => composeAction(form({ id: insta.id, carSlug: car.slug, network: ["Facebook", "Instagram"], text: "FB", "text-Instagram": "IG", intent: "draft", timing: "now" })));
+    expect((await postsStore.get(insta.id))?.network).toBe("Instagram"); // not turned into the Facebook one
+    expect((await postsStore.get(insta.id))?.text).toBe("IG");
+    for (const p of await postsStore.list()) if (p.id !== draft.id && !posts.some((x) => x.id === p.id)) await postsStore.remove(p.id);
+    expect(await notice(() => composeAction(form({ carSlug: car.slug, network: ["Facebook", "TikTok"], text: "x", "text-TikTok": "x", intent: "draft", timing: "now" })))).toBe("invalid");
+    expect(await notice(() => composeAction(form({ carSlug: car.slug, network: ["Facebook", "Instagram"], text: "x", intent: "draft", timing: "now" })))).toBe("invalid");
+    expect(await notice(() => composeAction(form({ carSlug: car.slug, network: ["Facebook", "Facebook"], text: "x", intent: "draft", timing: "now" })))).toBe("invalid");
+    expect(await postsStore.list()).toHaveLength(2);
+  });
+
+  it("posts with no car: the dealer's own words and library photos only, no story and no ad", async () => {
+    const [car] = (await adminCars()).filter(forSale);
+    await mediaStore.put({ id: "m-xmas", kind: "image", src: "/media-files/xmas.jpg", name: "xmas.jpg", bytes: 1, createdAt: 1 });
+    const base = { network: "Facebook", text: "Closed on Christmas Day.", intent: "publish", timing: "now" };
+    const n = await notice(() => composeAction(form({ ...base, carSlug: "", photos: ["/media-files/xmas.jpg", car.photos[0].src], ad: "on", platform: "Meta", budgetEur: "100" })));
+    expect(n).toBe("post-published");
+    const [post] = await postsStore.list();
+    expect(post).toMatchObject({ status: "posted", text: "Closed on Christmas Day.", photos: ["/media-files/xmas.jpg"] }); // a car's own photo is not a library one
+    expect(post.carSlug).toBeUndefined();
+    expect(post.carTitle).toBeUndefined();
+    expect(await adsStore.list()).toHaveLength(0); // an ad is a car's
+    expect(await notice(() => composeAction(form({ ...base, format: "story", photos: "/media-files/xmas.jpg" })))).toBe("invalid"); // the story layouts are a car's
+    // Edited, it stays a post with no car and keeps its own photo.
+    expect(await notice(() => composeAction(form({ ...base, id: post.id, intent: "draft" })))).toBe("invalid"); // one that went out is never changed
+    await notice(() => composeAction(form({ ...base, intent: "draft", photos: "/media-files/xmas.jpg" })));
+    const draft = (await postsStore.list()).find((p) => p.status === "draft")!;
+    await mediaStore.remove("m-xmas");
+    expect(await notice(() => composeAction(form({ ...base, id: draft.id, text: "Open again on the 27th.", intent: "draft", photos: "/media-files/xmas.jpg" })))).toBe("post-draft");
+    expect(await postsStore.get(draft.id)).toMatchObject({ text: "Open again on the 27th.", photos: ["/media-files/xmas.jpg"] });
+  });
+
+  it("posts one video to TikTok, never photos, and says when TikTok is not connected", async () => {
+    const [car] = (await adminCars()).filter(forSale);
+    await mediaStore.put({ id: "m-walk", kind: "video", src: "/media-files/walk.mp4", name: "walk.mp4", bytes: 1, durationSec: 30, createdAt: 1 });
+    const base = { carSlug: car.slug, network: "TikTok", text: "Walkaround", intent: "publish", timing: "now" };
+    expect(await notice(() => composeAction(form({ ...base, photos: car.photos[0].src })))).toBe("invalid"); // a photo post
+    expect(await notice(() => composeAction(form({ ...base, format: "carousel", photos: car.photos.slice(0, 2).map((p) => p.src) })))).toBe("invalid");
+    expect(await notice(() => composeAction(form({ ...base, format: "reel" })))).toBe("invalid"); // no video
+    expect(await notice(() => composeAction(form({ ...base, format: "reel", video: "/media-files/walk.mp4", ad: "on", platform: "Meta", budgetEur: "100" })))).toBe("post-published");
+    expect((await postsStore.list())[0]).toMatchObject({ network: "TikTok", format: "reel", video: "/media-files/walk.mp4", status: "posted", simulated: true }); // a demo's TikTok is simulated, as the others are
+    expect(await adsStore.list()).toHaveLength(0);
+    offline.on = true;
+    expect(await notice(() => composeAction(form({ ...base, format: "reel", video: "/media-files/walk.mp4" })))).toBe("tiktok-not-connected");
+    await mediaStore.remove("m-walk");
+  });
+
   it("refuses an empty text or an unknown car", async () => {
     const [car] = (await adminCars()).filter(forSale);
     expect(await notice(() => composeAction(form({ carSlug: car.slug, network: "Facebook", text: " ", intent: "draft", timing: "now" })))).toBe("invalid");
@@ -118,6 +185,56 @@ describe("publishing and ads", () => {
     expect(await notice(() => deleteAdAction(ad.id))).toBe("deleted");
     expect(await postsStore.list()).toHaveLength(0);
     expect(await adsStore.list()).toHaveLength(0);
+  });
+
+  it("links a Facebook and Instagram pair, edits it keeping each one's words, and posts both from either (#313)", async () => {
+    const [car] = (await adminCars()).filter(forSale);
+    const base = { carSlug: car.slug, network: ["Facebook", "Instagram"], intent: "draft", timing: "now", photos: car.photos[0].src };
+    await notice(() => composeAction(form({ ...base, text: "On Facebook", "text-Instagram": "On Instagram" })));
+    const [fb, ig] = ["Facebook", "Instagram"].map((n) => postsStore.list().then((ps) => ps.find((p) => p.network === n)!));
+    const [f, i] = await Promise.all([fb, ig]);
+    expect(f.pairId).toBeTruthy();
+    expect(i.pairId).toBe(f.pairId);
+    // Edited from the Instagram one: both saved over, each with its own words, still a pair.
+    expect(await notice(() => composeAction(form({ ...base, id: i.id, text: "FB again", "text-Instagram": "IG again" })))).toBe("both-post-draft");
+    expect(await postsStore.list()).toHaveLength(2);
+    expect(await postsStore.get(f.id)).toMatchObject({ text: "FB again", pairId: f.pairId });
+    expect(await postsStore.get(i.id)).toMatchObject({ text: "IG again", pairId: f.pairId });
+    // Post now on either posts both.
+    expect(await notice(() => publishPostAction(i.id))).toBe("both-post-published");
+    expect((await postsStore.list()).map((p) => p.status)).toEqual(["posted", "posted"]);
+  });
+
+  it("schedules a pair for one time, so the scheduler sends both together (#313)", async () => {
+    const [car] = (await adminCars()).filter(forSale);
+    const { sendDuePosts } = await import("@/lib/admin/scheduler");
+    await notice(() => composeAction(form({ carSlug: car.slug, network: ["Facebook", "Instagram"], text: "FB", "text-Instagram": "IG", intent: "publish", timing: "later", when: "2031-01-01T10:00", photos: car.photos[0].src })));
+    const ps = await postsStore.list();
+    expect(new Set(ps.map((p) => p.scheduledFor)).size).toBe(1);
+    expect(await sendDuePosts(ps[0].scheduledFor! + 1)).toBe(2);
+    expect((await postsStore.list()).every((p) => p.status === "posted")).toBe(true);
+  });
+
+  it("deletes a pair's post alone, leaving its twin on its own, or both; an edit taking one off leaves it as it was (#313)", async () => {
+    const [car] = (await adminCars()).filter(forSale);
+    const base = { carSlug: car.slug, network: ["Facebook", "Instagram"], text: "FB", "text-Instagram": "IG", intent: "draft", timing: "now" };
+    const pair = async () => {
+      for (const p of await postsStore.list()) await postsStore.remove(p.id);
+      await notice(() => composeAction(form(base)));
+      const ps = await postsStore.list();
+      return [ps.find((p) => p.network === "Facebook")!, ps.find((p) => p.network === "Instagram")!];
+    };
+    let [f, i] = await pair();
+    expect(await notice(() => deletePostAction(f.id))).toBe("deleted");
+    expect(await postsStore.list()).toEqual([{ ...i, pairId: undefined }]);
+    [f, i] = await pair();
+    expect(await notice(() => deletePostAction(i.id, true))).toBe("deleted");
+    expect(await postsStore.list()).toHaveLength(0);
+    [f, i] = await pair();
+    expect(await notice(() => composeAction(form({ ...base, id: f.id, network: "Facebook", text: "FB only" })))).toBe("post-draft");
+    expect(await postsStore.get(f.id)).toMatchObject({ text: "FB only" });
+    expect(await postsStore.get(i.id)).toMatchObject({ text: "IG" }); // as it was, on its own
+    expect((await postsStore.list()).some((p) => p.pairId)).toBe(false);
   });
 
   it("deletes a post's stored file only when no library record or other post uses it", async () => {

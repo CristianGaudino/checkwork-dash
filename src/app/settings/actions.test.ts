@@ -54,6 +54,16 @@ describe("business details", () => {
     expect((await saveBusinessAction(undefined, form({ ...facts, closes2: "" })))?.errors?.opens2).toBeTruthy();
     expect((await dealerById("checkwork-motors"))!.profile.phone).toBe("+353 1 906 0045"); // nothing saved
   });
+
+  it("keeps the VAT number as IE and the number, refuses one that is not Irish, and empty clears it (#315)", async () => {
+    role = "Owner";
+    expect(await saveBusinessAction(undefined, form({ ...facts, vatNumber: "ie 1234567 t" }))).toEqual({ saved: true });
+    expect((await dealerById("checkwork-motors"))!.profile.vatNumber).toBe("IE1234567T");
+    expect((await saveBusinessAction(undefined, form({ ...facts, vatNumber: "GB123456789" })))?.errors?.vatNumber).toMatch(/Irish VAT number/);
+    expect((await dealerById("checkwork-motors"))!.profile.vatNumber).toBe("IE1234567T");
+    expect(await saveBusinessAction(undefined, form({ ...facts, vatNumber: "" }))).toEqual({ saved: true });
+    expect((await dealerById("checkwork-motors"))!.profile.vatNumber).toBe("");
+  });
 });
 
 describe("team settings", () => {
@@ -67,6 +77,38 @@ describe("team settings", () => {
     expect((await addTeamAction(undefined, form({ name: "Sam reilly", email: "sam@example.com", role: "Sales" })))?.saved).toBe(true);
     expect((await getSettings()).team.map((t) => t.name)).toContain("Sam reilly");
     expect((await addTeamAction(undefined, form({ name: "sam reilly", email: "x@example.com", role: "Sales" })))?.errors?.name).toMatch(/already on the team/);
+  });
+
+  it("keeps the name in the directory, with the membership, so it outlives the dealer's own records (#315)", async () => {
+    await addTeamAction(undefined, form({ name: "Sam Reilly", email: "sam@example.com", role: "Sales" }));
+    expect((await membersOf("checkwork-motors")).find((m) => m.email === "sam@example.com")?.name).toBe("Sam Reilly");
+    await settingsStore.reset();
+    expect((await getSettings()).team.find((t) => t.email === "sam@example.com")?.name).toBe("Sam Reilly");
+  });
+
+  it("names someone who had only an email, and their leads follow the name (#315)", async () => {
+    await putMember("checkwork-motors", "owner@example.ie", "Owner"); // added by a script, with no name: their email shows
+    const p = (await getSettings()).team.find((t) => t.email === "owner@example.ie")!;
+    expect(p.name).toBe("owner@example.ie");
+    const lead = (await leadsStore.list())[0];
+    await leadsStore.update(lead.id, (x) => ({ ...x, assignedTo: "owner@example.ie" }));
+    expect(await savePersonAction(p.id, undefined, form({ name: "Cristian G", email: p.email, role: "Owner" }))).toEqual({ saved: true });
+    expect((await membersOf("checkwork-motors")).find((m) => m.email === "owner@example.ie")?.name).toBe("Cristian G");
+    expect((await getSettings()).team.find((t) => t.email === "owner@example.ie")?.name).toBe("Cristian G");
+    expect((await leadsStore.get(lead.id))?.assignedTo).toBe("Cristian G");
+  });
+
+  it("refuses a person with no name", async () => {
+    expect((await addTeamAction(undefined, form({ name: " ", email: "sam@example.com", role: "Sales" })))?.errors?.name).toBeTruthy();
+    expect((await membersOf("checkwork-motors")).some((m) => m.email === "sam@example.com")).toBe(false);
+  });
+
+  it("takes their mobile when added, for WhatsApp alerts, and checks it as Profile does (#302)", async () => {
+    expect((await addTeamAction(undefined, form({ name: "Pat Phone", email: "pat.phone@example.com", role: "Sales", phone: "12" })))?.errors?.phone).toBeTruthy();
+    expect((await getSettings()).team.map((t) => t.name)).not.toContain("Pat Phone"); // nothing added
+    expect((await addTeamAction(undefined, form({ name: "Pat Phone", email: "pat.phone@example.com", role: "Sales", phone: "+353 86 123 4567" })))?.saved).toBe(true);
+    const id = (await getSettings()).team.find((t) => t.name === "Pat Phone")!.id;
+    expect((await staffStore.get(id))?.phone).toBe("+353 86 123 4567");
   });
 
   it("checks the email and the name", async () => {
@@ -171,6 +213,16 @@ describe("reset demo data", () => {
     await resetDemoAction();
     expect((await adminCars()).find((c) => c.id === car.id)?.reserved).toBeUndefined();
     expect((await adminCars()).find((c) => c.id === held.id)?.reserved).toBe(true);
+  });
+
+  it("puts the made-up team's names back, and keeps a real person's (#315)", async () => {
+    role = undefined;
+    await putMember("checkwork-motors", "conor@example.com", "Sales", "Bob");
+    await putMember("checkwork-motors", "owner@example.ie", "Owner", "Cristian G");
+    await resetDemoAction();
+    const names = (await membersOf("checkwork-motors")).map((m) => [m.email, m.name]);
+    expect(names).toContainEqual(["conor@example.com", "Conor Doyle"]);
+    expect(names).toContainEqual(["owner@example.ie", "Cristian G"]);
   });
 });
 

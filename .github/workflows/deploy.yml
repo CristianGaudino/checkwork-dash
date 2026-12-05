@@ -47,7 +47,8 @@ jobs:
     # Not from another branch picked in the Run workflow menu: it would run that branch's copy of this file with the Cloudflare secrets
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The migrations run 4 databases at a time (scripts/migrate-dealers.mjs): room for a thousand dealers or more (#275)
+    timeout-minutes: 60
     env:
       # A push has no inputs: it is dev
       TARGET: ${{ inputs.environment || 'dev' }}
@@ -56,7 +57,7 @@ jobs:
       # Turnstile site key (public, inlined into the browser bundle at build): a repo variable, docs/sign-in.md. Its secret is a Worker secret.
       NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
       WRANGLER_SEND_METRICS: false
-      # The Cloudflare token is set on the deploy step only, not here: npm install scripts, lint and the tests never see it
+      # The Cloudflare token is set on the steps that read Cloudflare only, not here: npm install scripts, lint, the tests and the build never see it
     steps:
       - name: Check where and what
         run: |
@@ -84,6 +85,17 @@ jobs:
       # APP_ENV is not set: the tests fail on a production setting while the finance figures are placeholders (.env.example)
       - run: npm run lint
       - run: npm test
+      # Stops before the build when an active dealer in this environment's directory is not bound in the checked-out wrangler.jsonc (#314):
+      # deployed, its pages would throw. main's copy of the check, like the step above, so a rollback to a tag older than it is checked
+      # too. It runs from a worktree outside the checkout (which stays clean for deploy.mjs) and reads the checked-out wrangler.jsonc.
+      - name: Check every active dealer is bound
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/main" origin/main
+          ln -s "$PWD/node_modules" "$RUNNER_TEMP/main/node_modules"
+          node "$RUNNER_TEMP/main/scripts/check-bindings.mjs" --remote ${{ inputs.environment == 'production' && '--env production' || '' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       # The OpenNext build, with no Cloudflare credentials in its environment. --build-only and --built are for this workflow (scripts/deploy.mjs).
       - name: Build ${{ inputs.environment || 'dev' }}
         run: npm run ${{ inputs.environment == 'production' && 'deploy:prod' || 'deploy' }} -- --build-only

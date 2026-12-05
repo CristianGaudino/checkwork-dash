@@ -1,6 +1,6 @@
 import type { Lead, Sale } from "./collections";
 import type { PrepKind, PrepLine } from "./prep";
-import { isSold, type Car } from "@/lib/stock/types";
+import { forSale, type Car } from "@/lib/stock/types";
 import { DAY } from "@/lib/time";
 import { daysSince, dublinDay, threeLetter } from "./format";
 import { followUpDue } from "./follow-ups";
@@ -98,10 +98,11 @@ export function fullReport(input: { sales: Sale[]; cars: Car[]; leads: Lead[]; t
     ...edges.slice(0, -1).map((from, i): [string, number, number] => [from === 0 ? `Under ${edges[i + 1]} days` : `${from} to ${edges[i + 1] - 1} days`, from, edges[i + 1]]),
     [`${oldDays} days or more`, oldDays, Infinity],
   ];
+  // The cars Stock and the Overview count as for sale (forSale: not reserved, hidden or a draft), so the bands add up to that figure (#296).
   const ageOf = (c: Car) => daysSince(c.listedAt!, input.now);
-  const forSale = input.cars.filter((c) => !isSold(c) && c.listedAt);
+  const forSaleNow = input.cars.filter((c) => forSale(c) && c.listedAt);
   const stockAge = BANDS.map(([band, from, to]) => {
-    const cars = forSale.filter((c) => ageOf(c) >= from && ageOf(c) < to);
+    const cars = forSaleNow.filter((c) => ageOf(c) >= from && ageOf(c) < to);
     return { band, cars: cars.length, value: cars.reduce((s, c) => s + c.priceEur, 0) };
   });
 
@@ -146,7 +147,7 @@ export function personalReport(input: { name: string; sales: Sale[]; leads: Lead
 }
 
 // The sales CSV for the accountant (#173): each sale of the months, oldest first, then each sale undone in them, marked, with its refund and
-// no money of its own, so the columns add up to Reports: Sale price to Sales, Margin to Profit, Refund to the refunds. No buyer.
+// no money of its own, so the columns add up to Reports: Sale price to Sales, the margin column to the margin, Refund to the refunds. No buyer.
 export function salesCsv(input: { sales: Sale[]; cars: Car[]; costs: Map<string, CarCostTotal>; months: string[] }): string {
   const { sales, undone } = salesIn(input.sales, input.months);
   const carOf = new Map(input.cars.map((c) => [c.id, c]));
@@ -163,7 +164,7 @@ export function salesCsv(input: { sales: Sale[]; cars: Car[]; costs: Map<string,
     ["Cost price (€)", (r) => r.cost?.purchase],
     ["Prep (€)", (r) => r.cost?.prep],
     ["Warranty repairs (€)", (r) => r.cost?.claims],
-    ["Margin (€)", (r) => (r.cost ? r.s.priceEur - r.cost.total : "")],
+    ["Margin, VAT included (€)", (r) => (r.cost ? r.s.priceEur - r.cost.total : "")],
     ["Warranty (months)", (r) => r.s.coverMonths ?? COVER_MONTHS],
     ["Trade-in reg", (r) => r.s.tradeIn?.reg],
     ["Trade-in allowance (€)", (r) => r.s.tradeIn?.allowanceEur],

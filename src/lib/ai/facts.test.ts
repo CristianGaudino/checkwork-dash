@@ -46,6 +46,19 @@ describe("buildFacts for a lead reply", () => {
   });
 });
 
+describe("buildFacts for a reply to a form with taps only (#298)", () => {
+  it("gives what they picked and the cars they opened, so the draft has something to answer", async () => {
+    const seeded = (await leadsStore.list()).find((l) => l.journey && l.journey.cars.length > 1)!;
+    await leadsStore.put({ ...seeded, id: "lead-tapped", type: "general", message: "", details: undefined, carSlug: undefined, carTitle: undefined, topic: "buying", answers: { timing: "this-week", hasTradeIn: "yes" } });
+    const f = (await buildFacts({ task: "leadReply", leadId: "lead-tapped" }, "D", ""))!.facts as import("./tasks").FactsOf["leadReply"];
+    expect(f.message).toBe("");
+    expect(f.kind).toBe("Buying"); // the topic, where the type alone says "Message"
+    expect(f.tags).toEqual(["This week", "Trade-in"]);
+    expect(f.viewed!.length).toBeGreaterThan(0);
+    expect(JSON.stringify(f)).not.toContain(seeded.email);
+  });
+});
+
 describe("buildFacts for Prepare me", () => {
   it("carries the lead's cut message and fixed words only: no name, no contacts, no other free text", async () => {
     const { adminCars } = await import("@/lib/admin/stock-admin");
@@ -91,5 +104,18 @@ describe("buildFacts for Prepare me", () => {
   it("is nothing for a lead without a visit note", async () => {
     const plain = (await leadsStore.list()).find((l) => !l.journey)!;
     expect(await buildFacts({ task: "leadBrief", leadId: plain.id }, "D", "")).toBeNull();
+  });
+});
+
+describe("buildFacts for a post with no car", () => {
+  it("gives the dealer's words without contacts, their hours and website, and no car", async () => {
+    const built = await buildFacts({ task: "post", topic: "Closed on Christmas Day. Call 087 123 4567.", network: "Instagram", format: "post" }, "D", "https://www.demo.checkwork.ie");
+    expect(built?.task).toBe("post");
+    const f = built!.facts as { car?: unknown; topic?: string; hours?: string[]; site?: string };
+    expect(f.car).toBeUndefined();
+    expect(f.topic).toBe("Closed on Christmas Day. Call [phone].");
+    expect(f.hours).toEqual(["Monday to Friday 09:30 to 18:00", "Saturday 10:00 to 16:00", "Sunday closed"]); // the demo's
+    expect(f.site).toBe("https://www.demo.checkwork.ie");
+    expect(await buildFacts({ task: "post", network: "Facebook", format: "story" }, "D", "")).toBeNull(); // a story is a car's
   });
 });

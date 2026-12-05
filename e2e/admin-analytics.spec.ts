@@ -35,6 +35,6 @@ test("no sales figures, for any role: the owner and a salesperson see the same p
     await page.getByText("More detail", { exact: true }).click();
     await expect(page.getByRole("region", { name: "From visit to lead" }).getByRole("listitem").first()).toBeVisible(); // streams in (#109)
     const main = page.getByRole("main");
-    for (const word of ["Bought a car", "Cars sold", "Profit", "€"]) await expect(main).not.toContainText(word);
+    for (const word of ["Bought a car", "Cars sold", "Margin", "€"]) await expect(main).not.toContainText(word);
   }
 });

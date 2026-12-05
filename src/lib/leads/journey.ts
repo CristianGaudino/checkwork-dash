@@ -137,19 +137,20 @@ export const isAsked = (carSlug: string | undefined, id: string) => Boolean(carS
 export const askedCar = (stock: Car[], carSlug: string | undefined) => (carSlug ? stock.find((c) => isAsked(carSlug, c.id)) : undefined);
 
 // The cars of the visit against the dealer's stock: the car when it is still there, whether it is the one they asked about, and a name when
-// one is known (a car gone from the stock keeps the lead's own title if it is the one they asked about).
+// one is known (a car gone from the stock keeps the lead's own title if it is the one they asked about, else the title its sale kept:
+// `gone`, car id to title, #298).
 export type VisitCar = { id: string; views: number; car?: Car; asked: boolean; name?: string };
-export function visitCars(j: Journey, stock: Car[], lead: { carSlug?: string; carTitle?: string }): VisitCar[] {
+export function visitCars(j: Journey, stock: Car[], lead: { carSlug?: string; carTitle?: string }, gone: Record<string, string> = {}): VisitCar[] {
   return j.cars.map(({ id, views }) => {
     const car = stock.find((c) => c.id === id);
     const asked = isAsked(lead.carSlug, id);
-    return { id, views, car, asked, name: car ? `${car.year} ${car.make} ${car.model}` : asked ? lead.carTitle : undefined };
+    return { id, views, car, asked, name: car ? `${car.year} ${car.make} ${car.model}` : asked ? lead.carTitle : gone[id] };
   });
 }
 
 // The visit as the lead page and the AI brief read it: the cars, the ones still in stock, the pattern, the searches as words and the tools.
-export function readVisit(j: Journey, stock: Car[], lead: { carSlug?: string; carTitle?: string }) {
-  const cars = visitCars(j, stock, lead);
+export function readVisit(j: Journey, stock: Car[], lead: { carSlug?: string; carTitle?: string }, gone: Record<string, string> = {}) {
+  const cars = visitCars(j, stock, lead, gone);
   const viewed = cars.flatMap((v) => (v.car ? [v.car] : []));
   return { cars, viewed, pattern: visitPattern(viewed, j.searches, stock), searches: j.searches.map((s) => searchWords(s, stock)).filter((w) => w.length), tools: toolLines(j.tools) };
 }

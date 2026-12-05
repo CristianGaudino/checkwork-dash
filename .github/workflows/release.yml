@@ -4,7 +4,7 @@ name: Release
 # It works out the next version from the latest v*.*.* tag (the first release is v1.0.0), tags the tip of main and publishes a GitHub
 # pre-release whose notes are the merged pull requests since the last one. It then deploys that tag to production (deploy.yml) and
 # checks the site answers. The release stays a pre-release until the deploy and the check pass, so a failed deploy never leaves a
-# release that says it shipped. To roll back, run Deploy by hand with an older tag.
+# release that says it shipped. A deploy that stops on an active dealer with no binding (#314) shows why as an error on this run. To roll back, run Deploy by hand with an older tag.
 on:
   workflow_dispatch:
     inputs:

@@ -36,7 +36,7 @@ describe("integrations", () => {
 // Unit tests act for the demo dealer (vitest.setup.ts); runAsDealer("test-motors") is a dealer that is not a demo.
 describe("simulation follows the dealer, never the deploy", () => {
   const META = ["META_PAGE_ID", "META_PAGE_ACCESS_TOKEN", "META_INSTAGRAM_ID"];
-  it("a demo dealer simulates every outward service, keys or not, so it never sends anything real; reviews show their true state", async () => {
+  it("a demo dealer simulates every outward service, keys or not, so it never sends anything real; Google reviews with their replies", async () => {
     const { modeOf, simulating } = await import("./integrations");
     vi.stubEnv("APP_ENV", "production");
     expect(await simulating()).toBe(true);
@@ -44,7 +44,7 @@ describe("simulation follows the dealer, never the deploy", () => {
     for (const k of META) vi.stubEnv(k, "x");
     expect(await modeOf("social")).toBe("simulated");
     vi.stubEnv("GOOGLE_PLACES_API_KEY", "");
-    expect(await modeOf("reviews")).toBe("off");
+    expect([await modeOf("reviews"), await modeOf("gbp")]).toEqual(["simulated", "simulated"]);
   });
   it("a demo dealer's AI writing is real Claude when the key is set, the mock when not; the other services stay simulated", async () => {
     const { modeOf } = await import("./integrations");

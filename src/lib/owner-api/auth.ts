@@ -1,12 +1,17 @@
 import { same } from "@/lib/cron";
+import { getBindings } from "@/lib/leads/bindings";
 import { readCapped } from "@/lib/site-api/request";
 
 // The owner's program reads every site with one bearer token, the Worker secret OWNER_API_TOKEN (compared in constant time). No token set,
 // no token sent or a wrong one all give the same answer: nothing is there. Money (sale values) is included only on a site whose
 // contract allows it, the second secret OWNER_API_MONEY=1.
-export function ownerAuth(req: Request): { ok: false } | { ok: true; money: boolean } {
+// Before the token, a limit per client address (OWNER_LIMITER, wrangler.jsonc): a leaked token or a guesser gets 429 past it. No binding
+// (next dev, the E2E run): no limit.
+export async function ownerAuth(req: Request): Promise<{ ok: false; status: 404 | 429 } | { ok: true; money: boolean }> {
+  const limiter = getBindings().OWNER_LIMITER;
+  if (limiter && !(await limiter.limit({ key: `owner:${req.headers.get("cf-connecting-ip") ?? "unknown"}` })).success) return { ok: false, status: 429 };
   const token = process.env.OWNER_API_TOKEN;
-  if (!token || !same(req.headers.get("authorization") ?? "", `Bearer ${token}`)) return { ok: false };
+  if (!token || !same(req.headers.get("authorization") ?? "", `Bearer ${token}`)) return { ok: false, status: 404 };
   return { ok: true, money: process.env.OWNER_API_MONEY === "1" };
 }
 

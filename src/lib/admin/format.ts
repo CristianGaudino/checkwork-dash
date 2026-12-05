@@ -38,8 +38,8 @@ export const fmtDate = (t: number | string) => threeLetter(date.format(new Date(
 export const fmtTime = (t: number) => time.format(t);
 export const fmtDay = (iso: string, style: keyof typeof DAY_STYLES = "long", now = Date.now()) =>
   threeLetter(((otherYear(iso, now) && DAY_STYLES_YEAR[style as keyof typeof DAY_STYLES_YEAR]) || DAY_STYLES[style]).format(new Date(`${iso}T12:00:00Z`)));
-// Whole days from a listed day (YYYY-MM-DD) to now, never below 0: how long a car has been in stock.
-export const daysSince = (day: string, now = Date.now()) => Math.max(0, Math.floor((now - Date.parse(`${day}T00:00:00Z`)) / 86_400_000));
+// Whole days from a listed day (YYYY-MM-DD) to today in Ireland, never below 0: how long a car has been in stock.
+export const daysSince = (day: string, now = Date.now()) => Math.max(0, Math.round((Date.parse(`${dublinDay(now)}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / 86_400_000));
 // With the year when the moment is not in this Irish year: "29 Feb 2024, 23:03".
 export const fmtDateTime = (t: number | string, now = Date.now()) => threeLetter((otherYear(dublinDay(new Date(t).getTime()), now) ? dateTimeYear : dateTime).format(new Date(t)));
 // A count with its word, singular for one: "1 review", "12 reviews", "1,284 cars".

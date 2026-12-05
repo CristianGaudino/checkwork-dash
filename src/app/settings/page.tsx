@@ -2,8 +2,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LimitsEdit } from "@/components/admin/BillingForms";
 import { AddPersonEdit, BusinessEdit, LeadEmailsEdit, MarketingEdit, NotificationsEdit, PersonEdit, ProfileEdit, TargetsEdit, TestEmail } from "@/components/admin/SettingsForms";
-import { Badge, DataTable, Facts, FormActions, PageHeader, Panel, dangerButton, rowButton, rowDanger, tapArea } from "@/components/admin/kit";
+import { Badge, DataTable, Facts, FormActions, Notice, PageHeader, Panel, dangerButton, rowButton, rowDanger, tapArea } from "@/components/admin/kit";
 import { formatHours } from "@/lib/dealer";
+import { TEST_DRIVE } from "@/lib/leads/constants";
 import { ActButton } from "@/components/admin/ActButton";
 import { RowMenu } from "@/components/admin/RowMenu";
 import { NotifyList } from "@/components/admin/NotifyGrid";
@@ -23,15 +24,16 @@ import { NEW_TAB, card } from "@/components/ui";
 import { currentMember, type Member } from "@/lib/permissions";
 import { roleCan, type Role } from "@/lib/permission-rules";
 import { BrandIcon } from "@/components/admin/BrandIcon";
+import { ThemeSwitch } from "@/components/ThemeSwitch";
 import { PushPanel } from "@/components/admin/PushPanel";
 import { pushStore, vapid } from "@/lib/push";
 import { staffIdentity } from "@/lib/staff";
 import { signInMode } from "@/lib/auth/gate";
 import { columnsFor, eventLabel, eventsFor, reachLine } from "@/lib/notify-rules";
 import { people, whatsappOn, type Person } from "@/lib/people";
-import { billingSettings, monthAllowance, monthUsage } from "@/lib/billing/usage";
+import { billingSettings, monthAllowance, monthUsage, payAsYouGo } from "@/lib/billing/usage";
 import { PAID, SERVICE_LABELS, capOf, type Scope } from "@/lib/billing/rules";
-import { INCLUDED, eur } from "@/lib/billing/bills-rules";
+import { eur, usedLine } from "@/lib/billing/bills-rules";
 import { viewFor } from "@/lib/whatsapp/store";
 
 export const metadata = { title: "Settings" };
@@ -43,6 +45,7 @@ export const metadata = { title: "Settings" };
 const ACCOUNT = [
   ["profile", "Profile", "Your name and phone"],
   ["emails", "Notifications", "What reaches you, and how"],
+  ["appearance", "Appearance", "Light or dark, on this device"],
 ] as const;
 const DEALERSHIP = [
   ["business", "Business", "Your details, opening hours and how your posts sound"],
@@ -82,20 +85,28 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   const open = all.find(([k]) => k === asked);
   if (!open) {
     // The list: what each section is set to now, so most questions are answered without opening one.
-    const [devices, modes, usage] = await Promise.all([pushStore.list(), serviceModes(Boolean(profile.leadEmail)), edit && billing ? monthUsage() : null]);
+    const [devices, modes, usage] = await Promise.all([pushStore.list(), serviceModes(Boolean(profile.leadEmail)), edit && billing ? payAsYouGo() : null]);
     const now: Record<string, string> = {
       profile: mine ? mine.name : "Not on the team yet",
       emails: mine ? reachLine(mine.prefs, mine.role, { devices: devices.some((d) => d.email === mine.email.toLowerCase()), whatsapp: waOn && Boolean(mine.phone) }, rows.map((r) => r.id)) : "",
       business: name,
       team: team.length === 1 ? "1 person" : `${team.length} people`,
-      routing: s.leadEmails.length ? (s.leadEmails.length === 1 ? s.leadEmails[0] : `${s.leadEmails[0]} and ${s.leadEmails.length - 1} more`) : profile.leadEmail ? "The site's own address" : "Not set",
+      routing: s.leadEmails.length ? (s.leadEmails.length === 1 ? s.leadEmails[0] : `${s.leadEmails[0]} and ${s.leadEmails.length - 1} more`) : profile.leadEmail ? "The site's own address" : "Not set, so new leads are not emailed",
       services: `${INTEGRATIONS.filter((i) => (i.id !== "donedeal" || synced) && modes.get(i.id) !== "off").length} connected`,
       targets: `Reply within ${plural(s.leadSlaHours, "hour")}`,
-      limits: usage ? `${eur(PAID.reduce((t, k) => t + usage[k].costEur, 0))} spent this month` : "",
+      limits: usage ? `${eur(usage.spent)} spent so far, about ${eur(usage.estimate)} by month end` : "", // as Billing's bill says it (#296)
     };
+    // Said plainly, first (#295): with no address for the lead emails, a new lead is emailed to nobody, and WhatsApp's fallback goes nowhere.
+    const noLeadEmail = edit && !s.leadEmails.length && !profile.leadEmail;
     return (
       <>
         <PageHeader title="Settings" />
+        {noLeadEmail && (
+          <Notice tone="warn">
+            No email address gets your new leads.{" "}
+            <Link href="/settings?section=routing" className={`font-medium underline underline-offset-2 ${tapArea}`}>Add one in Where leads go</Link>
+          </Notice>
+        )}
         <nav aria-label="Settings" className="@container flex flex-col gap-6">
           {[["Your account", ACCOUNT], ["Dealership", dealership]].map(([group, items]) =>
             (items as typeof all).length === 0 ? null : (
@@ -153,6 +164,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
 
           {section === "emails" && <Notifications mine={mine} rows={rows} waOn={waOn} waMode={waMode} />}
 
+          {section === "appearance" && (
+            <Panel label="Appearance">
+              <ThemeSwitch />
+            </Panel>
+          )}
+
           {section === "business" && (
             <>
               {/* Read first, changed in the house dialog (#141). The hours one day to a line, as a shop's door and Google show them. */}
@@ -164,6 +181,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
                     ["Phone", profile.phone || "Not set"],
                     ["Email", profile.email || "Not set", "[overflow-wrap:anywhere]"],
                     ["Address", [profile.address.street, profile.address.town, profile.address.county, profile.address.eircode].filter(Boolean).join(", ") || "Not set"],
+                    ["VAT number", profile.vatNumber || "Not set"],
                   ]}
                 />
                 <dl aria-label="Opening hours" className="grid max-w-sm grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1 text-body">
@@ -174,6 +192,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
                     </div>
                   ))}
                 </dl>
+                {/* The hours are what test drives are booked in (driveTimes), here and on the website: said where they are set (#302). */}
+                <p className="max-w-measure text-meta text-text-2">Test drives can be booked on these days, from opening until an hour before closing. Not on bank holidays.</p>
               </Panel>
               <Panel title="How your posts sound" action={<MarketingEdit settings={s} />}>
                 <Facts items={[["How we sound", s.marketing.voice || "Not set"], ["Hashtags", s.marketing.hashtags || "None", "[overflow-wrap:anywhere]"], ["Sign-off line", s.marketing.signOff || "None"]]} />
@@ -188,7 +208,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
 
           {section === "targets" && (
             <Panel label="Timings">
-              <Facts items={[["Reply to a new lead within", plural(s.leadSlaHours, "hour")], ["Test drive slot", `${s.driveSlotMinutes} minutes`]]} />
+              <Facts items={[["Reply to a new lead within", plural(s.leadSlaHours, "hour")], ["Test drive length", `${s.driveSlotMinutes} minutes, with a start every ${TEST_DRIVE.stepMinutes} minutes`]]} />
             </Panel>
           )}
 
@@ -198,7 +218,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
 
           {section === "routing" && (
             <Panel label="Where leads go">
-              <Facts items={[["Send new leads to", s.leadEmails.length ? s.leadEmails.join(", ") : profile.leadEmail ? "The site's own address" : "Not set, so new leads cannot be sent yet", "[overflow-wrap:anywhere]"]]} />
+              {!s.leadEmails.length && !profile.leadEmail && <Notice tone="warn">No email address gets your new leads. Press Edit to add one.</Notice>}
+              <Facts items={[["Send new leads to", s.leadEmails.length ? s.leadEmails.join(", ") : profile.leadEmail ? "The site's own address" : "Not set", "[overflow-wrap:anywhere]"]]} />
               <TestEmail />
             </Panel>
           )}
@@ -339,8 +360,8 @@ async function serviceModes(profileLeadEmail: boolean) {
 // this month's use), then every outside service and whether it is on.
 async function Services({ synced, listingSite, listingUrl, name, profileLeadEmail, team, phones, billing }: { synced: boolean; listingSite: string; listingUrl: string; name: string; profileLeadEmail: boolean; team: number; phones: number; billing: boolean }) {
   const sync = synced ? await syncStatus() : null;
-  // The listing site is a service only for a dealer whose stock comes from there.
-  const services = INTEGRATIONS.filter((i) => i.id !== "donedeal" || synced).map((i) => integrationText(i, { name, site: listingSite }));
+  // The rest of the services: the listing site and WhatsApp have their own panels above, so each is listed once (#302).
+  const services = INTEGRATIONS.filter((i) => i.id !== "donedeal" && i.id !== "whatsapp").map((i) => integrationText(i, { name, site: listingSite }));
   const modes = await serviceModes(profileLeadEmail);
   const mode = (id: IntegrationId) => modes.get(id)!;
   const status = (id: IntegrationId) => (mode(id) !== "off" ? <Badge tone="good">Connected</Badge> : <Badge>Not connected</Badge>);
@@ -385,7 +406,7 @@ async function Services({ synced, listingSite, listingUrl, name, profileLeadEmai
           )}
         </p>
       </Panel>
-      <Panel title="Services we set up">
+      <Panel title="Other services we set up">
         <DataTable
           bare
           rows={services}
@@ -421,7 +442,7 @@ async function Limits({ b }: { b: Awaited<ReturnType<typeof billingSettings>> })
               <span className="flex flex-col">
                 <span className="font-medium">{SERVICE_LABELS[s]}</span>
                 <span className="text-meta text-text-2">
-                  {eur(usage[s].costEur)} spent this month{allowance[s] ? `, ${fmtNum(allowance[s])} ${INCLUDED[s]} included` : ""}
+                  {eur(usage[s].costEur)} spent so far, {usedLine(s, usage[s], allowance[s])}
                 </span>
               </span>
             ),

@@ -68,6 +68,15 @@ describe("writeWithAI with a key (Claude), for a real dealer", () => {
     expect(JSON.stringify(req)).not.toMatch(/[—–]/);
   });
 
+  it("a reply to a form with taps only works from the tags and never calls the message blank (#298)", async () => {
+    create.mockResolvedValue(reply("Hi Aoife."));
+    const tapped = { ...facts, message: "", tags: ["This week", "Trade-in"], viewed: ["2020 Ford Focus"] };
+    await real("opus", "leadReply", tapped);
+    const req = create.mock.calls[0][0];
+    expect(JSON.stringify(req.system)).toMatch(/The message can be empty.*never say or hint that their message was blank/);
+    expect(req.messages[0].content).toContain('"tags":["This week","Trade-in"]');
+  });
+
   it("asks for the dealer's model, with the refusal fallback on both", async () => {
     create.mockResolvedValue(reply("Hi Aoife."));
     await real("opus", "leadReply", facts);

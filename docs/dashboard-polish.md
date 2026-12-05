@@ -79,7 +79,7 @@ these levels, from the kit (`src/components/admin/kit.tsx`). No outline-only but
 |---|---|---|---|
 | Primary | `adminButton` | Filled indigo, white text | The main thing to do in a panel or screen area. At most one per area. |
 | Secondary | `adminButtonQuiet` | Tonal: a soft indigo fill (`accent-soft`), indigo text, no border | Other actions beside the primary: Cancel, Save draft, Call and Email on a lead. |
-| Row, strong | `rowButtonStrong` | Tonal, row size | A row's or task's next step: Confirm, Record sale, Call on a follow-up. One per row. |
+| Row, strong | `rowButtonStrong` | Tonal, row size | A row's or task's next step: Confirm, Add sale details, Call on a follow-up. One per row. |
 | Tertiary | `rowButton` | Text only, indigo, a soft fill on hover | See all, the row menu's icon, menu items (neutral text inside a menu). |
 | Destructive | `dangerButton`, `rowDanger` | Red tonal fill, or red text in a row | Delete, Remove, Revoke, Clear. Never filled solid red, never the primary. |
 | Choice | `choicePill` | Neutral chip; the chosen one filled ink | One of two or three, side by side. A choice, not an action. A lead's stage, why it was lost and who has it, a claim's stage and every person picker (who takes a test drive out, sold or taken by) are drop-downs (`ActSelect`, `PersonPicker`), never a block of chips (#135, #136, #141). |

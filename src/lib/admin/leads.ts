@@ -1,9 +1,10 @@
 import { LEAD_SOURCES, LEAD_STATUSES, LEAD_TYPES, type Claim, type Lead, type LeadStatus, type LeadType } from "./collections";
 import { TOPIC_IDS, type TopicId } from "@/lib/leads/contact-topics";
 import { LIMITS } from "@/lib/leads/constants";
-import { answerNow, followUpDue, pastReplyTarget } from "./follow-ups";
+import { followUpDue, leadsToAnswer, pastReplyTarget } from "./follow-ups";
 import { intlDigits, waHref } from "@/lib/phone";
 import { DAY } from "@/lib/time";
+import type { Cond } from "./docs-query";
 export { answerNow, followUpDue, forPerson, isHotLead, isOpenLead, leadFlag, leadsToAnswer, possibleSpam, type LeadTask } from "./follow-ups";
 
 // A warranty message from the website is aftersales work, not a sale: it is listed in Aftersales as a request, and left out of Leads, its
@@ -12,6 +13,9 @@ export const isSalesLead = (l: Pick<Lead, "type">) => l.type !== "warranty";
 // What the Leads list holds: the sales leads, and spam of every kind, a warranty request too, so its Spam tab can put any back (#56).
 export const onLeadsList = (l: Pick<Lead, "type" | "status">) => isSalesLead(l) || l.status === "spam";
 export const SALES_LEAD_TYPES = LEAD_TYPES.filter((t) => t !== "warranty");
+// How someone got in touch when their lead is added by hand (#294): Add a lead's choices, worded for the form.
+export const HAND_SOURCES = ["Phone", "Walk-in", "Other"] as const;
+export const HAND_SOURCE_LABELS: Record<(typeof HAND_SOURCES)[number], string> = { Phone: "Phone call", "Walk-in": "Walk-in", Other: "Other" };
 // The warranty requests still to deal with: no claim opened from them yet, and not set aside (lost) or spam. Newest first.
 export const openWarrantyRequests = (leads: Lead[], claims: Pick<Claim, "leadId">[]) => {
   const claimed = new Set(claims.map((c) => c.leadId));
@@ -57,10 +61,24 @@ export function filterLeads(leads: Lead[], f: LeadFilter, today = "", slaHours =
     .sort((a, b) => b.createdAt - a.createdAt);
 }
 
-// The ones To answer now shows red (answerNow: late, urgent or a follow-up overdue) first, the rest keep their order.
+// The part of filterLeads (and onLeadsList) a read of the store can do (#276): everything but the search, the follow-ups due and the late
+// ones, which filterLeads then does on what comes back. Tested against filterLeads (leads.test.ts) and on SQLite (lead-reads.int.test.ts).
+export function leadWhere(f: LeadFilter, now = Date.now()): Cond[] {
+  const where: Cond[] = [f.status ? ["status", "=", f.status] : ["status", "!=", "spam"]];
+  if (f.status !== "spam") where.push(["type", "!=", "warranty"]); // a warranty request is on the list only as spam (onLeadsList)
+  if (f.type) where.push(["type", "=", f.type]);
+  if (f.topic) where.push(["topic", "=", f.topic]);
+  if (f.with) where.push(f.with === "none" ? { or: [[["assignedTo", "=", null]], [["assignedTo", "=", ""]]] } : ["assignedTo", "=", f.with]);
+  if (f.source) where.push(["source", "=", f.source]);
+  if (f.week) where.push(["createdAt", ">", now - 7 * DAY]);
+  return where;
+}
+
+// All's order (#293): the leads waiting on someone first, in To answer's order (leadsToAnswer), then the rest as they came.
 export function urgentFirst(leads: Lead[], now: number, today: string, slaHours: number): Lead[] {
-  const pinned = (l: Lead) => answerNow(l, now, today, slaHours);
-  return [...leads.filter(pinned), ...leads.filter((l) => !pinned(l))];
+  const first = leadsToAnswer(leads, now, today, slaHours).map((t) => t.lead);
+  const pinned = new Set(first);
+  return [...first, ...leads.filter((l) => !pinned.has(l))];
 }
 
 // How to answer a lead, from how they got in touch: the way they asked for on the form, WhatsApp for a WhatsApp lead, an email when they

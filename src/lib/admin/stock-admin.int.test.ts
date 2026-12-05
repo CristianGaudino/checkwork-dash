@@ -20,7 +20,9 @@ describe("stock admin (D1 path, on SQLite)", () => {
     await saveCar(car("11", 6000));
     expect((await adminCars()).map((c) => c.id).sort()).toEqual(["10", "11"]);
     await saveCar({ ...car("10", 4500), wasPriceEur: 5000 });
-    expect(await adminCar("10")).toMatchObject({ priceEur: 4500, wasPriceEur: 5000 });
+    // Its prices are kept; a drop the same day shows no earlier price, as the list does not reach back 30 days (#281).
+    expect(await adminCar("10")).toMatchObject({ priceEur: 4500, priceHistory: [{ eur: 5000 }, { eur: 4500 }] });
+    expect((await adminCar("10"))!.wasPriceEur).toBeUndefined();
     expect(await adminCars()).toHaveLength(2);
     await removeCar("10");
     expect(await adminCar("10")).toBeUndefined();
@@ -36,4 +38,13 @@ describe("stock admin (D1 path, on SQLite)", () => {
   });
 
   carRaceCases();
+
+  it("a failed query is rethrown with what it was doing, never the car's values (#279)", async () => {
+    const bad = { ...car("12", 5000), id: null as unknown as string, notes: "Seller pat@example.com" };
+    const err = await saveCar(bad).catch((e: Error) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toBe("cars save failed");
+    expect((err as Error).cause).toBeUndefined();
+    expect(JSON.stringify(err) + String((err as Error).stack)).not.toContain("pat@example.com");
+  });
 });

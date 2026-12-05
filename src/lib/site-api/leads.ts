@@ -1,7 +1,7 @@
 import "server-only";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { arrivalSpam, mirrorLead } from "@/lib/admin/real-leads";
+import { arrivalSpam, hasMirror, mirrorLead } from "@/lib/admin/real-leads";
 import { getDb } from "@/lib/db";
 import { leads } from "@/lib/db/schema";
 import { buildLeadEmail } from "@/lib/leads/email";
@@ -88,10 +88,10 @@ export async function receiveLead(text: string): Promise<Answer> {
   const { lead, emailed, photoCount } = sent.data;
   const journey = parseJourney(sent.data.journey);
 
-  // A retry of a lead already here gets the same id, before the rules are run again (a booking's day may have passed since).
+  // A retry of a lead already here gets the same id, whatever the rules say now (a booking's day may have passed since).
   const leadsHere = await store();
   const known = await leadsHere.idOf(lead.clientRef);
-  if (known) return { status: 200, outcome: "duplicate", body: { id: known } };
+  const duplicate = (id: string): Answer => ({ status: 200, outcome: "duplicate", body: { id } });
 
   // The website's stored lead back into the form's fields, so the same schema checks it. Its details hold the answers; the fields of the
   // contract come after, so a detail can never stand in for one. The channel is stored as its label; the schema takes its id.
@@ -115,11 +115,11 @@ export async function receiveLead(text: string): Promise<Answer> {
     message: lead.message ?? "",
     consent: "yes", // consentAt and consentVersion above are the consent
   });
-  if (!parsed.success) return INVALID;
+  if (!parsed.success) return known ? duplicate(known) : INVALID;
   const input = parsed.data;
 
   const row: LeadRow = {
-    id: crypto.randomUUID(), // ours: a website never picks a key in this dealer's table
+    id: known ?? crypto.randomUUID(), // ours: a website never picks a key in this dealer's table
     clientRef: input.clientRef,
     type: input.type,
     // The car as the website snapshotted it from its stock when the lead came in (a sold car's lead is still a lead here).
@@ -137,14 +137,20 @@ export async function receiveLead(text: string): Promise<Answer> {
     consentAt: new Date(lead.consentAt),
     consentVersion: lead.consentVersion,
   };
+  // The spam check, once, before anything goes out (#56): clear spam sends no email and is filed as spam in the inbox.
+  const spam = arrivalSpam(row, spamCheck({ name: row.name, message: row.message ?? "" }, dealer.profile.siteUrl));
+  if (known) {
+    // The first try stored the lead but its inbox copy failed (#270): the retry makes the copy, so a stored lead always reaches the inbox.
+    // No email is tried again: the first try sent it or marked the lead.
+    if (!(await hasMirror(row).catch(() => true))) await mirrorLead(row, emailed, photoCount, journey, spam).catch(() => logLead({ leadId: row.id, type: row.type, outcome: "mirror_failed" }));
+    return duplicate(known);
+  }
   // Two retries at once: the second finds the first's row.
   if (!(await leadsHere.insert(row))) {
     const id = await leadsHere.idOf(row.clientRef);
-    return id ? { status: 200, outcome: "duplicate", body: { id } } : { status: 500, outcome: "error" };
+    return id ? duplicate(id) : { status: 500, outcome: "error" };
   }
 
-  // The spam check, once, before anything goes out (#56): clear spam sends no email and is filed as spam in the inbox.
-  const spam = arrivalSpam(row, spamCheck({ name: row.name, message: row.message ?? "" }, dealer.profile.siteUrl));
   // The website could not email the dealer: we try, when the dealer has an address. A failure leaves the lead marked in the inbox.
   let told = emailed;
   if (!emailed && spam !== "spam" && (await leadRecipients()).length > 0) {

@@ -2,7 +2,7 @@ import "server-only";
 import { addDays, dublinDay, isIsoDay } from "@/lib/admin/format";
 import { runAsDealer } from "@/lib/tenancy/current";
 import { dealerById, listDealers } from "@/lib/tenancy/directory";
-import { ownerAuth } from "./auth";
+import { ownerAuth, say } from "./auth";
 
 const HOUR_S = 3600;
 const cache = new Map<string, { at: number; body: unknown }>();
@@ -12,8 +12,8 @@ const MAX_DAYS = 366;
 // worked out inside that dealer's own store), the range, and an hour's cache per dealer and range, so the owner's program never slows a dealer's.
 // shortcut: the cache is per Worker instance, so each instance answers once an hour; fine for a read every few hours.
 export async function ownerGet(req: Request, name: string, build: (r: { from: string; to: string; money: boolean }) => Promise<unknown>): Promise<Response> {
-  const auth = ownerAuth(req);
-  if (!auth.ok) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" } });
+  const auth = await ownerAuth(req);
+  if (!auth.ok) return say(auth.status);
   const q = new URL(req.url).searchParams;
   const dealer = q.get("dealer") ?? "";
   if (!/^[a-z0-9-]{1,64}$/.test(dealer)) return Response.json({ error: "dealer is required: an id from /api/owner/v1/dealers" }, { status: 400, headers: { "Cache-Control": "no-store" } });
@@ -36,7 +36,8 @@ export async function ownerGet(req: Request, name: string, build: (r: { from: st
 
 // Every dealer the app serves, so the owner's program knows which ids to ask about. Ids and names only.
 export async function ownerDealers(req: Request): Promise<Response> {
-  if (!ownerAuth(req).ok) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" } });
+  const auth = await ownerAuth(req);
+  if (!auth.ok) return say(auth.status);
   const dealers = (await listDealers()).map((d) => ({ id: d.id, name: d.name, status: d.status, demo: d.demo }));
   return Response.json({ version: 1, dealers }, { headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" } });
 }

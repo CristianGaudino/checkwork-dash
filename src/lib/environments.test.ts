@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { assertDemo, dealerBindings, deployPhases, readWrangler, target } from "../../scripts/dealers.mjs";
+import { assertDemo, dealerBindings, deployPhases, readWrangler, scriptFlags, target } from "../../scripts/dealers.mjs";
 import { assertLive } from "../../scripts/live-version.mjs";
 
 // The two environments (wrangler.jsonc): dev is the top level and the default, production only with --env production.
@@ -53,6 +53,12 @@ describe("the scripts' environment", () => {
     expect(at(["--local"]).args).toEqual(["--local", "--env="]);
   });
 
+  it("hands the other scripts its own flags, not wrangler's --env=", () => {
+    expect(scriptFlags(at(["--local"]))).toEqual(["--local"]);
+    expect(scriptFlags(at(["--remote", "--env", "production"]))).toEqual(["--remote", "--env", "production"]);
+    for (const argv of [["--local"], ["--remote", "--env", "production"]]) expect(scriptFlags(at(scriptFlags(at(argv))))).toEqual(scriptFlags(at(argv)));
+  });
+
   it("keeps the positionals apart from --env's value", () => {
     const t = target(["--env", "production", "example-motors", "Example Motors", "--remote", "--demo"], { demo: { type: "boolean" } }, cfg, {} as NodeJS.ProcessEnv);
     expect(t.positionals).toEqual(["example-motors", "Example Motors"]);
@@ -97,6 +103,10 @@ describe("wrangler.jsonc keeps dev and production apart", () => {
     expect(dealerBindings(prod).map((b: string) => `checkwork-dealer-${b.slice(3).toLowerCase().replaceAll("_", "-")}`)).toEqual(dealerBindings(prod).map((b: string) => dbName(prod, b)));
     expect(list(cfg, "r2_buckets", "bucket_name")).toEqual(["checkwork-dash-dev-files"]);
     expect(list(prod, "r2_buckets", "bucket_name")).toEqual(["checkwork-dash-files"]);
+    // The jobs queue and its dead letter queue (#273): each environment's own, and the binding the same name in both.
+    const queues = (c: typeof cfg) => ({ producers: c.queues.producers, consumers: c.queues.consumers.map((q: Record<string, unknown>) => [q.queue, q.dead_letter_queue]) });
+    expect(queues(cfg)).toEqual({ producers: [{ binding: "JOBS", queue: "checkwork-dev-jobs" }], consumers: [["checkwork-dev-jobs", "checkwork-dev-jobs-dlq"], ["checkwork-dev-jobs-dlq", undefined]] });
+    expect(queues(prod)).toEqual({ producers: [{ binding: "JOBS", queue: "checkwork-jobs" }], consumers: [["checkwork-jobs", "checkwork-jobs-dlq"], ["checkwork-jobs-dlq", undefined]] });
   });
 
   it("reaches production from npm only through a :prod script", () => {

@@ -21,7 +21,7 @@ test("write a post with AI, adjust it, undo, and edit it: it is marked as AI and
   await page.getByRole("button", { name: "Write with AI" }).click();
   await expect(page.getByText("AI draft", { exact: true })).toBeVisible();
   const first = await text(page).inputValue();
-  expect(first).toMatch(/^Just in: /);
+  expect(first).toMatch(/^(Just in|Price drop): /); // Price drop for a reduced car (#301)
   expect(first).not.toMatch(/[—–]/);
   await page.getByRole("button", { name: "Shorter" }).click();
   await expect(text(page)).not.toHaveValue(first);
@@ -58,32 +58,56 @@ test("make a story from a car: pick the layout, see it drawn on the photo, and p
   await expect(preview).toContainText("Price drop");
   await expect(preview).toContainText("See it");
   await page.getByRole("button", { name: "Post now", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Post published."); // a story goes out through the API like a feed post
+  await expect(page.getByTestId("toast")).toContainText("Post published."); // a story goes out through the API like a feed post
   await expect.poll(posted).toBeGreaterThan(before);
 });
 
-test("a TikTok has no story", async ({ page }) => {
+// TikTok is video: one video, never photos. On the demo it goes out simulated like Facebook and Instagram; only with a dealer's real
+// TikTok account is it held until TikTok approves us (src/lib/admin/publishers.test.ts).
+// The test browser cannot read an MP4's length, so it is told one: the server checks the file's bytes and that length (media-rules).
+const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypisom"), Buffer.alloc(12)]);
+const videoLength = () =>
+  Object.defineProperty(HTMLMediaElement.prototype, "src", {
+    set(v: string) {
+      this.setAttribute("src", v);
+      if (v.startsWith("blob:")) setTimeout(() => (Object.defineProperty(this, "duration", { value: 12 }), this.onloadedmetadata?.(new Event("loadedmetadata"))));
+    },
+    get() {
+      return this.getAttribute("src") ?? "";
+    },
+  });
+test("a TikTok post is one video: no photos and no story, a video from this device, and it goes out like the others", async ({ page }) => {
+  await page.addInitScript(videoLength);
+  await page.goto("/marketing");
+  const posted = () => page.getByRole("listitem").filter({ hasText: "TikTok reel or video" }).filter({ hasText: /saw it/ }).count();
+  const before = await posted();
   await startPost(page);
   await page.getByRole("radio", { name: "Story" }).click();
-  await page.getByRole("radio", { name: "TikTok" }).click();
-  await expect(page.getByRole("radio", { name: "Story" })).toHaveCount(0);
-  await expect(page.getByRole("radio", { name: "Post", exact: true })).toBeChecked();
+  await page.getByRole("checkbox", { name: "TikTok" }).click();
+  await expect(page.getByRole("radio")).toHaveCount(1);
+  await expect(page.getByRole("radio", { name: "Reel or video" })).toBeChecked();
+  await next(page);
+  await expect(page.getByText("Tap to pick")).toHaveCount(0); // no photos
+  await expect(page.getByText("Video, up to 90 seconds")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Next", exact: true })).toBeDisabled(); // not without its video
+  const name = `walkaround-${Date.now()}.mp4`;
+  await page.getByLabel("Add a video from this device").setInputFiles({ name, mimeType: "video/mp4", buffer: MP4 });
+  await expect(page.getByRole("radio", { name })).toBeChecked();
+  await next(page);
+  await expect(page.locator("[data-preview=reel] video")).toHaveCount(1);
+  await expect(page.getByText(/approves us/)).toHaveCount(0); // simulated on the demo, as Facebook and Instagram are
+  await expect(page.getByText("Also run it as an ad")).toHaveCount(0);
+  await page.getByRole("button", { name: "Post now", exact: true }).click();
+  await expect(page.getByTestId("toast")).toContainText("Post published.");
+  await expect.poll(posted).toBeGreaterThan(before);
 });
 
-// TikTok keeps an unaudited app's posts private, so a TikTok post is saved and held until TikTok approves us (PUBLISH_MODE), and says so.
-test("a TikTok post is held until TikTok approves us, and says so", async ({ page }) => {
-  await page.goto("/marketing");
-  const held = () => page.getByRole("listitem").filter({ hasText: "TikTok post" }).filter({ hasText: "Waiting for TikTok" }).count();
-  const before = await held();
-  await startPost(page);
-  await page.getByRole("radio", { name: "TikTok" }).click();
-  await next(page);
-  await next(page);
-  await expect(page.getByText("It is saved and goes out once TikTok approves us.")).toBeVisible();
-  await page.getByRole("button", { name: "Post now", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Saved. It goes out once TikTok approves us.");
-  await expect.poll(held).toBeGreaterThan(before);
-  await expect(page.getByText(/your phone/)).toHaveCount(0);
+// Settings, Services lists TikTok as it does Facebook and Instagram, connected on the demo with its made-up account.
+test("TikTok is a service in Settings like Facebook and Instagram", async ({ page }) => {
+  await page.goto("/settings?section=services");
+  const row = page.getByRole("row").filter({ hasText: "TikTok posting" });
+  await expect(row).toContainText("Connected");
+  await expect(page.getByRole("row").filter({ hasText: "Facebook and Instagram posting" })).toContainText("Connected");
 });
 
 test("upload a photo to the media library, tag it to a car, and use it in a carousel; the server refuses a file that is not a photo", async ({ page }) => {
@@ -109,7 +133,7 @@ test("a post that goes out shows on the calendar's week, and the week can move",
   await expect(text(page)).not.toHaveValue("");
   await next(page);
   await page.getByRole("button", { name: "Post now", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Post published");
+  await expect(page.getByTestId("toast")).toContainText("Post published");
   await page.goto("/marketing?tab=calendar");
   const week = page.getByRole("region", { name: "Week" });
   await expect(week.locator("[data-calendar-item]").first()).toBeVisible();
