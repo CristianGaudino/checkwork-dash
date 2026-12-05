@@ -64,6 +64,11 @@ export function databaseName(t, binding) {
   if (!name) throw new Error(`${binding} is not bound in ${t.env} (wrangler.jsonc)`);
   return name;
 }
+// t's environment as the other scripts take it (t.args holds --env= for wrangler, which target refuses).
+export const scriptFlags = (t) => [t.values.remote ? "--remote" : "--local", ...(t.env === "production" ? ["--env", "production"] : [])];
+// The directory's migrations, as a deploy applies them (with the Time Travel bookmark on --remote). Onboarding writes columns a migration
+// adds (members.name, 0004), and production gets its migrations only on a release; they only add things, so applying them early is safe.
+export const migrateDirectory = (t) => execFileSync(process.execPath, [fileURLToPath(new URL("migrate-dealers.mjs", import.meta.url)), "--directory", ...scriptFlags(t)], { stdio: "inherit" });
 export const announce = (t, binding) => console.log(`\n${t.env}${t.values.local ? " (local)" : ""}: ${databaseName(t, binding)}`);
 
 // The stock seed is made-up cars: for a dealer the directory marks as a demo only. `rows` is what the directory returned for that id.

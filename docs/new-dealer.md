@@ -108,7 +108,8 @@ One JSON file per dealer, kept **outside the repo** (it is the dealer's, and the
 4. **Uploads the logo** to the dealer's part of the photo bucket (`dealers/<id>/brand/`, its name the file's hash), and sets the
    profile's `logo` to `/logo-files/brand/...`, which serves the open dealer's logo. **Never commit a dealer's logo**: `public/brand/` is
    Checkwork's own. A dealer with an older `/brand/<id>/` logo path keeps working until it is moved.
-5. **Adds the dealer to the directory**, paused and not a demo, with its profile (the rows `add-dealer.mjs` writes). A dealer there
+5. **Adds the dealer to the directory**, after applying the directory migrations (`drizzle-directory/`, as a deploy does: production
+   gets them only on a release, and the staff rows need `0004`), paused and not a demo, with its profile (the rows `add-dealer.mjs` writes). A dealer there
    already is left as it is: change its profile as below.
 6. **Adds the first staff**. One there already keeps their role.
 7. **Marks the dealer active once its binding is live.** It asks wrangler which versions the environment's Worker serves

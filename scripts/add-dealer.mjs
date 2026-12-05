@@ -1,5 +1,6 @@
-// Adds a dealer to the directory with its first owner, after applying the dealer migrations to its database (docs/new-dealer.md has the
-// steps before this: create the database, bind it in wrangler.jsonc). The owner then adds the rest of the team in Settings, Team.
+// Adds a dealer to the directory with its first owner, after applying the dealer migrations to its database and the directory's
+// (docs/new-dealer.md has the steps before this: create the database, bind it in wrangler.jsonc). The owner then adds the rest of the
+// team in Settings, Team.
 // For a new paying dealer, scripts/onboard.mjs does this and the other steps, with the same rows (dealerSql).
 // Dev unless --env production (scripts/dealers.mjs, target): a dealer is added in each environment on its own.
 // Usage: node scripts/add-dealer.mjs <dealer-id> "<Dealer name>" <owner email> --remote|--local [--env production] [--demo] [--profile=<file.json>]
@@ -7,7 +8,7 @@
 //   --profile: the dealer's facts, plan, stock source and rules (src/lib/tenancy/profile.ts). Without it: the plain defaults (the
 //   dashboard plan, stock kept here), or the demo business for --demo. Change it later with scripts/dealer-profile.mjs.
 // Prints nothing personal beyond what you typed. Safe to run again: an existing dealer or member is left as it is.
-import { DEALER_ID, announce, bindingOf, dealerSql, readProfile, runDirectorySql, target, wrangler } from "./dealers.mjs";
+import { DEALER_ID, announce, bindingOf, dealerSql, migrateDirectory, readProfile, runDirectorySql, target, wrangler } from "./dealers.mjs";
 
 const t = target(process.argv.slice(2), { demo: { type: "boolean" }, profile: { type: "string" } });
 const [id, name, email] = t.positionals;
@@ -22,6 +23,7 @@ announce(t, binding); // throws when the binding is not in this environment: bin
 wrangler("d1", "migrations", "apply", binding, ...t.args);
 
 const people = [[email.trim().toLowerCase(), "Owner"], ...(demo ? [["aoife@example.com", "Owner"], ["conor@example.com", "Sales"], ["niamh@example.com", "Finance"], ["ciara@example.com", "Manager"]] : [])];
+migrateDirectory(t); // the rows name members.name (0004), which production has only after a release
 announce(t, "DIRECTORY");
 runDirectorySql(dealerSql({ id, name: name.trim(), demo, profile, people }), t.args);
 console.log(`\n${name.trim()} (${id}) is in the ${t.env} directory, on ${binding}, with its owner.`);

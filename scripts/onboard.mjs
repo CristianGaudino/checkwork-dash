@@ -12,7 +12,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import {
   LOGO_ROUTE, LOGO_TYPES, addBinding, announce, bindingEntry, bindingOf, checkOnboarding, dealerDatabaseName, dealerSql, directoryRows,
-  isInside, liveHasBinding, logoKey, membersSql, readWrangler, runDirectorySql, sqlText as q, target, wrangler, wranglerQuiet,
+  isInside, liveHasBinding, logoKey, membersSql, migrateDirectory, readWrangler, runDirectorySql, sqlText as q, target, wrangler, wranglerQuiet,
 } from "./dealers.mjs";
 
 const t = target(process.argv.slice(2), { write: { type: "boolean" }, "dry-run": { type: "boolean" } });
@@ -117,6 +117,9 @@ else {
 
 // 5 and 6. The directory: the dealer with its profile, then its first staff. What is there already is left as it is.
 step(5, "The dealer in the directory");
+// The rows name columns a directory migration adds (members.name, 0004), which production has only after a release.
+if (dry) say("Would apply drizzle-directory/ first (wrangler skips any already applied).");
+else migrateDirectory(t);
 const profile = JSON.stringify(logo ? { ...o.profile, logo } : o.profile);
 let sql = "";
 const [row] = dry ? [] : directoryRows(`SELECT id, status FROM dealers WHERE id = ${q(o.id)};`, t.args);
