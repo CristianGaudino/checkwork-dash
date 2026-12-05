@@ -36,7 +36,7 @@ export async function GET(req: Request) {
           ["Cost (€)", (c) => costs.get(c.id)?.purchase],
           ["Prep (€)", (c) => costs.get(c.id)?.prep],
           ["Warranty repairs (€)", (c) => costs.get(c.id)?.claims],
-          ["Margin (€)", (c) => (costs.has(c.id) && marginPrice(c, sales) ? marginPrice(c, sales) - costs.get(c.id)!.total : "")],
+          ["Margin, VAT included (€)", (c) => (costs.has(c.id) && marginPrice(c, sales) ? marginPrice(c, sales) - costs.get(c.id)!.total : "")],
         ] as CsvColumn<Car>[])
       : []),
   ];

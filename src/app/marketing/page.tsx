@@ -19,6 +19,7 @@ import { adminCars } from "@/lib/admin/stock-admin";
 import { carName } from "@/lib/stock/format";
 import { deleteAdAction, deleteMediaAction, deletePostAction, startAdAction } from "./actions";
 import { BrandIcon } from "@/components/admin/BrandIcon";
+import { NoticeToast } from "@/components/admin/NoticeToast";
 
 export const metadata = { title: "Marketing" };
 
@@ -33,6 +34,13 @@ const NOTICES: Record<string, { tone: "good" | "warn"; text: string }> = {
   "post-held": { tone: "good", text: "Saved. It goes out once TikTok approves us." },
   "published-ad": { tone: "good", text: "Post published and ad started." },
   "published-ad-draft": { tone: "warn", text: "Post published. The ad is saved as a draft because ads are not connected." },
+  // One post on Facebook and one on Instagram, from one composer.
+  "both-post-draft": { tone: "good", text: "Drafts saved." },
+  "both-draft-ad": { tone: "good", text: "Drafts and ad draft saved." },
+  "both-post-scheduled": { tone: "good", text: "Posts scheduled." },
+  "both-post-published": { tone: "good", text: "Posts published." },
+  "both-published-ad": { tone: "good", text: "Posts published and ad started." },
+  "both-published-ad-draft": { tone: "warn", text: "Posts published. The ad is saved as a draft because ads are not connected." },
   "ad-started": { tone: "good", text: "Ad started." },
   deleted: { tone: "good", text: "Deleted." },
   invalid: { tone: "warn", text: "That did not go through. Check the details and try again." },
@@ -43,6 +51,9 @@ const NOTICES: Record<string, { tone: "good" | "warn"; text: string }> = {
   "social-not-installed": { tone: "warn", text: "Posting is not switched on yet. Nothing was posted." },
   "ads-not-installed": { tone: "warn", text: "Ads are not switched on yet. Nothing was started." },
 };
+
+// A calendar cell's words: wrapped (a long word breaks), two lines, whole on hover or focus.
+const CELL = "line-clamp-2 min-w-0 break-words group-hover:line-clamp-none group-focus-within:line-clamp-none";
 
 const PENDING = new Set(["draft", "scheduled"]);
 const today = () => Date.now(); // lint: a page may not call Date.now directly
@@ -83,9 +94,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
           </Link>
         }
       />
-      {notice && (
-        <Notice tone={notice.tone}>{notice.text}</Notice>
-      )}
+      {/* What went through is said in the toast; what did not stays in view until it is read. */}
+      {notice?.tone === "good" && <NoticeToast text={notice.text} params={["notice"]} />}
+      {notice?.tone === "warn" && <Notice tone="warn">{notice.text}</Notice>}
       <Suspense fallback={<MarketingBones tab={tab} />}>
         <Fresh className="flex flex-col gap-6">
           <Marketing sp={sp} tab={tab} />
@@ -153,9 +164,12 @@ async function Marketing({ sp, tab }: { sp: Params; tab: string }) {
   const since = today() - 30 * DAY;
   // What really went out: a post held until the network approves us (TikTok) has not gone out, so it is not counted.
   const recent = posts.filter((p) => p.status === "posted" && !prepared(p) && (p.postedAt ?? p.createdAt) >= since);
-  const seen = recent.reduce((n, p) => n + (p.reach ?? 0), 0);
-  const clicks = recent.reduce((n, p) => n + (p.clicks ?? 0), 0);
-  const adLeads = ads.filter((a) => (a.startedAt ?? a.createdAt) >= since).reduce((n, a) => n + a.leads, 0);
+  // The ads that ran in the period, with the posts: each figure is the sum of the rows' own "saw it" and "clicks", so no single post or ad
+  // ever shows more than the total (#296).
+  const recentAds = ads.filter((a) => a.status !== "draft" && (a.startedAt ?? a.createdAt) >= since);
+  const seen = recent.reduce((n, p) => n + (p.reach ?? 0), 0) + recentAds.reduce((n, a) => n + a.impressions, 0);
+  const clicks = recent.reduce((n, p) => n + (p.clicks ?? 0), 0) + recentAds.reduce((n, a) => n + a.clicks, 0);
+  const adLeads = recentAds.reduce((n, a) => n + a.leads, 0);
 
   return (
     <>
@@ -229,11 +243,11 @@ async function Marketing({ sp, tab }: { sp: Params; tab: string }) {
           {/* How the posts did, after what needs doing: the few numbers a dealer asks about. One plain row of figures on a laptop, not tiles
               that look like the filters; on a phone one line, so the list is not pushed a screen down. */}
           <p className="text-meta text-text-2 sm:hidden">
-            Last 30 days: {fmtCompact(recent.length)} posted, {fmtCompact(seen)} saw them, {fmtCompact(clicks)} {clicks === 1 ? "click" : "clicks"}, {fmtCompact(adLeads)} {adLeads === 1 ? "lead" : "leads"} from ads
+            Last 30 days: {fmtCompact(recent.length)} posted, {fmtCompact(seen)} saw your posts and ads, {fmtCompact(clicks)} {clicks === 1 ? "click" : "clicks"}, {fmtCompact(adLeads)} {adLeads === 1 ? "lead" : "leads"} from ads
           </p>
           <Panel plain title="Last 30 days" className="max-sm:hidden">
             <dl className="flex flex-wrap gap-x-10 gap-y-3">
-              {([[recent.length, "Posted"], [seen, "Saw them"], [clicks, "Clicks to your site"], [adLeads, "Leads from ads"]] as const).map(([n, label]) => (
+              {([[recent.length, "Posted"], [seen, "Saw your posts and ads"], [clicks, "Clicks to your site"], [adLeads, "Leads from ads"]] as const).map(([n, label]) => (
                 <div key={label} className="flex flex-col">
                   <dt className="order-2 text-meta text-text-2">{label}</dt>
                   <dd className="text-heading font-semibold tabular-nums">{fmtCompact(n)}</dd>
@@ -243,9 +257,9 @@ async function Marketing({ sp, tab }: { sp: Params; tab: string }) {
           </Panel>
 
           <TableToolbar filters={filters} />
-          {/* What went out and how it did. Drafts and scheduled posts are in Waiting on you, unless the filter asks for them. No title: the
-              tab above already says Posts and ads. */}
-          <Panel>
+          {/* What went out and how it did. Drafts and scheduled posts are in Waiting on you, unless the filter asks for them. Its count and
+              Waiting on you's add up to the tab's Posts and ads (#241); a status filter may ask for drafts, so then it has no title. */}
+          <Panel title={sp.status ? undefined : "Went out"} count={sp.status ? undefined : paged.total}>
             {paged.total === 0 ? (
               <EmptyState
                 title={sp.show || sp.status ? "Nothing matches" : "Nothing posted yet"}
@@ -364,9 +378,11 @@ function Calendar({ posts, ads, week }: { posts: Awaited<ReturnType<typeof posts
             ) : (
               <ul className="flex flex-col gap-2">
                 {items[d].map((i) => (
-                  <li key={i.id} data-calendar-item className="relative flex min-w-0 flex-col gap-0.5 rounded-control bg-row-alt p-2 transition-colors has-[>a:hover]:bg-surface">
-                    <span className="flex min-w-0 items-center gap-1.5 text-meta font-medium"><BrandIcon name={i.title} /><span className="truncate">{i.title}</span></span>
-                    {i.sub && <span className="truncate text-meta text-text-2">{i.sub}</span>}
+                  <li key={i.id} data-calendar-item title={[i.title, i.sub].filter(Boolean).join(", ")} className="group relative flex min-w-0 flex-col gap-0.5 rounded-control bg-row-alt p-2 transition-colors has-[>a:hover]:bg-surface">
+                    {/* Seven days across: the network's mark and the kind (Post, Story), the full name on hover. The car wraps to two lines and
+                        shows whole on hover or focus (#301), never a bare cut. */}
+                    <span className="flex min-w-0 items-start gap-1.5 text-meta font-medium"><BrandIcon name={i.title} className="mt-0.5 size-4" /><span className={CELL}><span className="wide:hidden">{i.title}</span><span className="narrow:hidden">{i.short}</span></span></span>
+                    {i.sub && <span className={`${CELL} text-meta text-text-2`}>{i.sub}</span>}
                     <span className="text-meta text-text-2">{new Date(i.at).toLocaleTimeString("en-IE", { hour: "2-digit", minute: "2-digit", timeZone: TIME_ZONE })} · {i.heldBy && i.status === "posted" ? `Waiting for ${i.heldBy}` : STATUS[i.status].label}</span>
                     {/* A post opens: its edit page while it is scheduled, how it did once it went out. An ad has no page of its own. */}
                     {i.kind === "post" && <Link href={`/marketing/posts/${i.id}`} aria-label={[i.title, i.sub].filter(Boolean).join(", ")} className="absolute inset-0 rounded-control" />}

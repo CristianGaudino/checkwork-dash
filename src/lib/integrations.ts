@@ -27,7 +27,7 @@ export type Integration = {
 
 export const INTEGRATIONS: readonly Integration[] = [
   // The place is the dealer's (their profile's placeId); the key is ours.
-  { id: "reviews", name: "Google reviews", purpose: "Shows your Google reviews on your website.", env: ["GOOGLE_PLACES_API_KEY"], where: "Google Cloud console, Places API" },
+  { id: "reviews", demoAccount: "{name} on Google", name: "Google reviews", purpose: "Shows your Google reviews on your website.", env: ["GOOGLE_PLACES_API_KEY"], where: "Google Cloud console, Places API" },
   { id: "social", perDealer: { META_PAGE_ID: "Facebook page id", META_PAGE_ACCESS_TOKEN: "Page access token", META_INSTAGRAM_ID: "Instagram account id" }, demoAccount: "@{handle}", name: "Facebook and Instagram posting", purpose: "Posts what you write in Marketing.", env: ["META_PAGE_ID", "META_PAGE_ACCESS_TOKEN", "META_INSTAGRAM_ID"], where: "Meta for developers, a page access token" },
   { id: "ads", perDealer: { META_AD_ACCOUNT_ID: "Meta ad account id", GOOGLE_ADS_CUSTOMER_ID: "Google Ads customer id" }, demoAccount: "{name} ad account", name: "Ads (Meta and Google)", purpose: "Runs the ads you make in Marketing, and shows how they do.", env: ["META_AD_ACCOUNT_ID", "GOOGLE_ADS_CUSTOMER_ID", "GOOGLE_ADS_DEVELOPER_TOKEN"], where: "Meta Ads Manager and Google Ads API centre" },
   { id: "newsletter", perDealer: { NEWSLETTER_FROM_EMAIL: "Sending address" }, demoAccount: "news@{handle}.example", name: "Stock alert emails", purpose: "Sends your stock alerts.", env: ["NEWSLETTER_API_KEY", "NEWSLETTER_FROM_EMAIL", "UNSUBSCRIBE_SECRET"], where: "The email sending provider, a verified sending domain, and a random secret for the unsubscribe links" },
@@ -68,9 +68,11 @@ export const isConnected = async (id: IntegrationId) => {
 };
 
 export type Mode = "live" | "simulated" | "off";
-// Only the outward services (and the registration lookup, DoneDeal stock, review replies and AI writing) are simulated. Lead email and reviews
-// always show their true state, and Website shows its sample figures only while simulating (src/lib/admin/website-figures.ts).
-const SIMULATABLE: readonly IntegrationId[] = ["social", "ads", "newsletter", "reglookup", "donedeal", "gbp", "whatsapp", "ai"];
+// Only the outward services (and the registration lookup, DoneDeal stock, Google reviews and their replies, and AI writing) are simulated:
+// the two Google review services together, so Settings never shows one connected beside the other not (#302). Lead email always shows its
+// true state, and Website shows its sample figures only while simulating (src/lib/admin/website-figures.ts). Only Settings reads the reviews
+// mode: the reviews themselves come from the Places key alone (src/lib/reviews).
+const SIMULATABLE: readonly IntegrationId[] = ["social", "ads", "newsletter", "reglookup", "donedeal", "reviews", "gbp", "whatsapp", "ai"];
 // The exception is AI writing on a demo dealer: with its key set it is real Claude (owner, 2026-11-22; the demo's spend is bounded by the usage caps),
 // and without one (next dev, tests, E2E) it is the mock.
 export const modeOf = async (id: IntegrationId): Promise<Mode> =>

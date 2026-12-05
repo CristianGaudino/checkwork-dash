@@ -1,16 +1,18 @@
 import { hmacKey } from "./cron";
 import { appUrl } from "./site";
 
-// Signed unsubscribe links for stock alerts (#70). No server-only and no "@/" imports: the E2E run builds a link with it too.
+// Signed unsubscribe links for stock alerts (#70) and for a buyer's review ask and NCT and service reminders (#280). No server-only and no "@/" imports: the E2E run builds a link with it too.
 // A link names the dealer (so the right store opens), the kind and the record, and carries an HMAC-SHA256 of those three with
 // UNSUBSCRIBE_SECRET. It holds no email address. Anyone with the link can stop that one alert, nothing more. Every stock alert email
-// carries it in the body and the List-Unsubscribe headers (unsubscribeParts); never send one without them.
-export type UnsubKind = "alert"; // the newsletter's kind went with it (#149): its old links are no longer valid
+// carries it in the body and the List-Unsubscribe headers (unsubscribeParts); never send one without them. "buyer" names a customer: the link
+// stops every marketing message to them and puts them on the dealer's do-not-contact list (src/lib/admin/do-not-contact.ts).
+export const UNSUB_KINDS = ["alert", "buyer"] as const; // the newsletter's kind went with it (#149): its old links are no longer valid
+export type UnsubKind = (typeof UNSUB_KINDS)[number];
 export const UNSUB_PATH = "/api/site/unsubscribe";
 export const ONE_CLICK = "List-Unsubscribe=One-Click"; // RFC 8058 section 3.1: the body of the mail provider's POST
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/; // also keeps "\n" out of what is signed, so two different triples never sign the same bytes
-export const validParts = (d: string, k: string, id: string) => ID.test(d) && k === "alert" && ID.test(id);
+export const validParts = (d: string, k: string, id: string) => ID.test(d) && (UNSUB_KINDS as readonly string[]).includes(k) && ID.test(id);
 
 const enc = new TextEncoder();
 const data = (d: string, k: string, id: string) => enc.encode(`unsubscribe\n${d}\n${k}\n${id}`);

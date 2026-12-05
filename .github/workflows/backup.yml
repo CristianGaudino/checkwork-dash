@@ -1,0 +1,50 @@
+name: Backup (D1 exports)
+
+# Nightly: exports the directory and every dealer database of dev and of production to that environment's private backup bucket
+# (scripts/backup.mjs, docs/backups.md). The exports hold personal data and the repo is public, so they never become artifacts or
+# appear in the log: they go straight from wrangler to R2. Off until the owner creates the buckets and sets the repo variable BACKUPS
+# to on (docs/backups.md, "Turning backups on"). Run by hand from the Actions tab for one environment, also while it is off.
+on:
+  schedule:
+    # 02:43 UTC: before the 03:17 purge and the busy hours. An export can hold up a large database while it runs.
+    - cron: '43 2 * * *'
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Which environment to back up'
+        required: true
+        default: dev
+        type: choice
+        options: [dev, production]
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    # From main only (the secrets), and on schedule only once turned on
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.BACKUPS == 'on')
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.environment) || '["dev","production"]') }}
+    # One backup of an environment at a time; a deploy has its own group and is never held up or cancelled by a backup
+    concurrency:
+      group: backup-${{ matrix.environment }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      WRANGLER_SEND_METRICS: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Back up ${{ matrix.environment }}
+        run: node scripts/backup.mjs ${{ matrix.environment == 'production' && '--env production' || '' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

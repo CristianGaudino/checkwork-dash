@@ -46,6 +46,19 @@ describe("buildFacts for a lead reply", () => {
   });
 });
 
+describe("buildFacts for a reply to a form with taps only (#298)", () => {
+  it("gives what they picked and the cars they opened, so the draft has something to answer", async () => {
+    const seeded = (await leadsStore.list()).find((l) => l.journey && l.journey.cars.length > 1)!;
+    await leadsStore.put({ ...seeded, id: "lead-tapped", type: "general", message: "", details: undefined, carSlug: undefined, carTitle: undefined, topic: "buying", answers: { timing: "this-week", hasTradeIn: "yes" } });
+    const f = (await buildFacts({ task: "leadReply", leadId: "lead-tapped" }, "D", ""))!.facts as import("./tasks").FactsOf["leadReply"];
+    expect(f.message).toBe("");
+    expect(f.kind).toBe("Buying"); // the topic, where the type alone says "Message"
+    expect(f.tags).toEqual(["This week", "Trade-in"]);
+    expect(f.viewed!.length).toBeGreaterThan(0);
+    expect(JSON.stringify(f)).not.toContain(seeded.email);
+  });
+});
+
 describe("buildFacts for Prepare me", () => {
   it("carries the lead's cut message and fixed words only: no name, no contacts, no other free text", async () => {
     const { adminCars } = await import("@/lib/admin/stock-admin");

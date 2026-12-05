@@ -14,14 +14,15 @@ test("the owner sees their plan, its allowance and pay as you go, and opens a bi
   const bill = page.getByRole("region", { name: "This month's bill" });
   await expect(bill.getByRole("term").filter({ hasText: /^Website \+ Dashboard plan$/ })).toBeVisible();
   await expect(bill.getByRole("definition").filter({ hasText: /^€249$/ })).toBeVisible();
-  await expect(bill.getByText("Pay as you go, by month end")).toBeVisible();
+  // An estimate, said as one, with what is spent so far under it (#296).
+  await expect(bill.getByText("Pay as you go, estimate by month end")).toContainText(/€[\d.]+ spent so far/);
   await expect(bill).toContainText("no setup fee");
   for (const old of ["Social and ads plan", "Ask us to add", "Add to my plan"]) await expect(page.getByText(old)).toHaveCount(0);
   await expect(page.getByText("Estimate").first()).toBeVisible();
   // Pay as you go: each paid service with what the plan includes; no AI writing price, no alerts.
   const payg = page.getByRole("region", { name: "Pay as you go" });
   await expect(payg.getByRole("row").filter({ hasText: "Registration lookup" })).toContainText("100 lookups included a month");
-  await expect(payg.getByRole("row").filter({ hasText: "WhatsApp" })).toContainText("500 alerts included a month");
+  await expect(payg.getByRole("row").filter({ hasText: "WhatsApp" })).toContainText(/messages, \d+ paid, 500 alerts included a month/); // replies are paid, so the cost beside it is explained
   await expect(payg.getByRole("row").filter({ hasText: "History check" })).not.toContainText("included");
   await expect(payg.getByRole("row").filter({ hasText: "AI writing" })).toHaveCount(0);
   await expect(page.getByText("80%")).toHaveCount(0);

@@ -59,5 +59,7 @@ describe("itemise", () => {
 describe("dates", () => {
   it("bills on the first of next month", () => {
     expect(nextBillDate(new Date("2026-12-31T10:00:00Z"))).toBe("1 January 2027");
+    expect(nextBillDate(new Date("2026-06-30T23:30:00Z"))).toBe("1 August 2026"); // 00:30 on 1 July in Ireland (#290)
+    expect(nextBillDate(new Date("2026-12-31T23:30:00Z"))).toBe("1 January 2027"); // winter: still 31 December
   });
 });

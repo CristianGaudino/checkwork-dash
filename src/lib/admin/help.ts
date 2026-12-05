@@ -1,14 +1,16 @@
 import "server-only";
 import { DAY, HOUR } from "@/lib/time";
-import { dealerBucket } from "@/lib/tenancy/current";
+import { appUrl, SUPPORT_EMAIL } from "@/lib/site";
+import { currentDealer, dealerBucket } from "@/lib/tenancy/current";
+import { sendTo } from "@/lib/leads/mail";
 import { sniffImage } from "@/lib/leads/photos";
 import { defineCollection } from "./docs";
 import { newId } from "./ids";
 import { notify } from "./notifications";
 import { SCREENSHOT_MAX_BYTES, type HelpStatus, type HelpType } from "./help-rules";
 
-// What the team sends us from the dashboard, and our replies (#182). One record each. On a real site a request is also emailed to us and
-// passed to the owner's program (#174, #62); on the demo it is only saved, so nothing leaves the site.
+// What the team sends us from the dashboard, and our replies (#182). One record each. At a real dealer a request is also emailed to our
+// support inbox (#288); at a demo dealer it is only saved, so nothing leaves the site.
 export type HelpRequest = {
   id: string;
   type: HelpType | "Add to my plan"; // history: a request sent before #212 may be "Add to my plan", still shown as sent
@@ -46,13 +48,35 @@ export async function storeScreenshot(id: string, file: unknown): Promise<string
   return key;
 }
 
-export async function addRequest(r: Omit<HelpRequest, "id" | "status" | "at">): Promise<HelpRequest> {
+// `email`: the sender's sign-in address, so our reply goes straight to them.
+export async function addRequest(r: Omit<HelpRequest, "id" | "status" | "at">, email = ""): Promise<HelpRequest> {
   const full: HelpRequest = { ...r, id: newId("help"), status: "received", at: Date.now() };
   await helpStore.put(full);
-  // ADAPTER GOES HERE: email the request to support and send it to the owner's program. The demo sends nothing outside.
+  await emailSupport(full, email);
   // The type only, never the message: free text can hold a customer's details, and notices are not erased with them.
   await notify({ kind: "help", text: "Checkwork got your message", detail: r.type, href: "/help", for: r.name });
   return full;
+}
+
+// The request is already saved, so a failed email loses nothing: it is logged by id only (the message can hold anyone's details).
+async function emailSupport(r: HelpRequest, email: string) {
+  const dealer = await currentDealer();
+  if (dealer.demo) return;
+  const text = [
+    `Dealer: ${dealer.name} (${dealer.id})`,
+    `From: ${r.name}${r.role ? `, ${r.role}` : ""}${email ? ` <${email}>` : ""}`,
+    `Type: ${r.type}`,
+    `Page: ${appUrl()}${r.from}`,
+    "",
+    r.message,
+    ...(r.steps ? ["", "What they were doing:", r.steps] : []),
+    ...(r.screenshot ? ["", "A screenshot is kept with the request."] : []),
+  ].join("\n");
+  try {
+    await sendTo([SUPPORT_EMAIL], { subject: `Help: ${r.type}, ${dealer.name}`, text, ...(email && { replyTo: email }) });
+  } catch {
+    console.error(JSON.stringify({ job: "help-email", id: r.id, outcome: "failed" }));
+  }
 }
 
 function seedRequests(): HelpRequest[] {

@@ -33,4 +33,12 @@ describe("defineCollection (memory, no D1 binding)", () => {
     await x.put({ id: "same", n: 1 });
     expect(await y.get("same")).toBeUndefined();
   });
+
+  it("update with a blank makes a missing record, and two changes at once both land (#271)", async () => {
+    const c = defineCollection<{ id: string; lines: number[] }>("t-blank", () => []);
+    const add = (n: number) => c.update("car", async (p) => (await Promise.resolve(), { ...p, lines: [...p.lines, n] }), { id: "car", lines: [] });
+    await Promise.all([add(1), add(2)]);
+    expect((await c.get("car"))!.lines.sort()).toEqual([1, 2]);
+    expect(await c.update("other", (p) => p)).toBeUndefined(); // no blank: nothing made
+  });
 });

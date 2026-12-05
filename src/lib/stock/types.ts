@@ -36,6 +36,9 @@ export interface Photo {
 // against these lengths, so raise them only after looking at the pages.
 export const TEXT_LIMITS: { description: number; variant: number; feature: number } = textLimits;
 
+// A price and the Irish day it took effect (price-history.ts).
+export type PricePoint = { on: string; eur: number };
+
 export interface Car {
   id: string; // stable source listing id, digits only, e.g. "4508173"
   slug: string; // `${makeSlug}-${modelSlug}-${year}-${id}`, unique, a public URL (D-08)
@@ -47,7 +50,8 @@ export interface Car {
   reg?: string; // the registration, upper case, e.g. "191-D-12345". Dashboard only: never public (the site API names its fields).
   year: number;
   priceEur: number; // whole euro, as advertised: see vat for whether VAT is in it
-  wasPriceEur?: number; // the earlier price, when this one is a drop
+  wasPriceEur?: number; // the earlier price, when this one is a drop: the lowest in the 30 days before (price-history.ts), never typed
+  priceHistory?: PricePoint[]; // every price it had, oldest first (#281). Dashboard only: never public (the site API names its fields).
   condition?: Condition;
   vat?: VatStatus;
   mileageKm?: number;
@@ -156,8 +160,13 @@ export interface StockProvider {
 
 // A car stored as new (saved in the minutes of a deploy, or during a rollback to older code) reads as used, as drizzle/0006 made the
 // rest (#188). Every read of a stored car goes through this: the stock engine and the dashboard's own reads (stock-admin.ts).
+// A car stored before its prices were kept (#281) shows no earlier price: nothing says it was the lowest in the 30 days before.
 export function readCar(data: unknown): Car {
-  const car = data as Car;
+  let car = data as Car;
+  if (car.wasPriceEur !== undefined && !car.priceHistory) {
+    car = { ...car };
+    delete car.wasPriceEur;
+  }
   if ((car.condition as string) !== "new") return car;
   const { condition: _, ...used } = car;
   return used;

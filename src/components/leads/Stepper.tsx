@@ -20,31 +20,29 @@ export function useStepFade(step: number) {
   return first === null ? "transition-opacity duration-200 ease-out starting:opacity-0" : "";
 }
 
-// The progress of a stepped form: a row, a numbered dot per step joined by a line. The current step's heading follows (it takes focus when the
-// step changes, so `headingRef` is the form's).
+// The progress of a stepped form: a numbered dot per step joined by a line, each with its name (#300). On a phone the names sit under
+// their dots, in equal columns, so all of them are read at once; from 640px beside them, in a row. The current step's heading follows,
+// for screen readers (it takes focus when the step changes, so `headingRef` is the form's): the names on screen already say it.
 export function Stepper({ titles, step, headingRef }: { titles: string[]; step: number; headingRef: React.Ref<HTMLHeadingElement> }) {
   const last = titles.length - 1;
   return (
     <>
-      <ol aria-label="Progress" className="flex flex-wrap items-center gap-x-2 gap-y-2">
+      <ol aria-label="Progress" className="grid auto-cols-fr grid-flow-col sm:flex sm:flex-wrap sm:items-center sm:gap-2">
         {titles.map((title, i) => (
-          <li key={title} aria-current={i === step ? "step" : undefined} className="flex flex-1 items-center gap-2 last:flex-none">
-            <span className="flex items-center gap-3">
+          <li key={title} aria-current={i === step ? "step" : undefined} className="relative flex min-w-0 flex-col items-center sm:flex-1 sm:flex-row sm:gap-2 sm:last:flex-none">
+            <span className="flex min-w-0 flex-col items-center gap-1.5 px-0.5 text-center sm:flex-row sm:gap-3 sm:px-0 sm:text-left">
               <span className={`flex size-8 shrink-0 items-center justify-center rounded-full text-meta font-semibold transition-colors duration-200 ${i < step ? "bg-accent text-on-accent" : i === step ? "bg-text text-ink" : "bg-hairline text-text-2"}`}>
                 {i < step ? <CheckIcon className="size-4" /> : i + 1}
               </span>
-              <span className={`hidden text-meta sm:block ${i === step ? "font-semibold" : "text-text-2"}`}>{title}</span>
+              <span className={`text-[0.75rem] leading-tight [overflow-wrap:anywhere] sm:text-meta ${i === step ? "font-semibold" : "text-text-2"}`}>{title}</span>
             </span>
-            {i < last && <span aria-hidden="true" className={`h-px flex-1 transition-colors duration-200 ${i < step ? "bg-accent" : "bg-hairline"}`} />}
+            {/* On a phone the line runs from this dot to the next one, across the gap between their columns. */}
+            {i < last && <span aria-hidden="true" className={`h-px transition-colors duration-200 max-sm:absolute max-sm:left-[calc(50%+1.25rem)] max-sm:top-4 max-sm:w-[calc(100%-2.5rem)] sm:flex-1 ${i < step ? "bg-accent" : "bg-hairline"}`} />}
           </li>
         ))}
       </ol>
-      {/* From 640px the row above shows the titles, so the heading is for screen readers there (and still takes focus). */}
-      <h2 ref={headingRef} tabIndex={-1} className="text-heading font-semibold outline-none sm:sr-only">
-        <span className="text-text-2">
-          Step {step + 1} of {titles.length}
-        </span>
-        : {titles[step]}
+      <h2 ref={headingRef} tabIndex={-1} className="sr-only">
+        Step {step + 1} of {titles.length}: {titles[step]}
       </h2>
     </>
   );

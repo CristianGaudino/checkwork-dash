@@ -27,8 +27,11 @@ test("a team member is added, shows in the lead owner choices, and cannot be add
     return page.getByRole("dialog", { name: "Add someone" });
   };
   let add = await open();
+  // Each role says what it can do, under the choice, and their mobile can be added at once (#302).
+  await expect(add.getByText("Leads, test drives, stock and customers, and their own results. No margins.")).toBeVisible();
   await add.locator('input[name="name"]').fill(name);
   await add.locator('input[name="email"]').fill(email);
+  await add.getByRole("textbox", { name: "Mobile phone" }).fill("+353 86 555 0101");
   await add.getByRole("button", { name: "Add", exact: true }).click();
   await expect(add).toBeHidden();
   await expect(page.getByRole("cell", { name })).toBeVisible();
@@ -41,8 +44,8 @@ test("a team member is added, shows in the lead owner choices, and cannot be add
   await page.keyboard.press("Escape");
   await page.goto("/leads");
   await page.getByRole("list", { name: "Leads" }).getByRole("listitem").first().getByRole("link").first().click();
-  await page.getByRole("combobox", { name: "Salesperson" }).click(); // a drop-down of the team (#135)
-  await expect(page.getByRole("option", { name })).toHaveCount(1);
+  await expect(page.getByRole("combobox", { name: "Salesperson" }).getByRole("option", { name })).toHaveCount(1); // a drop-down of the team (#135)
+  await expect(page.getByRole("combobox", { name: "Salesperson" }).getByRole("option", { name: "Niamh Kavanagh" })).toHaveCount(0); // Finance are not given leads (#302)
 });
 
 test("a person's dialog changes their name, phone and notifications, and the list says how they are reached", async ({ page }) => {
@@ -104,6 +107,10 @@ test("the sections are one at a time, in two groups; services say what is connec
   await expect(social).toContainText("Connected");
   await expect(social).toContainText("@checkworkmotors");
   await expect(page.getByRole("row", { name: /Lead email/ })).toContainText("Not connected");
+  // Each service once (#302): WhatsApp has its own panel, not a row too; Google reviews read as their replies do.
+  await expect(page.getByRole("row", { name: /WhatsApp/ })).toHaveCount(0);
+  await expect(page.getByRole("row", { name: /^Google reviews/ })).toContainText("Connected");
+  await expect(page.getByRole("row", { name: /Google review replies/ })).toContainText("Connected");
   // WhatsApp's own panel: the number, connected, this month's messages (#142).
   const wa = page.getByRole("region", { name: "WhatsApp", exact: true });
   await expect(wa).toContainText("Checkwork Motors on WhatsApp");
@@ -116,7 +123,7 @@ test("the sections are one at a time, in two groups; services say what is connec
 test("Settings is one list saying what each part is set to; a part opens on its own page with a way back", async ({ page }) => {
   await page.goto("/settings");
   const list = page.getByRole("navigation", { name: "Settings" });
-  await expect(list.getByRole("link")).toHaveText([/^Profile/, /^Notifications/, /^Business/, /^Team/, /^Where leads go/, /^Services/, /^Timings/, /^Monthly limits/, /^Start again/]);
+  await expect(list.getByRole("link")).toHaveText([/^Profile/, /^Notifications/, /^Appearance/, /^Business/, /^Team/, /^Where leads go/, /^Services/, /^Timings/, /^Monthly limits/, /^Start again/]);
   await expect(list.getByRole("link", { name: /^Team/ })).toContainText(/\d+ people/);
   await expect(list.getByRole("link", { name: /^Timings/ })).toContainText(/Reply within \d+ hours/);
   await list.getByRole("link", { name: /^Business/ }).click();
@@ -139,7 +146,7 @@ test("Sales and Finance have their own account only: the dealership's sections s
       await expect(page, `${role} ${section}`).toHaveURL(/\/settings$/);
     }
     const tabs = page.getByRole("navigation", { name: "Settings" }).getByRole("link");
-    await expect(tabs).toHaveText(["Profile", "Notifications"].map((t) => new RegExp(`^${t}`)));
+    await expect(tabs).toHaveText(["Profile", "Notifications", "Appearance"].map((t) => new RegExp(`^${t}`)));
     await page.goto("/settings?section=emails");
     await expect(page.getByRole("region", { name: "Notifications on this device" })).toBeVisible();
     // Finance has no WhatsApp column; Sales has one, with a phone on their profile.

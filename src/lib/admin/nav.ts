@@ -7,17 +7,18 @@ import type { StockSource } from "@/lib/stock-source-rules";
 export type NavIcon = "home" | "inbox" | "car" | "calendar" | "users" | "megaphone" | "chart" | "percent" | "star" | "cog" | "history" | "report" | "shield" | "wrench" | "receipt" | "help" | "swap";
 // `ours`: only for a dealer whose stock is kept here (not on DoneDeal).
 // `also`: other pages that are this place in the menu (a view of it at its own address), so the menu marks it there too.
-export type NavItem = { href: string; label: string; icon: NavIcon; group?: string; permission?: Permission; ours?: true; also?: string[] };
+// `short`: the tab bar's word on the narrowest phone (under 360px), where the label does not fit its slot.
+export type NavItem = { href: string; label: string; icon: NavIcon; group?: string; permission?: Permission; ours?: true; also?: string[]; short?: string };
 
 export const DEALER_NAV: NavItem[] = [
   { href: "/", label: "Overview", icon: "home", also: ["/to-do"] },
   // The places staff use all day stand alone at the top, never folded away.
   { href: "/leads", label: "Leads", icon: "inbox" },
-  { href: "/test-drives", label: "Test drives", icon: "calendar" },
+  { href: "/test-drives", label: "Test drives", icon: "calendar", short: "Drives" },
   { href: "/stock", label: "Stock", icon: "car" },
   { href: "/marketing", label: "Marketing", icon: "megaphone" },
   { href: "/customers", label: "Customers", icon: "users", group: "Customers" },
-  { href: "/aftersales", label: "Warranty claims", icon: "wrench", group: "Customers" },
+  { href: "/aftersales", label: "Warranty", icon: "wrench", group: "Customers" },
   { href: "/reviews", label: "Reviews", icon: "star", group: "Customers" },
   // Results (#223, #250): Reports and the monthly report were folded into it, and their old addresses open it. Website keeps its address.
   { href: "/results", label: "Results", icon: "report", group: "Results", permission: "reports", also: ["/reports", "/monthly-report"] },
@@ -32,6 +33,7 @@ export const DEALER_NAV: NavItem[] = [
 
 // The quick adds: the Overview's header jobs, which on a phone sit behind the tab bar's + instead.
 export const QUICK_ADDS: NavItem[] = [
+  { href: "/leads/new", label: "Add a lead", icon: "inbox" }, // first: a phone call or a walk-in is the floor's everyday job (#294)
   { href: "/stock/new", label: "Add a car", icon: "car", ours: true }, // synced stock is added on the listing site
   { href: "/test-drives/new", label: "Book a test drive", icon: "calendar" },
   { href: "/marketing/new", label: "New post", icon: "megaphone" },
@@ -39,6 +41,12 @@ export const QUICK_ADDS: NavItem[] = [
 
 // Whether one person sees an entry, in the menu or among the quick adds: the permission it needs, and stock kept here for one that is `ours`.
 export const shownTo = (role: Role | null, source: StockSource) => (i: NavItem) => (!i.permission || roleCan(role, i.permission)) && !(i.ours && source === "donedeal");
+
+// The tab bar on a phone: the places staff go all day, either side of the + (two each side, so it is dead centre). Test drives, not Stock
+// (#300): drives happen every day, and synced stock is changed on the listing site. One bar for every dealer (one system, no modules):
+// Stock is one tap away in More. `more`: the rest, for the More sheet, in the menu's order.
+export const TABS = ["/", "/leads", "/test-drives"];
+export const tabSplit = (items: NavItem[]) => ({ tabs: items.filter((i) => TABS.includes(i.href)), more: items.filter((i) => !TABS.includes(i.href)) });
 
 // The menu for one person, from the entries they may have: one entry per name, the first, and Switch
 // dealer only for someone at two or more dealers.

@@ -10,8 +10,9 @@ const db = vi.hoisted(() => ({
   whatsapp: true,
   channel: "whatsapp" as "whatsapp" | "email", // what sendWhatsApp would pick (simulated and under the cap, or not)
   wa: [] as Record<string, unknown>[],
-  mail: [] as { to: string[]; text: string; replyTo?: string }[],
+  mail: [] as { to: string[]; text: string; replyTo?: string; headers?: Record<string, string> }[],
   activity: [] as string[],
+  stopped: [] as string[], // emails on the do-not-contact list
 }));
 const store = (m: Map<string, Record<string, unknown>>) => ({
   get: async (id: string) => m.get(id),
@@ -23,19 +24,22 @@ const store = (m: Map<string, Record<string, unknown>>) => ({
 });
 vi.mock("./collections", () => ({ salesStore: store(db.sales), customersStore: store(db.customers), leadsStore: { list: async () => db.leads } }));
 vi.mock("./activity", () => ({ logActivity: async (_a: string, text: string) => void db.activity.push(text) }));
-vi.mock("@/lib/tenancy/current", () => ({ currentDealer: async () => ({ name: "Byrne Motors", demo: db.demo, profile: { placeId: db.placeId } }) }));
+vi.mock("@/lib/tenancy/current", () => ({ currentDealer: async () => ({ id: "byrne-motors", name: "Byrne Motors", demo: db.demo, profile: { placeId: db.placeId } }) }));
 vi.mock("@/lib/integrations", () => ({ simulating: async () => db.demo, isUsable: async () => db.whatsapp }));
 vi.mock("@/lib/leads/mail", () => ({
   leadRecipients: async () => ["sales@byrne.ie"],
-  sendTo: async (to: string[], m: { text: string; replyTo?: string }) => void db.mail.push({ to, text: m.text, replyTo: m.replyTo }),
+  sendTo: async (to: string[], m: { text: string; replyTo?: string; headers?: Record<string, string> }) => void db.mail.push({ to, text: m.text, replyTo: m.replyTo, headers: m.headers }),
 }));
+vi.mock("./do-not-contact", () => ({ doNotContactCheck: async () => async (recs: { email?: string }[]) => recs.some((r) => db.stopped.includes(r.email ?? "")) }));
+vi.stubEnv("UNSUBSCRIBE_SECRET", "test-secret");
+vi.stubEnv("APP_URL", "https://dash.test");
 // As the real one: `email` records it as sent by email; otherwise WhatsApp when it can go, else (no address to fall back to) nothing.
 vi.mock("@/lib/whatsapp/send", () => ({
   whatsappChannel: async () => db.channel,
   sendWhatsApp: async (d: Record<string, unknown>, _k: string, o: { email?: boolean; canEmail?: boolean } = {}) =>
     o.email ? (db.wa.push({ ...d, via: "email" }), { ...d, via: "email" }) : db.channel === "whatsapp" ? (db.wa.push(d), d) : o.canEmail === false ? null : (db.wa.push({ ...d, via: "email" }), { ...d, via: "email" }),
 }));
-const { DEMO_PLACE_ID, REVIEW_OPT_OUT, askForReview, leadsIndex, leadsOf, reviewByWhatsApp, reviewLink, reviewPlace, reviewReach } = await import("./review-ask");
+const { DEMO_PLACE_ID, askForReview, leadsIndex, leadsOf, reviewByWhatsApp, reviewLink, reviewPlace, reviewReach } = await import("./review-ask");
 
 const lead = (o: Record<string, unknown>) => ({ id: "lead-1", type: "enquiry", status: "won", name: "Pat Byrne", email: "", phone: "+353 83 000 1234", message: "", source: "Website", notes: [], createdAt: 0, ...o });
 beforeEach(() => {
@@ -49,6 +53,7 @@ beforeEach(() => {
   db.wa = [];
   db.mail = [];
   db.activity = [];
+  db.stopped = [];
   db.sales.set("car-1", { id: "car-1", carTitle: "2019 Ford Focus", priceEur: 9000, soldOn: "2026-11-24", customerId: "cust-1", createdAt: 0 });
   db.customers.set("cust-1", { id: "cust-1", name: "Pat Byrne", email: "pat@mail.ie", phone: "+353 83 000 1234" });
 });
@@ -105,10 +110,13 @@ describe("leadsIndex", () => {
 describe("askForReview", () => {
   it("emails the review link once, and stores the day it asked", async () => {
     expect(await askForReview("car-1")).toBe("email");
-    expect(db.mail).toEqual([{ to: ["pat@mail.ie"], text: expect.stringContaining(reviewLink("ChIJ1")), replyTo: "sales@byrne.ie" }]); // replies reach the dealer
-    expect(db.mail[0].text.endsWith(`
-
-${REVIEW_OPT_OUT}`)).toBe(true);
+    expect(db.mail).toEqual([{ to: ["pat@mail.ie"], text: expect.stringContaining(reviewLink("ChIJ1")), replyTo: "sales@byrne.ie", headers: expect.any(Object) }]); // replies reach the dealer
+    // The way out: a signed one-click link for this customer, in the body and the List-Unsubscribe headers (#280).
+    const link = db.mail[0].text.match(/\n\nTo stop these messages: (https:\/\/dash\.test\/api\/site\/unsubscribe\?\S+)$/)?.[1];
+    expect(new URL(link!).searchParams.get("k")).toBe("buyer");
+    expect(new URL(link!).searchParams.get("id")).toBe("cust-1");
+    expect(new URL(link!).searchParams.get("d")).toBe("byrne-motors");
+    expect(db.mail[0].headers).toEqual({ "List-Unsubscribe": `<${link}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" });
     expect(db.mail[0].text).toMatch(/^Hi Pat, thanks for buying your 2019 Ford Focus from Byrne Motors/);
     expect(db.mail[0].text).not.toMatch(/—/);
     expect(db.sales.get("car-1")?.reviewAskedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
@@ -124,11 +132,11 @@ ${REVIEW_OPT_OUT}`)).toBe(true);
     expect(db.wa).toMatchObject([{ thread: "buyer", leadId: "lead-1" }]);
     expect(db.mail).toEqual([]);
     db.sales.set("car-1", { ...db.sales.get("car-1"), reviewAskedOn: undefined });
-    expect(db.wa[0].text).not.toContain(REVIEW_OPT_OUT); // the way out is the email's
+    expect(db.wa[0].text).not.toContain("To stop these messages"); // the way out is the email's
     db.wa = [];
     db.channel = "email"; // past the cap: the email goes, then their conversation says so
     expect(await askForReview("car-1")).toBe("email");
-    expect(db.mail).toEqual([{ to: ["pat@mail.ie"], text: expect.any(String), replyTo: "sales@byrne.ie" }]);
+    expect(db.mail).toEqual([{ to: ["pat@mail.ie"], text: expect.any(String), replyTo: "sales@byrne.ie", headers: expect.any(Object) }]);
     expect(db.wa).toMatchObject([{ leadId: "lead-1", via: "email" }]);
   });
 
@@ -163,6 +171,23 @@ ${REVIEW_OPT_OUT}`)).toBe(true);
     db.leads = [lead({ whatsappOptIn: true })];
     expect(await askForReview("car-1")).toBe("whatsapp");
     expect(db.wa[0].text).toContain(reviewLink(DEMO_PLACE_ID));
+  });
+
+  it("asks nobody on the do-not-contact list, by email or WhatsApp (#280)", async () => {
+    db.stopped = ["pat@mail.ie"];
+    expect(await askForReview("car-1")).toBeNull();
+    db.leads = [lead({ whatsappOptIn: true })];
+    expect(await askForReview("car-1")).toBeNull();
+    expect([db.mail, db.wa]).toEqual([[], []]);
+    expect(db.sales.get("car-1")?.reviewAskedOn).toBeUndefined();
+  });
+
+  it("sends no email without UNSUBSCRIBE_SECRET: never one without a working way out", async () => {
+    vi.stubEnv("UNSUBSCRIBE_SECRET", "");
+    await expect(askForReview("car-1")).rejects.toThrow();
+    vi.stubEnv("UNSUBSCRIBE_SECRET", "test-secret");
+    expect(db.mail).toEqual([]);
+    expect(db.sales.get("car-1")?.reviewAskedOn).toBeUndefined();
   });
 
   it("does not mark the sale asked when the email fails", async () => {

@@ -111,6 +111,9 @@ secrets.
 7. Set their contract as signed, in production (and on dev if you want Billing there to match): the term, 1 or 2 years, and the free first month if they have one (`PUT /api/owner/v1/dealers/<id>/billing` with `{"term": 2, "freeMonth": "2026-12"}`,
    `docs/owner-api.md`, "Dealer contract term"). Without it a dealer is on 1 year with no free month.
 
+The new database is in the nightly backup from the next run, with nothing to do: the backup reads `wrangler.jsonc`. Restoring one
+dealer: `docs/backups.md`.
+
 ## A dealer whose stock is synced (DoneDeal or CarsIreland)
 
 DoneDeal's API is for the dealer's own site, with their written consent, and its key is given per dealer (CarsIreland works the same way).
@@ -132,13 +135,46 @@ When a synced dealer leaves Checkwork or withdraws consent, their synced data go
    synced, this also removes every synced car and any photos stored for it, recorded in Activity as by Checkwork. Do this before changing
    `stock.source`: a dealer whose stock is kept here never has cars removed this way.
 2. Tell DoneDeal (or CarsIreland) that access has ended, so they revoke the key.
-3. Pause the dealer (below). The dealer's own records (sales, leads and so on) stay in its database until the contract says otherwise.
+3. Pause the dealer (below).
+
+### When a dealer leaves: their data back, then deleted (#282)
+
+At the end of the service we hand the dealer's data back and then delete it (GDPR Art 28(3)(g)): keeping it with no instruction would
+make Checkwork its controller. The timeline, to match the DPA (#228):
+
+| When | What |
+|---|---|
+| Day 0, the contract ends | Remove the listing site key (above), pause the dealer in each environment, and export it from each (`dealer-export.mjs`). Send the dealer the production export by a secure route. |
+| Day 0 to 30 | The dealer checks what they got. Nothing is deleted. |
+| Day 30 or later | Delete the dealer in each environment (`dealer-delete.mjs`, which refuses an export under 30 days old: `DELETE_AFTER_DAYS` in `scripts/dealers.mjs`), take its bindings out of `wrangler.jsonc` in a PR, then delete the export files. |
+
+The export is one JSON file per environment: the dealer's database as SQL (every record: stock, leads, customers, sales, settings), their
+directory rows (the dealer, its members, its website keys without their hashes) and the list of photos the records name. It holds personal
+data: it is written outside the repo (default `~/checkwork-exports`, refused inside it), never over an earlier one, and never logged.
+Photos themselves stay in the bucket until the delete; the list says which they are.
+
+```sh
+node scripts/dealer-export.mjs example-motors --remote --dry-run                    # dev: says what it would export
+node scripts/dealer-export.mjs example-motors --remote                              # dev
+node scripts/dealer-export.mjs example-motors --remote --env production             # production
+
+node scripts/dealer-delete.mjs example-motors --remote --export=<file> --dry-run    # dev: checks, and says what it would delete
+node scripts/dealer-delete.mjs example-motors --remote --env production --export=<that environment's file>
+```
+
+The delete refuses unless the dealer is paused, the export is of that dealer from that same environment and at least 30 days old, and
+you type `delete <id> from <environment>`. It then deletes the photos the export lists (under `dealers/<id>/` in that environment's
+bucket), the dealer's database, and its directory rows (website keys, members, the dealer). Then, by hand: take `DB_<ID>` out of that
+environment's `d1_databases` in `wrangler.jsonc` in a PR (a deploy fails while it is bound to a deleted database), and in the Cloudflare
+dashboard (R2, the bucket) delete anything still under `dealers/<id>/` (a photo no record named any more). The do-not-contact list
+and the price history go with the database.
 
 ## Every deploy
 
 `npm run deploy` (dev) and `npm run deploy:prod` (production) run them for you (`scripts/deploy.mjs`). By hand: `npm run db:migrate` applies
-the dealer migrations to every dealer database bound in that environment (`scripts/migrate-dealers.mjs`; one that fails is reported and
-the rest still run), `npm run directory:migrate` the directory's; add `:prod` for production. Both folders are additive only
+the dealer migrations to every dealer database bound in that environment, four at a time (`scripts/migrate-dealers.mjs`; one that
+fails is reported and the rest still run), `npm run directory:migrate` the directory's; add `:prod` for production. Each database's Time
+Travel bookmark is printed before it is migrated, to undo a migration with (`docs/backups.md`). Both folders are additive only
 (`scripts/check-migrations.sh`).
 
 ## Changing a dealer's profile

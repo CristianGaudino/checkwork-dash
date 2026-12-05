@@ -23,7 +23,7 @@ export async function sendHelpAction(_p: HelpState, data: FormData): Promise<Hel
     screenshot = (await storeScreenshot(newId("shot"), file)) ?? undefined;
     if (!screenshot) return { errors: { screenshot: "Use a picture (JPG, PNG or WebP) under 3 MB" } };
   }
-  await addRequest({ ...r.value, ...(screenshot && { screenshot }), from: safeFrom(data.get("from")), name: me.name, role: me.role ?? "" });
+  await addRequest({ ...r.value, ...(screenshot && { screenshot }), from: safeFrom(data.get("from")), name: me.name, role: me.role ?? "" }, me.email);
   revalidatePath("/help");
   return { saved: true };
 }

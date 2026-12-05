@@ -1,6 +1,7 @@
 import "server-only";
 import { and, eq, inArray, notLike, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
+import { quiet as quietDb } from "@/lib/db/quiet";
 import { adminDocs } from "@/lib/db/schema";
 import { currentDealer, hasD1 } from "@/lib/tenancy/current";
 import type { Dealer } from "@/lib/tenancy/directory";
@@ -30,10 +31,7 @@ export function defineCollection<T extends Doc>(name: string, demoSeed: (demo: b
   const seedFor = (dealer: Dealer) => (always || demoRecordsFor(dealer) ? demoSeed(demoRecordsFor(dealer)) : []);
   // A failed query's error carries its values (a lead's name, email, phone), and an uncaught error is printed to Workers Logs. Rethrown
   // with the collection's name only, so a D1 hiccup never puts a customer in the logs.
-  const quiet = <R,>(q: PromiseLike<R>, op: string): Promise<R> =>
-    Promise.resolve(q).catch(() => {
-      throw new Error(`admin_docs ${name} ${op} failed`);
-    });
+  const quiet = <R,>(q: PromiseLike<R>, op: string): Promise<R> => quietDb(q, `admin_docs ${name} ${op}`);
   // `seedIfNew` false is for a public page: it never writes, so a visitor's page view cannot seed a collection. Returns whether it is ready.
   // The current dealer's records of this collection: a map in memory, or their D1 database. `ok` false: not seeded, and not to be.
   type Where = { ok: boolean; mem?: Map<string, Doc>; db?: Awaited<ReturnType<typeof getDb>>; dealer: Dealer };
@@ -91,21 +89,30 @@ export function defineCollection<T extends Doc>(name: string, demoSeed: (demo: b
     },
     // A change to a record that may be changed at the same time (a note while the status moves): `fn` gets the record as it is now, and
     // the write only lands if nobody wrote it since (updated_at unchanged); one retry on a clash. A record that is gone (erased, purged)
-    // stays gone: nothing is written and it returns undefined.
-    async update(id: string, fn: (doc: T) => T | Promise<T>): Promise<T | undefined> {
+    // stays gone: nothing is written and it returns undefined. With `blank`, a missing record is made from it first (a car's first prep
+    // line, a month's first use), so two first changes at once both land.
+    async update(id: string, fn: (doc: T) => T | Promise<T>, blank?: T): Promise<T | undefined> {
       const w = await ready();
       if (w.mem) {
-        const cur = w.mem.get(id) as T | undefined;
-        if (!cur) return undefined;
-        const next = await fn(cur);
-        if (!w.mem.has(id)) return undefined;
-        w.mem.set(id, next);
-        return next;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const was = w.mem.get(id) as T | undefined;
+          if (!was && !blank) return undefined;
+          const next = await fn(was ?? blank!);
+          if (w.mem.get(id) !== was) continue; // written (or removed) while `fn` ran: read again, as on D1
+          w.mem.set(id, next);
+          return next;
+        }
+        throw new Error(`admin_docs ${name} update clashed`);
       }
       const db = w.db!;
       const where = and(eq(adminDocs.collection, name), eq(adminDocs.id, id));
+      const read = async () => (await quiet(db.select({ data: adminDocs.data, at: adminDocs.updatedAt }).from(adminDocs).where(where).limit(1), "update"))[0];
       for (let attempt = 0; attempt < 2; attempt++) {
-        const [row] = await quiet(db.select({ data: adminDocs.data, at: adminDocs.updatedAt }).from(adminDocs).where(where).limit(1), "update");
+        let row = await read();
+        if (!row && blank) {
+          await quiet(db.insert(adminDocs).values({ collection: name, id, data: blank }).onConflictDoNothing(), "update");
+          row = await read();
+        }
         if (!row) return undefined;
         const next = await fn(row.data as T);
         // At least a millisecond on from the last write, so two writes in the same millisecond still tell apart.

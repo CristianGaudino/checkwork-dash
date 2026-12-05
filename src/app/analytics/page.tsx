@@ -89,7 +89,8 @@ async function Figures({ w, than }: { w: Window; than: string }) {
 
       <MoreDetail>
         <div className="grid grid-cols-1 items-start gap-6 wider:grid-cols-2">
-          {web.funnel && <Panel title="From visit to lead" quiet><BarList items={web.funnel.map((x, i) => ({ label: x.label, value: x.count, note: i ? fmtPct((x.count / top!) * 100) : undefined }))} of={top} /></Panel>}
+          {/* The count at every step in full (#302), and from the second on its share of the visits. */}
+          {web.funnel && <Panel title="From visit to lead" quiet><BarList format={fmtNum} items={web.funnel.map((x, i) => ({ label: x.label, value: x.count, note: i ? `${fmtPct((x.count / top!) * 100)} of visits` : undefined }))} of={top} /></Panel>}
           {web.days && <Panel title="Visits each day" quiet><AreaChart data={web.days.map((d) => ({ label: threeLetter(shortDay.format(new Date(d.date))), value: d.visitors }))} format={(n) => `${fmtCompact(n)} visits`} empty="No visits in this period" summary="Visits each day in this period." /></Panel>}
           {web.real && (
             <>

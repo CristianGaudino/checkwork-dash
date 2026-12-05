@@ -34,8 +34,12 @@ section 7). The rules in `docs/dashboard-polish.md` still hold: quiet chrome, on
 - In the dashboard the pill stays until 1024px, above the tab bar that shows until then, so the two never stack at the foot of a tablet.
 
 ## 4. Dashboard on a phone
-- **A tab bar at the foot** (under 1024px): Overview, Leads, +, Stock, More: five slots, so the + is dead centre (owner, PR #244). Icons
-  with labels, the current one in the accent. Test drives is in More: booking one is behind the +, and the next ones are on the Overview.
+- **A tab bar at the foot** (under 1024px): Overview, Leads, +, Test drives, More: five slots, so the + is dead centre (owner, PR #244).
+  Icons with labels, the current one in the accent. Test drives replaced Stock (#300): drives happen every day, and synced stock is changed
+  on the listing site. Stock is in More. One bar for every dealer, synced or not (`TABS` in `src/lib/admin/nav.ts`).
+- **The top bar stays** (#300): the dealership's name and the bell stick to the top of the screen, so the bell is in reach anywhere on a page.
+- **Call and WhatsApp stay in reach** on a lead and a test drive (#300): once the header's buttons scroll away, a strip with Call and
+  WhatsApp (Email when there is no phone) shows over the tab bar (`ContactBar`). It appears, it does not slide.
 - **The +** (#222) sits in the middle, a round accent button raised over the bar's top edge, as in vintage and how-much. It opens a sheet of
   the quick adds: Add a car (not when the stock is synced from a listing site), Book a test drive and New post. Each shows by the same rule
   as the menu (`shownTo` in `src/lib/admin/nav.ts`, worked out on the server), so a role sees only what it may add, and a role that may add
@@ -82,7 +86,8 @@ misalignment, uneven spacing, controls that do not line up, text that wraps badl
 - Dashboard tables: the floor is 18rem, not 22rem, so two-column tables (stock, leads, team) fit a phone. The stock list drops the
   thumbnail under 400px to keep the car's name readable. Customers shows Marketing from 640px.
 - Task rows (Overview, To do, Leads, Stock, Marketing) and the other lists with row buttons (Test drives, Customers, Billing): the
-  buttons sit at the row's right edge; on a phone they take their own line under the words, still on the right (#126).
+  buttons sit at the row's right edge; on a phone they take their own line under the words, still on the right (#126). Since #300 a task
+  row's button sits beside its words on a phone too, and only drops under them when the words would get less than 8rem.
 - Everyone | For me (Overview, To do, Leads, Test drives): a small pill switch (WhoseSwitch), the chosen half a raised thumb that
   slides across. The view tabs (Today, List; periods) stay Segmented.
 - Home: the finance band's two buttons are full width on a phone, like the hero's.

@@ -11,8 +11,9 @@ describe("driveSteps", () => {
     expect(to(driveSteps({ status: "confirmed", startsAt: now + 60_000 }, now))).toEqual(["cancelled"]);
     expect(to(driveSteps({ status: "confirmed", startsAt: now }, now))).toEqual(["completed", "no-show", "cancelled"]);
   });
-  it("offers Confirm on a request at any time, and nothing on a booking that is over", () => {
+  it("offers Confirm on a request until its time comes, and nothing on a booking that is over", () => {
     expect(to(driveSteps({ status: "requested", startsAt: now + 86_400_000 }, now))).toEqual(["confirmed", "cancelled"]);
+    expect(to(driveSteps({ status: "requested", startsAt: now }, now))).toEqual(["cancelled"]);
     expect(driveSteps({ status: "completed", startsAt: now - 1 }, now)).toEqual([]);
   });
 });

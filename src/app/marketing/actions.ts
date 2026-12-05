@@ -9,7 +9,7 @@ import { dropMedia, storeMedia } from "@/lib/admin/media";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { NETWORKS, adsStore, getSettings, mediaStore, postsStore, type Ad, type MediaItem, type SocialPost } from "@/lib/admin/collections";
-import { readyToPost, simulatedAd, simulatedPost, writePost, type SendResult } from "@/lib/admin/marketing";
+import { pickedNetworks, readyToPost, simulatedAd, simulatedPost, writePost, type SendResult } from "@/lib/admin/marketing";
 import { publishPost, startAd } from "@/lib/admin/publishers";
 import { adminCars } from "@/lib/admin/stock-admin";
 import { carName } from "@/lib/stock/format";
@@ -33,13 +33,15 @@ const go = (tab: string, notice: string): never => redirect(`/marketing?tab=${ta
 // `kind` is the service that was tried (social or ads), which picks the "not connected" wording.
 const outcome = (tab: string, kind: string, r: SendResult, ok: string) => go(tab, r.ok ? ok : r.reason === "not-connected" ? `${kind}-not-connected` : `${kind}-not-installed`);
 
-// The composer: one post, and an ad for the same car if the switch is on. A draft is kept first, so a post that cannot go out is not lost.
-// With `id` it saves over that draft or scheduled post (its edit page), under the same checks; a post that went out is never changed.
+// The composer: one post for each network picked (Facebook and Instagram together, #301: a record each, as the networks, the calendar and the
+// figures count them), and one ad for the same car if the switch is on. A draft is kept first, so a post that cannot go out is not lost.
+// With `id` it saves over that draft or scheduled post (its edit page), under the same checks; a post that went
+// out is never changed.
+const postWords = z.string().trim().min(1).max(POST_LIMITS.text);
 const compose = z.object({
   id: z.string().optional(),
   carSlug: z.string().min(1),
-  network: z.enum(NETWORKS),
-  text: z.string().trim().min(1).max(POST_LIMITS.text),
+  text: postWords,
   intent: z.enum(["publish", "draft"]),
   timing: z.enum(["now", "later"]),
   format: z.enum(POST_FORMATS).default("post"),
@@ -54,8 +56,11 @@ const compose = z.object({
 export async function composeAction(data: FormData) {
   await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
   const r = compose.safeParse(Object.fromEntries(data));
+  const networks = pickedNetworks(data.getAll("network").map(String));
+  // The first network's words are the text box; any other's come as text-<network> (its own suggestion, or the same words typed).
+  const texts = networks?.map((n, i) => (i === 0 ? (r.data?.text ?? "") : postWords.safeParse(data.get(`text-${n}`)).data));
   const car = r.success ? askedCar(await adminCars(), r.data.carSlug) : undefined;
-  if (!r.success || !car) return go("posts", "invalid");
+  if (!r.success || !car || !networks || !texts || texts.some((t) => !t)) return go("posts", "invalid");
   if (!forSale(car)) return go("posts", "car-gone"); // sold or hidden while the composer was open
   const d = r.data;
   const existing = d.id ? await postsStore.get(d.id) : undefined;
@@ -74,39 +79,45 @@ export async function composeAction(data: FormData) {
   const limits = FORMAT_LIMITS[d.format];
   const photos = data.getAll("photos").map(String).filter(okPhoto).slice(0, limits.photos[1]);
   const clip = limits.video ? library.find((m) => m.kind === "video" && m.src === d.video && (m.durationSec ?? 0) <= limits.maxSeconds) : undefined;
-  const post: SocialPost = { id: existing?.id ?? newId("post"), network: d.network, carSlug: car.slug, carTitle: carName(car), text: d.text, ...(photos.length && { photos }), ...(d.format !== "post" && { format: d.format }), ...(d.format === "story" && d.layout && { layout: d.layout }), ...(clip && { video: clip.src }), status: later ? "scheduled" : "draft", ...(later && { scheduledFor: when }), createdAt: existing?.createdAt ?? Date.now() };
+  // The post being edited stays the record for its own network (or the first, when its network was taken off); any other is a new record.
+  const keep = existing && (networks.includes(existing.network) ? existing.network : networks[0]);
+  const posts: SocialPost[] = networks.map((network, i) => ({ id: (network === keep && existing?.id) || newId("post"), network, carSlug: car.slug, carTitle: carName(car), text: texts[i]!, ...(photos.length && { photos }), ...(d.format !== "post" && { format: d.format }), ...(d.format === "story" && d.layout && { layout: d.layout }), ...(clip && { video: clip.src }), status: later ? "scheduled" : "draft", ...(later && { scheduledFor: when }), createdAt: (network === keep && existing?.createdAt) || Date.now() }));
   // A draft can be unfinished; what goes out (now or later) must have what its format needs.
-  if (!(FORMATS_FOR[d.network] as readonly string[]).includes(d.format) || (d.intent === "publish" && !readyToPost(post))) return go("posts", "invalid");
-  await postsStore.put(post);
+  if (posts.some((p) => !(FORMATS_FOR[p.network] as readonly string[]).includes(d.format)) || (d.intent === "publish" && !readyToPost(posts[0]))) return go("posts", "invalid");
+  for (const p of posts) await postsStore.put(p);
   if (existing) await dropUnused(existing); // a photo the edit took off is let go, as on delete
-  const prepared = PUBLISH_MODE[d.network][d.format] === "prepare";
+  const both = posts.length > 1 ? "both-" : ""; // the notice says posts, not post
+  const prepared = PUBLISH_MODE[networks[0]][d.format] === "prepare"; // TikTok, which only ever goes on its own
   // An ad starts with the post, so not for a scheduled one, nor for one held until the network approves us (it is not out yet).
   const withAd = d.ad === "on" && !later && !prepared && d.platform && d.budgetEur;
   const adDraft: Ad | null = withAd ? { id: newId("ad"), name: `${carName(car)} ${d.platform} ad`, platform: d.platform!, carTitle: carName(car), budgetEur: d.budgetEur!, status: "draft", impressions: 0, clicks: 0, leads: 0, createdAt: Date.now() } : null;
   if (adDraft) await adsStore.put(adDraft);
   if (d.intent === "draft") {
-    await logActivity("marketing", `Saved a draft ${d.network} post${adDraft ? " and ad" : ""}`, postRef(post));
-    return go("posts", adDraft ? "draft-ad" : "post-draft");
+    for (const [i, p] of posts.entries()) await logActivity("marketing", `Saved a draft ${p.network} post${adDraft && i === 0 ? " and ad" : ""}`, postRef(p));
+    return go("posts", both + (adDraft ? "draft-ad" : "post-draft"));
   }
   if (later) {
-    await logActivity("marketing", `Scheduled ${aOrAn(d.network)} post`, postRef(post));
-    return go("posts", "post-scheduled");
+    for (const p of posts) await logActivity("marketing", `Scheduled ${aOrAn(p.network)} post`, postRef(p));
+    return go("posts", both + "post-scheduled");
   }
-  const sent = prepared ? { ok: true as const } : await publishPost(post); // a held post never reaches a network
-  if (!sent.ok) {
-    await logActivity("marketing", `Saved a draft ${d.network} post (it could not be posted)`, postRef(post));
-    return outcome("posts", "social", sent, "");
+  for (const post of posts) {
+    const sent = prepared ? { ok: true as const } : await publishPost(post); // a held post never reaches a network
+    if (!sent.ok) {
+      // This one and any after it stay drafts; one already sent stays sent.
+      await logActivity("marketing", `Saved a draft ${post.network} post (it could not be posted)`, postRef(post));
+      return outcome("posts", "social", sent, "");
+    }
+    await postsStore.put({ ...post, status: "posted", postedAt: Date.now(), ...(sent.simulated && { simulated: true, ...simulatedPost(post.id) }) });
+    await logActivity("marketing", prepared ? `Saved ${aOrAn(post.network)} post to go out once ${post.network} approves us` : `Published ${aOrAn(post.network)} post`, postRef(post));
   }
-  await postsStore.put({ ...post, status: "posted", postedAt: Date.now(), ...(sent.simulated && { simulated: true, ...simulatedPost(post.id) }) });
-  await logActivity("marketing", prepared ? `Saved ${aOrAn(d.network)} post to go out once ${d.network} approves us` : `Published ${aOrAn(d.network)} post`, postRef(post));
   // Anything on TikTok is held until TikTok approves us (PUBLISH_MODE): the notice says so.
-  if (!adDraft) return go("posts", prepared ? "post-held" : "post-published");
+  if (!adDraft) return go("posts", prepared ? "post-held" : both + "post-published");
   const started = await startAd(adDraft);
   if (started.ok) {
     await adsStore.put({ ...adDraft, status: "running", startedAt: Date.now(), ...(started.simulated && simulatedAd(adDraft.id)) });
     await logActivity("marketing", `Started a ${adDraft.platform} ad with a ${fmtEur(adDraft.budgetEur)} budget`, adRef(adDraft));
   }
-  go("posts", started.ok ? "published-ad" : "published-ad-draft");
+  go("posts", both + (started.ok ? "published-ad" : "published-ad-draft"));
 }
 
 export async function publishPostAction(id: string) {

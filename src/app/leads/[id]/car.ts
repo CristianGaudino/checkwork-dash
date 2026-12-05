@@ -10,3 +10,7 @@ export const theirCar = (l: { reg?: string; details?: Record<string, string> }):
 });
 // Its facts are shown in Their car, so the answers under What they asked leave them out.
 export const isCarLabel = (label: string) => (Object.values(CAR_LABELS) as string[]).includes(label);
+// A lead about a car they have to sell or trade in (#298): a sell or trade-in request, or one that said it has a trade-in (the guided form's
+// tap, or a trade-in started on the website). Their car is asked for in full: its condition and what they want for it too.
+export const asksTradeIn = (l: { type: string; answers?: Record<string, string>; journey?: { tools: { tradeIn?: boolean } } }) =>
+  l.type === "sell" || l.type === "trade-in" || l.answers?.hasTradeIn === "yes" || Boolean(l.journey?.tools.tradeIn);

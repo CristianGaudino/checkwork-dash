@@ -49,4 +49,22 @@ describe("a data request", () => {
     expect(await drivesStore.get("drive-x")).toBeUndefined();
     expect((await leadsStore.list()).length).toBe(others); // nobody else touched
   });
+
+  it("finds a desk booking by the customer or lead it was made with, after their phone changed (#299)", async () => {
+    const now = Date.now();
+    await customersStore.put({ id: "cust-y", name: "Sam Kelly", email: "sam@example.com", phone: "086 222 3333", source: "Phone", marketingConsent: false, notes: [{ at: now, text: "Prefers mornings" }], createdAt: now, lastContactAt: now });
+    await leadsStore.put({ id: "lead-y", type: "enquiry", status: "new", name: "Sam Kelly", email: "", phone: "086 222 3333", message: "", source: "Phone", followUpOn: "2026-12-10", followUpAt: "16:00", reg: "191-D-1", notes: [], createdAt: now });
+    const drive = { name: "Sam", email: "", phone: "085 999 0000", carSlug: "x", carTitle: "2016 Ford Focus", startsAt: now, status: "completed" as const, notes: "", outcome: "interested" as const, outcomeNote: "Sam loved it", createdAt: now };
+    await drivesStore.put({ id: "drive-c", ...drive, customerId: "cust-y" });
+    await drivesStore.put({ id: "drive-l", ...drive, leadId: "lead-y" });
+    const h = await findPerson(parsePersonQuery("sam@example.com")!);
+    expect(h.drives.map((d) => d.id).sort()).toEqual(["drive-c", "drive-l"]);
+    const out = exportOf(h);
+    expect(out.testDrives[0].outcomeNote).toBe("Sam loved it");
+    expect(out.customerRecords[0].notes).toEqual([{ at: now, text: "Prefers mornings" }]);
+    expect(out.leads[0]).toMatchObject({ followUpAt: "16:00", reg: "191-D-1" });
+    await erasePerson(parsePersonQuery("sam@example.com")!);
+    expect(await drivesStore.get("drive-c")).toBeUndefined();
+    expect(await drivesStore.get("drive-l")).toBeUndefined();
+  });
 });

@@ -4,8 +4,8 @@ export type PersonQuery = { email?: string; phone?: string };
 
 const digits = (s: string) => s.replace(/\D/g, "");
 // The last nine digits: an Irish mobile or landline without its 0 or +353, so every way of writing it matches.
-const phoneKey = (s: string) => digits(s).slice(-9);
-const MIN_PHONE_DIGITS = 7;
+export const phoneKey = (s: string) => digits(s).slice(-9);
+export const MIN_PHONE_DIGITS = 7;
 
 export function parsePersonQuery(raw: string): PersonQuery | null {
   const q = raw.trim();
@@ -36,4 +36,14 @@ export function matchesPerson(rec: { email?: string | null; phone?: string | nul
   if (q.email) return (rec.email ?? "").trim().toLowerCase() === q.email;
   if (q.phone) return digits(rec.phone ?? "").length >= MIN_PHONE_DIGITS && phoneKey(rec.phone ?? "") === q.phone;
   return false;
+}
+
+// Someone already on file, as the booking form's search finds them: a name, an email or a phone number (three digits or more, written any
+// way) containing what was typed. Two characters at least; the most recently in touch first, `limit` of them.
+export function searchPeople<T extends { name: string; email: string; phone: string; lastContactAt: number }>(people: T[], raw: string, limit = 5): T[] {
+  const q = raw.trim().toLowerCase().slice(0, 60);
+  if (q.length < 2) return [];
+  const d = digits(q);
+  const hit = (p: T) => p.name.toLowerCase().includes(q) || p.email.toLowerCase().includes(q) || (d.length >= 3 && d.length === q.replace(/[\s+()-]/g, "").length && digits(p.phone).includes(d.replace(/^(00353|353|0)/, "")));
+  return people.filter(hit).sort((a, b) => b.lastContactAt - a.lastContactAt).slice(0, limit);
 }

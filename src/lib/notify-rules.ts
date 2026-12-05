@@ -14,14 +14,15 @@ export const CHANNEL_LABELS: Record<Channel, string> = { push: "Pop-up", email: 
 // The WhatsApp alerts, and two of the dashboard's own: a lead or booking given to you (push) and the morning follow-ups (email).
 export type NotifyEvent = EventId | "assigned" | "follow-ups";
 export const NOTIFY_EVENTS: NotifyEvent[] = ["enquiry", "trade-in", "test-drive", "service", "finance", "assigned", "follow-ups", "deposit", "review", "slow-stock", "new-in", "monday"];
-// The website requests a push goes out for (the bell's lead, order and booking kinds, src/lib/admin/notifications.ts PUSH_KINDS).
-const PUSHED: readonly NotifyEvent[] = ["enquiry", "trade-in", "test-drive", "service", "finance", "assigned"];
+// The website requests a push and an email go out for (the bell's lead, order and booking kinds, src/lib/admin/notifications.ts PUSH_KINDS).
+const REQUESTS: readonly NotifyEvent[] = ["enquiry", "trade-in", "test-drive", "service", "finance"];
+const PUSHED: readonly NotifyEvent[] = [...REQUESTS, "assigned"];
 
-// The ways an event can reach someone: only what is really sent.
+// The ways an event can reach someone: only what is really sent. A new request and a lead given to you go by email too (#295, notify).
 export function channelsOf(e: NotifyEvent): Channel[] {
-  if (e === "assigned") return ["push"];
+  if (e === "assigned") return ["push", "email"];
   if (e === "follow-ups") return ["email"];
-  return PUSHED.includes(e) ? ["push", "whatsapp"] : ["whatsapp"];
+  return REQUESTS.includes(e) ? ["push", "email", "whatsapp"] : ["whatsapp"];
 }
 export const eventLabel = (e: NotifyEvent, oldDays: number) => (e === "assigned" ? "A lead or test drive given to you" : e === "follow-ups" ? "Your follow-ups due, each morning" : eventText(e, oldDays).label);
 
@@ -34,8 +35,13 @@ export const eventsFor = (role: Role | null) => NOTIFY_EVENTS.filter((e) => CHAN
 export const columnsFor = (role: Role | null, whatsapp: { on: boolean; phone: string }): Channel[] => CHANNELS.filter((c) => c !== "whatsapp" || (whatsapp.on && Boolean(whatsapp.phone.trim()) && role !== "Finance"));
 
 export type Prefs = { push: NotifyEvent[]; email: NotifyEvent[]; whatsapp: NotifyEvent[] };
-// What each role got before anyone chose (push: every request, as it always went; email: the morning follow-ups when the dealer had them on).
-export const roleDefaults = (role: Role, followUps: boolean): Prefs => ({ push: [...PUSHED], email: followUps ? ["follow-ups"] : [], whatsapp: role === "Finance" ? [] : defaultAlerts(role) });
+// What each role gets before anyone chooses. Push: every request, as it always went. Email (#295), so someone is told of a new lead out of the
+// box, pop-ups or not: every new request for the owner, a lead given to you for everyone, and the morning follow-ups when the dealer has them on.
+export const roleDefaults = (role: Role, followUps: boolean): Prefs => ({
+  push: [...PUSHED],
+  email: [...(role === "Owner" ? REQUESTS : []), "assigned", ...(followUps ? (["follow-ups"] as const) : [])],
+  whatsapp: role === "Finance" ? [] : defaultAlerts(role),
+});
 
 // One person's stored record, as kept (src/lib/whatsapp/store.ts StaffPhone).
 export type PersonRecord = { id: string; name: string; phone: string; alerts: EventId[]; quietFrom: string; quietTo: string; push?: NotifyEvent[]; email?: NotifyEvent[] };
@@ -61,11 +67,12 @@ export function readGrid(get: (channel: Channel) => string[], shown: NotifyEvent
   return { push: one("push"), email: one("email"), whatsapp: one("whatsapp") };
 }
 
-// How a person is reached, for the team list: "WhatsApp, email". Pop-up (push) only with a device turned on, WhatsApp only with a phone on a
-// connected WhatsApp; "The app only" when nothing goes outside it.
+// How a person is reached, for Settings and the team list: "WhatsApp, pop-up, email", as their Notifications are set. Pop-ups set with no device
+// turned on say so (#295), so the line never claims less, or more, than the list under it; WhatsApp only with a phone on a connected
+// WhatsApp; "The app only" when nothing goes outside it.
 export function reachLine(p: Prefs, role: Role, has: { devices: boolean; whatsapp: boolean }, events: NotifyEvent[]): string {
   const any = (c: Channel) => events.some((e) => gets(p, role, c, e));
-  const ways = [has.whatsapp && any("whatsapp") && "WhatsApp", has.devices && any("push") && "pop-up", any("email") && "email"].filter((w): w is string => Boolean(w));
+  const ways = [has.whatsapp && any("whatsapp") && "WhatsApp", any("push") && (has.devices ? "pop-up" : "pop-up (not turned on)"), any("email") && "email"].filter((w): w is string => Boolean(w));
   return ways.length ? ways.map((w, i) => (i === 0 ? w[0].toUpperCase() + w.slice(1) : w)).join(", ") : "The app only";
 }
 

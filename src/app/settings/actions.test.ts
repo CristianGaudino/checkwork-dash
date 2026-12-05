@@ -69,6 +69,14 @@ describe("team settings", () => {
     expect((await addTeamAction(undefined, form({ name: "sam reilly", email: "x@example.com", role: "Sales" })))?.errors?.name).toMatch(/already on the team/);
   });
 
+  it("takes their mobile when added, for WhatsApp alerts, and checks it as Profile does (#302)", async () => {
+    expect((await addTeamAction(undefined, form({ name: "Pat Phone", email: "pat.phone@example.com", role: "Sales", phone: "12" })))?.errors?.phone).toBeTruthy();
+    expect((await getSettings()).team.map((t) => t.name)).not.toContain("Pat Phone"); // nothing added
+    expect((await addTeamAction(undefined, form({ name: "Pat Phone", email: "pat.phone@example.com", role: "Sales", phone: "+353 86 123 4567" })))?.saved).toBe(true);
+    const id = (await getSettings()).team.find((t) => t.name === "Pat Phone")!.id;
+    expect((await staffStore.get(id))?.phone).toBe("+353 86 123 4567");
+  });
+
   it("checks the email and the name", async () => {
     const r = await addTeamAction(undefined, form({ name: " ", email: "nope", role: "Sales" }));
     expect(Object.keys(r?.errors ?? {}).sort()).toEqual(["email", "name"]);

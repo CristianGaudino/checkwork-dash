@@ -3,7 +3,7 @@ import { defineCollection } from "@/lib/admin/docs";
 import { dublinDay } from "@/lib/admin/format";
 import { SETTINGS_DEFAULT, getSettings, settingsStore, type DealerSettings } from "@/lib/admin/collections";
 import { notify } from "@/lib/admin/notifications";
-import { PLANS, alertsCrossed, inAllowance, usageCosts, usageId, withinCaps, type BillingSettings, type Kind, type Service, type UsageCount, type PlanId, withBillingDefaults } from "./rules";
+import { PLANS, alertsCrossed, inAllowance, spentSoFar, usageCosts, usageEstimate, usageId, withinCaps, type BillingSettings, type Kind, type Service, type UsageCount, type PlanId, withBillingDefaults } from "./rules";
 import { roleCan } from "@/lib/permission-rules";
 import { currentDealer } from "@/lib/tenancy/current";
 
@@ -27,6 +27,12 @@ export async function monthCounts(month = monthOf()): Promise<UsageCount[]> {
 export async function monthUsage(month = monthOf()) {
   return usageCosts(await monthCounts(month), await monthAllowance());
 }
+// Pay as you go this month: spent so far, and about how much by month end at this pace (usageEstimate). Billing's bill and Settings'
+// Monthly limits both say it from here, so the two never differ (#296).
+export async function payAsYouGo() {
+  const [counts, allowance, b] = await Promise.all([monthCounts(), monthAllowance(), billingSettings()]);
+  return { spent: spentSoFar(usageCosts(counts, allowance)), estimate: usageEstimate(counts, allowance, b, dublinDay()) };
+}
 
 // Whether one more use is allowed: false once the month's spend reaches a limit (the dealer's or ours), unless the plan still includes it
 // (a use inside the allowance costs nothing, so even a EUR 0 limit lets it through), and for AI writing once it reaches our fair use.
@@ -43,7 +49,6 @@ export async function usageAllowed(service: Service, kind?: string): Promise<boo
 }
 
 // Counts one use, then tells the owners and managers in the bell if it reached a limit. Best effort: a use is never undone because its count could not be written.
-// shortcut: read then write, so two uses at the same moment can count once. Fine for a dealer's volume; a Durable Object counter if exact.
 export async function recordUsage<S extends Service>(service: S, kind: Kind<S>, n = 1): Promise<void> {
   try {
     const month = monthOf();
@@ -52,12 +57,13 @@ export async function recordUsage<S extends Service>(service: S, kind: Kind<S>, 
     // A demo dealer's AI is real Claude and costs real money: its count is a "real-" record, which the demo reset keeps, so the month's cap holds
     // across the morning reseed and Reset demo data (the seeded lines above it still reset).
     const id = service === "ai" && (await currentDealer()).demo ? `real-${usageId(month, service, kind)}` : usageId(month, service, kind);
-    const prev = before.find((c) => c.id === id);
-    const next: UsageCount = { id, month, service, kind, count: (prev?.count ?? 0) + n };
-    await usageStore.put(next);
-    const after = [...before.filter((c) => c.id !== id), next];
+    // Added to the count as it is now (update), so two uses at the same moment both count. The limits are checked from the count it had.
+    let prev = 0;
+    const next = (await usageStore.update(id, (c) => ({ ...c, count: (prev = c.count) + n }), { id, month, service, kind, count: 0 }))!;
+    const others = before.filter((c) => c.id !== id);
+    const after = [...others, next];
     const allowance = await monthAllowance();
-    const alerts = alertsCrossed(usageCosts(before, allowance), usageCosts(after, allowance), b, month);
+    const alerts = alertsCrossed(usageCosts([...others, { ...next, count: prev }], allowance), usageCosts(after, allowance), b, month);
     if (!alerts.length) return;
     const { team } = await getSettings();
     // Each owner and manager, by the name the bell knows them by (src/lib/permissions.ts): the team's, from the directory (an owner added

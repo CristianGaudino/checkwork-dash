@@ -42,10 +42,11 @@
 	"send_email": [{ "name": "EMAIL" }],
 	// AI_LIMITER: AI writing, per dealer.
 	// SITE_LIMITER: the site API, 60 requests a minute per website key and route (`<keyId>:<route>`, src/lib/site-api/request.ts), and per visitor IP for
-	// the unsubscribe change, POST only (`unsub:<ip>`). SIGN_IN_LIMITER: sign-in, 30 a minute per hashed IP (src/app/sign-in/actions.ts). Namespace ids are account-wide: Cloudflare shares one
+	// the unsubscribe change, POST only (`unsub:<ip>`). SIGN_IN_LIMITER: sign-in, 30 a minute per hashed IP (src/app/sign-in/actions.ts).
+	// OWNER_LIMITER: the owner API, 120 a minute per client IP (`owner:<ip>`, src/lib/owner-api/auth.ts). Namespace ids are account-wide: Cloudflare shares one
 	// counter between every Worker in the account that uses the same id, so they must be unique across all of them. Taken: 1001-1002 and
 	// 1003 demo site, 2001 checkwork site, 1001 cartwright, 3xxx this dashboard in production, 4xxx this dashboard in dev (#65).
-	"ratelimits": [{ "name": "AI_LIMITER", "namespace_id": "4003", "simple": { "limit": 10, "period": 60 } }, { "name": "SITE_LIMITER", "namespace_id": "4004", "simple": { "limit": 60, "period": 60 } }, { "name": "SIGN_IN_LIMITER", "namespace_id": "4005", "simple": { "limit": 30, "period": 60 } }],
+	"ratelimits": [{ "name": "AI_LIMITER", "namespace_id": "4003", "simple": { "limit": 10, "period": 60 } }, { "name": "SITE_LIMITER", "namespace_id": "4004", "simple": { "limit": 60, "period": 60 } }, { "name": "SIGN_IN_LIMITER", "namespace_id": "4005", "simple": { "limit": 30, "period": 60 } }, { "name": "OWNER_LIMITER", "namespace_id": "4006", "simple": { "limit": 120, "period": 60 } }],
 	// Lead photos, car photos, media and help screenshots: private, EU jurisdiction, read only through their routes. wrangler dev uses a local bucket.
 	"r2_buckets": [{ "binding": "LEAD_PHOTOS", "bucket_name": "checkwork-dash-dev-files", "jurisdiction": "eu" }],
 	// D1, EU jurisdiction. DIRECTORY lists the dealers and who works at each (src/lib/db/directory-schema.ts, drizzle-directory/). Each dealer
@@ -70,7 +71,7 @@
 				"SIGN_IN": "access"
 			},
 			"send_email": [{ "name": "EMAIL" }],
-			"ratelimits": [{ "name": "AI_LIMITER", "namespace_id": "3003", "simple": { "limit": 10, "period": 60 } }, { "name": "SITE_LIMITER", "namespace_id": "3004", "simple": { "limit": 60, "period": 60 } }, { "name": "SIGN_IN_LIMITER", "namespace_id": "3005", "simple": { "limit": 30, "period": 60 } }],
+			"ratelimits": [{ "name": "AI_LIMITER", "namespace_id": "3003", "simple": { "limit": 10, "period": 60 } }, { "name": "SITE_LIMITER", "namespace_id": "3004", "simple": { "limit": 60, "period": 60 } }, { "name": "SIGN_IN_LIMITER", "namespace_id": "3005", "simple": { "limit": 30, "period": 60 } }, { "name": "OWNER_LIMITER", "namespace_id": "3006", "simple": { "limit": 120, "period": 60 } }],
 			"r2_buckets": [{ "binding": "LEAD_PHOTOS", "bucket_name": "checkwork-dash-files", "jurisdiction": "eu" }],
 			"d1_databases": [
 				{ "binding": "DIRECTORY", "database_name": "checkwork-directory", "database_id": "c46dbf9f-dd6b-42e8-91ac-914f5854ea12", "migrations_dir": "drizzle-directory" },

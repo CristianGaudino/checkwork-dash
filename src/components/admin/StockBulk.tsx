@@ -79,7 +79,7 @@ export function StockBulk({ canDelete }: { canDelete: boolean }) {
   // The question, taken when it is asked, so it holds still as the dialog fades out after the list has changed.
   const confirmOf = (o: Op): Confirm => ({
     title: o === "price" ? `Drop the price of ${cars} by ${drop}?` : o === "sold" ? `Mark ${cars} sold?` : `Delete ${cars}?`,
-    text: o === "price" ? "The earlier price shows beside each new one on the website. Sold cars keep their price." : o === "sold" ? "They show as Sold on the website. Record each sale from its row. A car with a deposit held is left as it is." : "This cannot be undone. A car with a deposit held is left as it is.",
+    text: o === "price" ? "The earlier price shows beside each new one on the website. Sold cars keep their price." : o === "sold" ? "They show as Sold on the website. Add each sale's details from its row. A car with a deposit held is left as it is." : "This cannot be undone. A car with a deposit held is left as it is.",
     yes: o === "price" ? "Drop the price" : o === "sold" ? "Mark sold" : "Delete",
     safe: o === "price",
   });
@@ -113,13 +113,13 @@ export function StockBulk({ canDelete }: { canDelete: boolean }) {
   const names = picked.length > 3 ? `${picked.slice(0, 3).join(", ")} and ${picked.length - 3} more` : picked.join(", ");
   const choices: [Op, string, string, React.ReactNode][] = [
     ["price", "Drop the price", "Lower each price by euros or a percentage. The old price shows beside it.", <PercentIcon key="i" className="size-4" />],
-    ["sold", "Mark sold", "Show them as Sold on the website. Record each sale after.", <CheckIcon key="i" className="size-4" />],
+    ["sold", "Mark sold", "Show them as Sold on the website. Add each sale's details after.", <CheckIcon key="i" className="size-4" />],
     ...(canDelete ? [["delete", "Delete", "Delete the cars, their costs and prep for good.", <TrashIcon key="i" className="size-4" />] as [Op, string, string, React.ReactNode]] : []),
   ];
 
   return (
     <>
-      <form id={FORM} onSubmit={(e) => (e.preventDefault(), amountOk && askOf("price"))} hidden={count === 0} className="z-30 sm:sticky sm:top-2 flex flex-col gap-3 rounded-card border border-accent bg-card p-4 shadow-lift lg:top-[5.5rem]">
+      <form id={FORM} onSubmit={(e) => (e.preventDefault(), amountOk && askOf("price"))} hidden={count === 0} className="z-30 sm:sticky sm:top-[4rem] flex flex-col gap-3 rounded-card border border-accent bg-card p-4 shadow-lift lg:top-[5.5rem]">
       <div className="flex flex-wrap items-center gap-2">
         <p aria-live="polite" className="mr-auto flex min-w-0 flex-col">
           <span className="font-semibold">{count > 0 && `${cars} selected`}</span>

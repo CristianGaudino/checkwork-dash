@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Facts, FormActions, PageHeader, Panel, adminButton } from "@/components/admin/kit";
 import { EndReservation, ReserveForm } from "@/components/admin/DepositForms";
-import { customersStore, getSettings, heldFor, reservationsStore } from "@/lib/admin/collections";
+import { customersStore, getSettings, heldFor, reservationsStore, salesTeam } from "@/lib/admin/collections";
 import { addMonths, dublinDay, fmtDate, fmtEur } from "@/lib/admin/format";
 import { adminCar } from "@/lib/admin/stock-admin";
 import { can, currentMember } from "@/lib/permissions";
@@ -26,7 +26,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       <>
         <PageHeader title="Reserve" text={`${carName(car)}, ${priceLabel(car)}`} back={back} />
         <Panel>
-          <ReserveForm carId={car.id} today={today} latest={addMonths(today, 3)} team={team.map((t) => t.name)} me={team.some((t) => t.name === me.name) ? me.name : undefined} customers={[...customers].sort((a, b) => a.name.localeCompare(b.name, "en-IE")).map((c) => ({ id: c.id, label: c.phone ? `${c.name}, ${c.phone}` : c.name }))} />
+          <ReserveForm carId={car.id} today={today} latest={addMonths(today, 3)} team={salesTeam(team)} me={salesTeam(team).includes(me.name) ? me.name : undefined} customers={[...customers].sort((a, b) => a.name.localeCompare(b.name, "en-IE")).map((c) => ({ id: c.id, label: c.phone ? `${c.name}, ${c.phone}` : c.name }))} />
         </Panel>
       </>
     );

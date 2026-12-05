@@ -122,6 +122,9 @@ describe("plural", () => {
     expect(daysSince("2026-11-01", now)).toBe(9);
     expect(daysSince("2026-11-10", now)).toBe(0);
     expect(daysSince("2026-12-01", now)).toBe(0);
+    // Irish days (#290): at 00:30 summer time it is already the next day in Ireland, still the day before in UTC.
+    expect(daysSince("2026-07-01", Date.parse("2026-07-09T23:30:00Z"))).toBe(9);
+    expect(daysSince("2026-11-01", Date.parse("2026-11-10T23:30:00Z"))).toBe(9); // winter: Irish time is UTC
   });
   it("takes only real days and months", () => {
     expect(isIsoDay("2026-11-12")).toBe(true);

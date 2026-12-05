@@ -19,7 +19,7 @@ export async function replyAction(id: string, data: FormData) {
   if (!review || reply === (review.reply ?? "")) return; // nothing changed
   const sent = await postReviewReply(review, reply);
   if (!sent.ok) redirect(back(sent.reason));
-  await reviewsStore.put(reply ? { ...review, reply, repliedAt: Date.now() } : { ...review, reply: undefined, repliedAt: undefined });
+  await reviewsStore.update(id, (x) => (reply ? { ...x, reply, repliedAt: Date.now() } : { ...x, reply: undefined, repliedAt: undefined }));
   await logActivity("reviews", reply ? (review.reply ? "Changed the reply to the review" : "Replied to the review") : "Removed the reply to the review", { kind: "review", id });
   redirect(back(reply ? "reply-posted" : "reply-removed"));
 }

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { use, useCallback, useEffect, useId, useRef, useState } from "react";
 import { loadNotices, readNotices } from "@/app/notifications/actions";
 import { fmtAgo } from "@/lib/admin/format";
 import { BellIcon, CalendarIcon, CarIcon, CloseIcon, HelpIcon, InboxIcon, ReceiptIcon, SyncIcon, UsersIcon, WhatsAppIcon, WrenchIcon } from "@/components/stock/icons";
@@ -14,12 +14,14 @@ type Data = Awaited<ReturnType<typeof loadNotices>>;
 const ICON = { lead: InboxIcon, drive: CalendarIcon, warranty: WrenchIcon, "taken-down": CarIcon, sync: SyncIcon, assigned: UsersIcon, usage: ReceiptIcon, whatsapp: WhatsAppIcon, help: HelpIcon } as const;
 const POLL_MS = 60_000;
 
-// The bell: what has come in, in the app only. Loaded when the page changes and once a minute, so a new request shows without a reload.
+// The bell: what has come in. Loaded when the page changes and once a minute, so a new request shows without a reload.
 // A native popover, placed under the bell like the row menus (RowMenu.tsx) on a desktop and a sheet from the foot of the screen over a
 // dimmed page on a phone, like the table filters: the browser closes it on Escape or a press outside. New ones come first, tinted, and
 // Earlier below them. Each shows what happened as its heading, with when beside it, and what it is about under it.
-export function NotificationBell() {
-  const [data, setData] = useState<Data | null>(null);
+// `first`: what the page was drawn with (the layout loads it with the page), so the badge is there from the first paint, not only once the
+// page is ready and has asked. Null if that load failed: the next one fills it in.
+export function NotificationBell({ first }: { first: Promise<Data | null> }) {
+  const [data, setData] = useState<Data | null>(use(first));
   const path = usePathname();
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
@@ -38,6 +40,7 @@ export function NotificationBell() {
   }, [load, path]);
 
   const place = () => placeSheet(panel.current, button.current, load);
+  useEffect(place, [load]); // once, as the page becomes ready: places one opened before then (sheet.ts)
   // Read as soon as it is opened from the list; the link then goes on to it.
   const read = (ids?: string[]) => {
     setData((d) => d && { unread: ids ? d.unread - d.items.filter((n) => n.unread && ids.includes(n.id)).length : 0, items: d.items.map((n) => (!ids || ids.includes(n.id) ? { ...n, unread: false } : n)) });
@@ -54,7 +57,7 @@ export function NotificationBell() {
     <>
       <button ref={button} type="button" popoverTarget={id} onClick={place} aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} className={`relative inline-flex size-11 shrink-0 items-center justify-center rounded-control text-text-2 transition-colors hover:bg-card hover:text-text ${press}`}>
         <BellIcon className="shrink-0 size-5" />
-        {unread > 0 && <span aria-hidden className="absolute right-1.5 top-1.5 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-accent px-1 text-[0.6875rem] font-semibold leading-none text-on-accent tabular-nums">{unread > 9 ? "9+" : unread}</span>}
+        {unread > 0 && <span aria-hidden className="absolute right-1.5 top-1.5 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-accent px-1 text-[0.6875rem] font-semibold leading-none text-on-accent tabular-nums">{unread > 99 ? "99+" : unread}</span>}
       </button>
       <div
         ref={panel}

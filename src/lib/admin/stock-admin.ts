@@ -1,14 +1,17 @@
 import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
+import { quiet } from "@/lib/db/quiet";
 import { cars } from "@/lib/db/schema";
 import { hasD1 } from "@/lib/tenancy/current";
 import { memoryCars, refreshMemoryStock } from "@/lib/stock";
 import { readCar, type Car } from "@/lib/stock/types";
+import { withPriceHistory } from "@/lib/stock/price-history";
 import { devFixtureCars } from "@/lib/dev-data";
 import { drivesStore, leadsStore, mediaStore, postsStore, reservationsStore, salesStore } from "./collections";
 import { carSlug, nextCarId, slugId } from "./stock-admin-pure";
 import { dropCarPhotos } from "./car-photos";
+import { dublinDay } from "./format";
 
 // The dealer's view of the stock: every car, sold ones too, and the writes, in the current dealer's own store. On the Worker this is the
 // `cars` table of their D1 database. With no D1 binding it edits that dealer's in-memory list (dev and E2E).
@@ -25,7 +28,7 @@ export async function adminCars(): Promise<Car[]> {
     const dev = await devFixtureCars();
     return [...(dev ?? (await memoryCars()))];
   }
-  const rows = await (await getDb()).select({ data: cars.data }).from(cars);
+  const rows = await quiet((await getDb()).select({ data: cars.data }).from(cars), "cars list");
   return rows.map((r) => readCar(r.data));
 }
 
@@ -41,7 +44,7 @@ export async function freeCarId(): Promise<string> {
 // One row on D1, not the whole table: the website's photo route (src/lib/site-api/photos.ts) reads a car per image.
 export async function adminCar(id: string): Promise<Car | undefined> {
   if (!hasDb()) return (await adminCars()).find((c) => c.id === id);
-  const [r] = await (await getDb()).select({ data: cars.data }).from(cars).where(eq(cars.id, id)).limit(1);
+  const [r] = await quiet((await getDb()).select({ data: cars.data }).from(cars).where(eq(cars.id, id)).limit(1), "cars get");
   return r && readCar(r.data);
 }
 
@@ -50,12 +53,15 @@ const memAt = new WeakMap<Car, number>();
 // At least a millisecond on from the last write, so two writes in the same millisecond still tell apart.
 const nextAt = (at: number) => Math.max(Date.now(), at + 1);
 
+// Every write keeps the car's dated prices and works out the earlier price it may show from them (#281, src/lib/stock/price-history.ts).
+
 // The whole car, as it is: a car added or synced in. A change to a car already there goes through updateCar, so it never writes over
 // another change made at the same time.
-export async function saveCar(car: Car): Promise<void> {
+export async function saveCar(given: Car): Promise<void> {
+  const car = withPriceHistory(await adminCar(given.id), given, dublinDay());
   if (hasDb()) {
     const set = { slug: car.slug, data: car, updatedAt: sql`max(${Date.now()}, ${cars.updatedAt} + 1)` };
-    await (await getDb()).insert(cars).values({ id: car.id, slug: car.slug, data: car, updatedAt: Date.now() }).onConflictDoUpdate({ target: cars.id, set });
+    await quiet((await getDb()).insert(cars).values({ id: car.id, slug: car.slug, data: car, updatedAt: Date.now() }).onConflictDoUpdate({ target: cars.id, set }), "cars save");
   } else {
     const mem = await memoryCars();
     const i = mem.findIndex((c) => c.id === car.id);
@@ -72,7 +78,7 @@ export async function adminCarAt(id: string): Promise<{ car: Car; at: number } |
     const car = (await memoryCars()).find((c) => c.id === id);
     return car && { car, at: memAt.get(car) ?? 0 };
   }
-  const [row] = await (await getDb()).select({ car: cars.data, at: cars.updatedAt }).from(cars).where(eq(cars.id, id)).limit(1);
+  const [row] = await quiet((await getDb()).select({ car: cars.data, at: cars.updatedAt }).from(cars).where(eq(cars.id, id)).limit(1), "cars get");
   return row && { car: readCar(row.car), at: row.at };
 }
 
@@ -84,13 +90,14 @@ export async function updateCar(id: string, fn: (car: Car, at: number) => Car | 
   for (let attempt = 0; attempt < 2; attempt++) {
     const now = await adminCarAt(id);
     if (!now) return undefined;
-    const next = await fn(now.car, now.at);
-    if (!next) return undefined;
+    const changed = await fn(now.car, now.at);
+    if (!changed) return undefined;
+    const next = withPriceHistory(now.car, changed, dublinDay());
     const at = nextAt(now.at);
     let done: boolean;
     if (hasDb()) {
       const set = { slug: next.slug, data: next, updatedAt: at };
-      done = (await (await getDb()).update(cars).set(set).where(and(eq(cars.id, id), eq(cars.updatedAt, now.at))).returning({ id: cars.id })).length > 0;
+      done = (await quiet((await getDb()).update(cars).set(set).where(and(eq(cars.id, id), eq(cars.updatedAt, now.at))).returning({ id: cars.id }), "cars update")).length > 0;
     } else {
       const mem = await memoryCars();
       const i = mem.findIndex((c) => c.id === id);
@@ -113,9 +120,9 @@ export async function updateCar(id: string, fn: (car: Car, at: number) => Car | 
 export async function addCar(draft: Car): Promise<Car> {
   for (let attempt = 0; attempt < 5; attempt++) {
     const id = await freeCarId();
-    const car = { ...draft, id, slug: carSlug({ ...draft, id }) };
+    const car = withPriceHistory(undefined, { ...draft, id, slug: carSlug({ ...draft, id }), priceHistory: undefined }, dublinDay());
     if (!hasDb()) (await memoryCars()).unshift(car);
-    else if (!(await (await getDb()).insert(cars).values({ id, slug: car.slug, data: car }).onConflictDoNothing().returning({ id: cars.id })).length) continue;
+    else if (!(await quiet((await getDb()).insert(cars).values({ id, slug: car.slug, data: car }).onConflictDoNothing().returning({ id: cars.id }), "cars add")).length) continue;
     await afterWrite();
     return car;
   }
@@ -126,7 +133,7 @@ export async function addCar(draft: Car): Promise<Car> {
 // `known`: the car, when the caller already has it, so a bulk delete does not read the whole table once per car.
 export async function removeCar(id: string, known?: Car): Promise<void> {
   const car = known ?? (await adminCar(id));
-  if (hasDb()) await (await getDb()).delete(cars).where(eq(cars.id, id));
+  if (hasDb()) await quiet((await getDb()).delete(cars).where(eq(cars.id, id)), "cars remove");
   else {
     const mem = await memoryCars();
     const i = mem.findIndex((c) => c.id === id);

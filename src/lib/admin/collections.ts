@@ -56,17 +56,16 @@ export const leadStatusSteps = (type: LeadType): LeadStatus[] => (type === "warr
 // In the words a dealer uses for each kind of request: the leads list, its filter, the lead, exports, emails and the bell's headings.
 // `order` is no longer a type (#168), but one the old Worker stores in the minutes of the deploy that removed it still reads as an enquiry.
 export const LEAD_TYPE_LABELS = { enquiry: "Car enquiry", "test-drive": "Test drive request", finance: "Finance application", "trade-in": "Trade-in valuation", sell: "Selling a car", "find-a-car": "Car finder request", warranty: "Warranty request", service: "Service request", general: "Message", order: "Car enquiry" } as Record<LeadType, string>;
-// Why a lead was lost, so the reports can say where sales go. A fixed list, so they can be counted.
-export const LOST_REASONS = ["Bought elsewhere", "Price", "Finance declined", "Stopped replying", "Car sold to someone else", "Other"] as const;
-export type LostReason = (typeof LOST_REASONS)[number];
-// Why an enquiry was closed: it leaves the to-do lists and is no sale, won or lost, in the reports. A fixed list, no free text.
-export const CLOSE_REASONS = ["No reply needed", "Not interested", "Duplicate", "Wrong number"] as const;
-export type CloseReason = (typeof CLOSE_REASONS)[number];
+import { CLOSE_REASONS, LOST_REASONS, type CloseReason, type LostReason } from "./lead-reasons";
+export { CLOSE_REASONS, LOST_REASONS, type CloseReason, type LostReason }; // in their own file, so Close lead's dialog (a client part) can read them
 // A warranty request is never closed this way: its Lost already reads Closed.
 export const canClose = (l: Pick<Lead, "type">) => l.type !== "warranty";
 // Where Reopen and Not spam put a lead back: the status it had before (old records without one go back to New).
 export const statusBack = (l: Pick<Lead, "statusBefore">): LeadStatus => l.statusBefore ?? "new";
-export const LEAD_SOURCES = ["Website", "WhatsApp", "Phone", "Facebook", "Google"] as const;
+// Walk-in and Other came with Add a lead (#294); the seed draws from the first five only, so the demo's made-up leads stay as they were.
+export const LEAD_SOURCES = ["Website", "WhatsApp", "Phone", "Facebook", "Google", "Walk-in", "Other"] as const;
+export type LeadSource = (typeof LEAD_SOURCES)[number];
+const SEED_SOURCES = LEAD_SOURCES.slice(0, 5);
 
 export type Lead = {
   id: string;
@@ -76,7 +75,7 @@ export type Lead = {
   email: string;
   phone: string;
   message: string;
-  source: (typeof LEAD_SOURCES)[number];
+  source: LeadSource;
   channel?: string; // a website lead: where the visit came from, as its label (src/lib/visit-rules.ts)
   carSlug?: string;
   carTitle?: string;
@@ -89,6 +88,7 @@ export type Lead = {
   journey?: Journey; // a website lead: what they did on the site this visit, when they chose to send it (#34, src/lib/leads/journey.ts)
   assignedTo?: string;
   followUpOn?: string; // YYYY-MM-DD, the Irish day to get back to them; cleared once the lead is won or lost
+  followUpAt?: string; // HH:MM, Irish time, on followUpOn: an optional time to get back to them (#298); read only with followUpOn
   lostReason?: LostReason; // only on a lost lead
   closedReason?: CloseReason; // only on a closed lead
   statusBefore?: LeadStatus; // on a closed or spam lead: the status Reopen or Not spam puts back
@@ -105,6 +105,8 @@ export const TEAM_SEED = [
   { id: "u3", name: "Niamh Kavanagh", email: "niamh@example.com", role: "Finance" },
   { id: "u4", name: "Ciara Walsh", email: "ciara@example.com", role: "Manager" },
 ] as const;
+// Who the demo's leads go to: everyone but Finance (#302).
+const SELLERS = TEAM_SEED.filter((t) => t.role !== "Finance");
 
 const MESSAGES: Record<LeadType, string[]> = {
   enquiry: ["Is this still available? I could view it this weekend.", "Does it have a full service history?", "Is there any room on the price?", "Can you send me more photos of the interior?"],
@@ -138,7 +140,7 @@ function seedLeads(): Lead[] {
       status,
       ...p,
       message: r.pick(MESSAGES[type]),
-      source: r.pick(LEAD_SOURCES),
+      source: r.pick(SEED_SOURCES),
       carSlug: car?.slug,
       carTitle: car && carTitleOf(car),
       // A plate for the cars people want to sell or trade in, from the index (not the random sequence, so the rest of the seed is unchanged).
@@ -154,7 +156,7 @@ function seedLeads(): Lead[] {
           "Asking price": fmtEur(6000 + i * 450),
         },
       }),
-      assignedTo: status === "new" ? undefined : r.pick(TEAM_SEED).name,
+      assignedTo: status === "new" ? undefined : r.pick(SELLERS).name,
       ...((i % 2 === 0 || type === "trade-in") && { whatsappOptIn: true }), // by index, so the random sequence is unchanged
       // A few open leads with a follow-up: one overdue, one today, two coming (by index, so the random sequence above is unchanged).
       ...((status === "contacted" || status === "appointment") && i % 3 === 0 && { followUpOn: dublinDay(now + ((i % 4) - 1) * DAY) }),
@@ -199,11 +201,11 @@ const PAST_LEADS = (now: number): Lead[] => {
         status,
         ...person(r),
         message: r.pick(MESSAGES[type]),
-        source: r.pick(LEAD_SOURCES),
+        source: r.pick(SEED_SOURCES),
         // The cars for sale now were listed after the older weeks' leads came in, so those keep the title but link no car (as lead-2000 does).
         carSlug: week < 8 ? car?.slug : undefined,
         carTitle: car && carTitleOf(car),
-        assignedTo: r.pick(TEAM_SEED).name,
+        assignedTo: r.pick(SELLERS).name,
         ...(status === "lost" && { lostReason }),
         // Sent during the day in Dublin. One sent while the shop is open is answered within a few hours; one sent before opening, after closing
         // or on a Sunday is answered 14 to 18 hours later, so the reports' two reply times differ (#83). From the index, so the sequence is unchanged.
@@ -221,7 +223,7 @@ const PAST_LEADS = (now: number): Lead[] => {
 const GUIDED_LEADS = (now: number): Lead[] => [
   { id: "lead-4000", type: "general", status: "new", name: "Fiona Byrne", email: "fiona.byrne@example.com", phone: "+353 87 000 4000", source: "Website", message: "", topic: "buying", answers: { timing: "this-week", hasTradeIn: "yes", contactVia: "whatsapp", contactWhen: "evening" }, notes: [], createdAt: now - 3 * HOUR },
   { id: "lead-4001", type: "service", status: "new", name: "Declan Moore", email: "declan.moore@example.com", phone: "+353 86 000 4001", source: "Website", message: "The engine light came on this morning.", topic: "service", answers: { serviceNeed: "warning-light", urgency: "this-week", contactVia: "call", contactWhen: "morning" }, notes: [], createdAt: now - 6 * HOUR },
-  { id: "lead-4002", type: "general", status: "contacted", name: "Sorcha Daly", email: "sorcha.daly@example.com", phone: "+353 85 000 4002", source: "Website", message: "", topic: "finance", answers: { contactVia: "email" }, assignedTo: "Niamh Kavanagh", notes: [{ at: now - 26 * HOUR, text: "Sent the finance options." }], createdAt: now - 28 * HOUR },
+  { id: "lead-4002", type: "general", status: "contacted", name: "Sorcha Daly", email: "sorcha.daly@example.com", phone: "+353 85 000 4002", source: "Website", message: "", topic: "finance", answers: { contactVia: "email" }, assignedTo: "Ciara Walsh", notes: [{ at: now - 26 * HOUR, text: "Sent the finance options." }], createdAt: now - 28 * HOUR },
 ];
 // The first few website leads with a car, and the guided buying message, came with a visit note (#34), so the lead page shows This visit.
 const JOURNEY_CHANNELS = [CHANNEL_LABELS.google, CHANNEL_LABELS.facebook, CHANNEL_LABELS.direct];
@@ -239,10 +241,12 @@ export const demoLeads = seedLeadsWithEdges;
 
 // ---- Test drives ----
 // The statuses live with the pure drive rules (drives.ts), so the overview and the pages share them without the stores.
-import { DRIVE_STATUSES, DRIVE_STATUS_LABELS, seededSlot, settleSeededDrive, type DriveStatus } from "./drives";
+import { DRIVE_STATUSES, DRIVE_STATUS_LABELS, seededSlot, settleSeededDrive, type DriveOutcome, type DriveStatus } from "./drives";
 export { DRIVE_STATUSES, DRIVE_STATUS_LABELS, type DriveStatus };
 // assignedTo: the team member taking the customer out (a name, as on a lead). A website request has nobody until someone takes it.
-export type TestDrive = { id: string; name: string; email: string; phone: string; carSlug: string; carTitle: string; startsAt: number; status: DriveStatus; notes: string; assignedTo?: string; createdAt: number };
+// outcome and outcomeNote: how it went, asked on Mark done; cleared if the drive is moved off Completed. leadId and customerId: the lead and
+// customer a desk booking was made with (#299); older bookings have none and are linked by email or phone (`linked`).
+export type TestDrive = { id: string; name: string; email: string; phone: string; carSlug: string; carTitle: string; startsAt: number; status: DriveStatus; notes: string; assignedTo?: string; createdAt: number; outcome?: DriveOutcome; outcomeNote?: string; leadId?: string; customerId?: string };
 // Who takes the seeded bookings out, by index, so the random sequence of the seeds is unchanged.
 const DRIVERS = ["Conor Doyle", "Ciara Walsh", "Aoife Brennan"];
 
@@ -278,7 +282,8 @@ export const demoDrives = () => [...seedDrives(), ...seedDiary()];
 export const drivesStore = defineCollection<TestDrive>("test-drives", demoDrives);
 
 // ---- Customers, stock alerts ----
-export type Customer = { id: string; name: string; email: string; phone: string; source: string; marketingConsent: boolean; createdAt: number; lastContactAt: number };
+// `notes`: the team's notes on them (#302), none on a record from before notes.
+export type Customer = { id: string; name: string; email: string; phone: string; source: string; marketingConsent: boolean; createdAt: number; lastContactAt: number; notes?: Note[] };
 function seedCustomers(): Customer[] {
   const r = rng(31);
   const now = Date.now();
@@ -306,6 +311,10 @@ function seedAlerts(): StockAlert[] {
   });
 }
 export const alertsStore = defineCollection<StockAlert>("alerts", seedAlerts);
+// The do-not-contact list (#280, src/lib/admin/do-not-contact.ts): hashes only, never seeded.
+export type DoNotContact = { id: string; at: number; by: "person" | "staff" };
+export const doNotContactStore = defineCollection<DoNotContact>("do-not-contact", () => []);
+export const demoAlerts = seedAlerts; // for the demo's Activity seed (activity.ts), so it tells of the same alerts
 
 // ---- Reviews ----
 export type AdminReview = { id: string; author: string; rating: 1 | 2 | 3 | 4 | 5; text: string; createdAt: number; reply?: string; repliedAt?: number };
@@ -353,6 +362,8 @@ export const demoReviews = seedReviews; // for the WhatsApp conversation's own s
 export type TeamMember = { id: string; name: string; email: string; role: Role }; // matched to the signed-in Access email (src/lib/permissions.ts)
 // Who the dealer's own warnings go to: the owners and managers on the team (the directory's, so a new dealer's first owner, added there by
 // scripts/add-dealer.mjs, is one before they have a name here). Lower case, each once. Never a customer address.
+// Who can have a lead or a test drive, or be named on a sale: everyone but Finance, who come for the figures (#302).
+export const salesTeam = (team: TeamMember[]): string[] => team.filter((t) => t.role !== "Finance").map((t) => t.name);
 export const leaderEmails = (team: TeamMember[]): string[] => [...new Set(team.filter((t) => roleCan(t.role, "billing")).map((t) => t.email.trim().toLowerCase()).filter(Boolean))];
 export type DealerSettings = {
   id: "dealer";
@@ -413,6 +424,7 @@ function seedPosts(): SocialPost[] {
   });
 }
 export const postsStore = defineCollection<SocialPost>("posts", seedPosts);
+export const demoPosts = seedPosts; // for the demo's Activity seed (activity.ts), so it tells of the same posts
 
 // The dealer's media library (#177): photos and videos from their own devices, kept in R2 (src/lib/admin/media.ts), optionally tagged to a car.
 export type MediaItem = { id: string; kind: "image" | "video"; src: string; name: string; bytes: number; width?: number; height?: number; durationSec?: number; carSlug?: string; carTitle?: string; createdAt: number };
@@ -629,7 +641,8 @@ export const heldFor = (all: Reservation[], carId: string) => all.find((r) => r.
 export const CLAIM_STATUSES = ["open", "booked", "approved", "declined", "repaired", "closed"] as const;
 export type ClaimStatus = (typeof CLAIM_STATUSES)[number];
 export const CLAIM_STATUS_LABELS: Record<ClaimStatus, string> = { open: "Open", booked: "Booked in", approved: "Approved", declined: "Declined", repaired: "Repaired", closed: "Closed" };
-export const claimOpen = (s: ClaimStatus) => s !== "declined" && s !== "closed";
+// Repaired is the work done, waiting only to be closed: not open (#302).
+export const claimOpen = (s: ClaimStatus) => s !== "declined" && s !== "repaired" && s !== "closed";
 export type Claim = {
   id: string;
   saleId: string;
@@ -713,4 +726,4 @@ function seedPrep(): CarPrep[] {
 export const prepStore = defineCollection<CarPrep>("car-prep", seedPrep);
 
 // Every dealer collection, so "Reset demo data" puts the whole demo back to its seed.
-export const DEALER_COLLECTIONS = [leadsStore, drivesStore, customersStore, alertsStore, reviewsStore, settingsStore, postsStore, adsStore, mediaStore, costsStore, salesStore, prepStore, reservationsStore, claimsStore, ordersStore];
+export const DEALER_COLLECTIONS = [leadsStore, drivesStore, customersStore, alertsStore, reviewsStore, settingsStore, postsStore, adsStore, mediaStore, costsStore, salesStore, prepStore, reservationsStore, claimsStore, ordersStore, doNotContactStore];

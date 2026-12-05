@@ -47,7 +47,8 @@ jobs:
     # Not from another branch picked in the Run workflow menu: it would run that branch's copy of this file with the Cloudflare secrets
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The migrations run 4 databases at a time (scripts/migrate-dealers.mjs): room for a thousand dealers or more (#275)
+    timeout-minutes: 60
     env:
       # A push has no inputs: it is dev
       TARGET: ${{ inputs.environment || 'dev' }}

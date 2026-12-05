@@ -20,13 +20,13 @@ test("a follow-up set on a lead shows on the lead and in the list's Follow-ups d
   await page.goto("/leads/lead-edge-1");
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Dublin" });
   await panel.getByRole("button", { name: "Edit the follow-up" }).click();
-  await dialog.getByLabel("Day").fill(today);
-  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByLabel("Or a day").fill(today);
+  await dialog.getByRole("button", { name: "Set" }).click(); // one press, as the quick choices (#298)
   await expect(panel).toContainText("Today");
   await page.goto("/leads?due=1");
   await expect(page.getByRole("list", { name: "Leads" }).getByRole("listitem").filter({ hasText: /Aleksandra/ })).toContainText("Follow up today");
   await page.goto("/");
-  await expect(page.getByRole("list", { name: "To do" }).getByText(/^Follow up with |follow-ups? due$/).first()).toBeVisible();
+  await expect(page.getByRole("list", { name: "To do" }).getByText(/^Follow up with |leads? to answer$/).first()).toBeVisible();
   await page.goto("/leads/lead-edge-1");
   await panel.getByRole("button", { name: "Edit the follow-up" }).click();
   await dialog.getByRole("button", { name: "Clear" }).click();
@@ -37,14 +37,14 @@ test("in the DoneDeal version a sold car's sale is asked for and recorded with a
   await page.setViewportSize({ width: 1280, height: 900 });
   await context.addCookies([{ name: "checkwork-demo-stock", value: "donedeal", url: BASE }]);
   await page.goto("/to-do"); // every row: the sales to record may be below the Overview's top few
-  await expect(page.getByRole("list", { name: "To do" }).getByRole("link", { name: "Record sale" }).first()).toBeVisible();
+  await expect(page.getByRole("list", { name: "To do" }).getByRole("link", { name: "Add sale details" }).first()).toBeVisible();
   await page.goto("/stock?view=sold");
-  const row = page.getByRole("row").filter({ has: page.getByRole("link", { name: "Record sale" }) }).first();
-  await row.getByRole("link", { name: "Record sale" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Record sale");
+  const row = page.getByRole("row").filter({ has: page.getByRole("link", { name: "Add sale details" }) }).first();
+  await row.getByRole("link", { name: "Add sale details" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Add sale details");
   await page.getByLabel("Buyer").click();
   await page.getByRole("listbox").getByRole("option").nth(1).click(); // a customer on file
   await expect(page.getByLabel("Name", { exact: true })).toHaveCount(0); // no new-customer boxes
-  await page.getByRole("button", { name: "Record sale" }).click();
-  await expect(page.getByRole("status").filter({ hasText: /Sale recorded for/ })).toBeVisible(); // beside the sync's own status
+  await page.getByRole("button", { name: "Add sale details" }).click();
+  await expect(page.getByTestId("toast")).toContainText(/Sale recorded for/);
 });

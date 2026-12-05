@@ -6,7 +6,10 @@ import type { Journey } from "@/lib/leads/journey";
 import { clashes } from "./drives";
 import { ALERT_KINDS, alertsStore, getSettings, customersStore, drivesStore, leadsStore, type AlertKind, type Customer, type Lead, type LeadType, type StockAlert, type TestDrive } from "./collections";
 import { dublinMs } from "./format";
-import { noticeOfLead, notify } from "./notifications";
+import { MIN_PHONE_DIGITS, phoneKey, recordKeys } from "./person-match";
+import { leadLine, noticeOfLead, notify } from "./notifications";
+import { logActivity } from "./activity";
+import { newId } from "./ids";
 import { MINUTE } from "@/lib/time";
 import { sha256Hex } from "@/lib/cron";
 import { alertStaffOnWhatsApp } from "@/lib/whatsapp/alerts";
@@ -31,9 +34,45 @@ export function messageOf(row: LeadRow): string {
   return [car, row.message].filter(Boolean).join("\n\n");
 }
 
-async function customerId(row: LeadRow): Promise<string> {
-  const key = (row.email ?? row.phone ?? row.name).toLowerCase().replace(/\s+/g, "");
-  return "real-c-" + (await sha256Hex(key)).slice(0, 16); // the first 8 bytes
+const idOf = async (key: string) => "real-c-" + (await sha256Hex(key)).slice(0, 16); // the first 8 bytes
+// A customer by their email, else their phone however it was typed ("+353 87 123 4567" and "087 1234567" are one person, #290), else
+// their name. A customer filed before that under the phone as typed (spaces removed) keeps that record while it is the only one.
+// From the website or the desk alike (#294): an empty email is no email.
+type Person = { name: string; email?: string | null; phone?: string | null };
+async function customerId(p: Person): Promise<string> {
+  const typed = await idOf((p.email || p.phone || p.name).toLowerCase().replace(/\s+/g, ""));
+  if (p.email || !p.phone || p.phone.replace(/\D/g, "").length < MIN_PHONE_DIGITS) return typed;
+  const id = await idOf(`p:${phoneKey(p.phone)}`);
+  return !(await customersStore.get(id)) && (await customersStore.get(typed)) ? typed : id;
+}
+
+// One customer per person, however the lead came: the same email (else phone, else name) is the same customer, from the website or the desk
+// (#294). A new one is made with where they came from; a known one has their last contact moved on. Returns the customer's id.
+// A customer whose email or phone staff have edited keeps their old id, so they are found by what they hold now first (by email, else phone).
+export async function keepCustomer(p: Person, source: string, at: number): Promise<string> {
+  const [key] = recordKeys(p);
+  const known = key && (await customersStore.list()).find((c) => recordKeys(c).includes(key));
+  const id = known ? known.id : await customerId(p);
+  const blank: Customer = { id, name: p.name, email: p.email ?? "", phone: p.phone ?? "", source, marketingConsent: false, createdAt: at, lastContactAt: 0 };
+  // On the customer as they are now, so a staff edit at the same moment (marketing consent) is kept.
+  await customersStore.update(id, (c) => ({ ...c, lastContactAt: at }), blank);
+  return id;
+}
+
+// A lead taken by hand (#294): a phone call or a walk-in (Add a lead), or someone new booked for a test drive at the desk. Kept as a website
+// lead is: the lead, its customer made or matched, and a line in Activity. A new one is told as a website lead is (the bell, a pop-up, an
+// email), or to its salesperson as a lead given to them; never to `by`, who added it. An appointment (a booked drive) is told to nobody.
+export type HandLead = Pick<Lead, "name" | "email" | "phone" | "type" | "message" | "source" | "carSlug" | "carTitle" | "assignedTo"> & { status: "new" | "appointment" };
+// Returns the lead and its customer's id, so a booking made with it can keep both (#299).
+export async function addHandLead(h: HandLead, by: string): Promise<{ lead: Lead; customerId: string }> {
+  const at = Date.now();
+  const lead: Lead = { ...h, id: newId("lead"), notes: [], createdAt: at };
+  await leadsStore.put(lead);
+  const customerId = await keepCustomer(lead, lead.source, at);
+  await logActivity("leads", "Added a lead", { kind: "lead", id: lead.id });
+  if (lead.status === "new" && lead.assignedTo && lead.assignedTo !== by) await notify({ kind: "assigned", for: lead.assignedTo, text: `${by || "Someone"} gave you a lead`, detail: leadLine(lead), href: `/leads/${lead.id}` }, at);
+  else if (lead.status === "new" && !lead.assignedTo) await notify(noticeOfLead(lead), at, eventOfLead(lead.type));
+  return { lead, customerId };
 }
 
 
@@ -85,6 +124,9 @@ export function mirrorOf(row: LeadRow, emailed = true, photos = 0, journey?: Jou
   return { lead, drive };
 }
 
+// Whether the lead's inbox copy is there (an alert's copy is a stock alert), so a retry can make a copy that failed.
+export const hasMirror = async (row: Pick<LeadRow, "id" | "type">) => Boolean(await (row.type === "alert" ? alertsStore : leadsStore).get(`real-${row.id}`));
+
 // Best effort: the lead is already stored, so a failure here must never turn into a failed form.
 export async function mirrorLead(row: LeadRow, emailed = true, photos = 0, journey?: Journey, spam?: SpamVerdict): Promise<void> {
   const m = mirrorOf(row, emailed, photos, journey, spam);
@@ -99,11 +141,8 @@ export async function mirrorLead(row: LeadRow, emailed = true, photos = 0, journ
     await drivesStore.put(clash.length ? { ...m.drive, notes: ["Clashes with another booking for this car.", m.drive.notes].filter(Boolean).join(" ") } : m.drive);
   }
   if (m.lead) {
-    const id = await customerId(row);
-    const known = await customersStore.get(id);
-    const c: Customer = known ?? { id, name: row.name, email: row.email ?? "", phone: row.phone ?? "", source: "Website", marketingConsent: false, createdAt: row.consentAt.getTime(), lastContactAt: 0 };
-    await customersStore.put({ ...c, lastContactAt: row.consentAt.getTime() });
-    await notify(noticeOfLead(m.lead, m.drive), row.consentAt.getTime(), eventOfLead(m.lead.type));
+    await keepCustomer(row, "Website", row.consentAt.getTime());
+    await notify(noticeOfLead(m.lead, m.drive), row.consentAt.getTime(), eventOfLead(m.lead.type), true);
     await alertStaffOnWhatsApp(m.lead);
   }
 }

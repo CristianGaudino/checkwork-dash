@@ -2,20 +2,35 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { accessConfig, verifyAccessJwt } from "@/lib/access";
 import { PATH_HEADER, SESSION_COOKIE, SESSION_VALUE, appOpen, signInMode, signInPath } from "@/lib/auth/gate";
+import { csp, newNonce } from "@/lib/csp";
 
-// The request's headers without PATH_HEADER: only the proxy ever writes it, so a copy the browser sent never reaches the app.
-const withoutPath = (req: NextRequest) => {
+const POLICY = "content-security-policy";
+// The request's headers with PATH_HEADER set to `path`, or removed: only the proxy ever writes it, so a copy the browser sent never reaches
+// the app. And the page's content policy with its nonce, which Next reads from the request to put on its own scripts.
+const forward = (req: NextRequest, path?: string) => {
   const h = new Headers(req.headers);
-  h.delete(PATH_HEADER);
+  if (path === undefined) h.delete(PATH_HEADER);
+  else h.set(PATH_HEADER, path);
+  h.set(POLICY, csp(!SIGN_IN_PAGES.test(req.nextUrl.pathname), newNonce()));
   return h;
 };
+// The answer, with the same policy the page was rendered under (none for a redirect: it has no page).
+const sent = (res: NextResponse, h: Headers) => {
+  res.headers.set(POLICY, h.get(POLICY)!);
+  return res;
+};
+const withoutPath = (req: NextRequest) => forward(req);
 // The app's own not found page, not a bare line. A path no route matches renders app/not-found.tsx.
-const notThere = (req: NextRequest) => NextResponse.rewrite(new URL("/not-found-closed-area", req.url), { status: 404, headers: { "X-Robots-Tag": "noindex" }, request: { headers: withoutPath(req) } });
+const notThere = (req: NextRequest) => {
+  const h = withoutPath(req);
+  return sent(NextResponse.rewrite(new URL("/not-found-closed-area", req.url), { status: 404, headers: { "X-Robots-Tag": "noindex" }, request: { headers: h } }), h);
+};
 // Our sign-in's pages and /sign-out: never given a path (so a signed-out visit to /sign-in is never sent to /sign-in again), and any the
 // browser sent is stripped. Gated by Access like any page in `access` and `both`; open to everyone in `own`, where they check SIGN_IN
 // themselves too (signInOpen in src/lib/staff.ts).
 const SIGN_IN_PAGES = /^\/(sign-in(\/.*)?|sign-out)$/;
-const through = (req: NextRequest) => (SIGN_IN_PAGES.test(req.nextUrl.pathname) ? NextResponse.next({ request: { headers: withoutPath(req) } }) : pass(req));
+const next = (h: Headers) => sent(NextResponse.next({ request: { headers: h } }), h);
+const through = (req: NextRequest) => (SIGN_IN_PAGES.test(req.nextUrl.pathname) ? next(withoutPath(req)) : pass(req));
 const isPageLoad = (req: NextRequest) => req.method === "GET" || req.method === "HEAD";
 // The page's path and query, for the sign-in redirect's `next` (src/lib/staff.ts toSignIn).
 const pathOf = (req: NextRequest) => {
@@ -25,11 +40,7 @@ const pathOf = (req: NextRequest) => {
 };
 // Let the request through with the path in PATH_HEADER: set, never appended, so a copy the browser sent is overwritten. Empty on a POST (a
 // server action), which is answered 404 when signed out, never redirected.
-const pass = (req: NextRequest) => {
-  const h = new Headers(req.headers);
-  h.set(PATH_HEADER, isPageLoad(req) ? pathOf(req) : "");
-  return NextResponse.next({ request: { headers: h } });
-};
+const pass = (req: NextRequest) => next(forward(req, isPageLoad(req) ? pathOf(req) : ""));
 
 // The gate in front of every page, by SIGN_IN (src/lib/auth/gate.ts, docs/sign-in.md section 7): Cloudflare Access's token (`access`, the
 // default and any unknown value, and `both`), or only that our session cookie is there (`own`). Nothing per dealer: which dealer is the

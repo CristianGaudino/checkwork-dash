@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEALER_NAV, DEFAULT_OPEN, QUICK_ADDS, menuItems, navGroups, openGroupsCookie, parseOpenGroups, shownTo } from "./nav";
+import { DEALER_NAV, DEFAULT_OPEN, QUICK_ADDS, menuItems, navGroups, openGroupsCookie, parseOpenGroups, shownTo, tabSplit } from "./nav";
 import { ROLES } from "@/lib/permission-rules";
 
 describe("the sidebar's groups", () => {
@@ -7,7 +7,7 @@ describe("the sidebar's groups", () => {
     const { top, groups } = navGroups(DEALER_NAV);
     expect(top.map((i) => i.label)).toEqual(["Overview", "Leads", "Test drives", "Stock", "Marketing"]);
     expect(groups.map((g) => g.name)).toEqual(["Customers", "Results", "Settings and help"]);
-    expect(groups[0].items.map((i) => i.label)).toEqual(["Customers", "Warranty claims", "Reviews"]);
+    expect(groups[0].items.map((i) => i.label)).toEqual(["Customers", "Warranty", "Reviews"]);
     expect(groups[2].items.map((i) => i.label)).not.toContain("WhatsApp"); // a channel in Settings now (#142), not a place
     expect(top.length + groups.reduce((n, g) => n + g.items.length, 0)).toBe(DEALER_NAV.length);
   });
@@ -41,10 +41,10 @@ describe("which groups are open", () => {
 
 describe("who sees what", () => {
   const adds = (role: (typeof ROLES)[number], source: "checkwork" | "donedeal") => QUICK_ADDS.filter(shownTo(role, source)).map((i) => i.label);
-  it("gives every role the three quick adds, and no Add a car when the stock is synced", () => {
+  it("gives every role the four quick adds, and no Add a car when the stock is synced", () => {
     for (const role of ROLES) {
-      expect(adds(role, "checkwork")).toEqual(["Add a car", "Book a test drive", "New post"]);
-      expect(adds(role, "donedeal")).toEqual(["Book a test drive", "New post"]);
+      expect(adds(role, "checkwork")).toEqual(["Add a lead", "Add a car", "Book a test drive", "New post"]);
+      expect(adds(role, "donedeal")).toEqual(["Add a lead", "Book a test drive", "New post"]);
     }
   });
   it("leaves out what needs a permission the role lacks, as the menu does", () => {
@@ -52,5 +52,14 @@ describe("who sees what", () => {
     expect(shownTo("Sales", "checkwork")(margins)).toBe(false);
     expect(shownTo("Finance", "checkwork")(margins)).toBe(true);
     expect(shownTo(null, "checkwork")(margins)).toBe(false);
+  });
+});
+
+describe("the tab bar on a phone (#300)", () => {
+  it("has Overview, Leads and Test drives, with Stock in More, the same for every dealer", () => {
+    const { tabs, more } = tabSplit(DEALER_NAV);
+    expect(tabs.map((i) => i.label)).toEqual(["Overview", "Leads", "Test drives"]);
+    expect(more.map((i) => i.label).slice(0, 2)).toEqual(["Stock", "Marketing"]);
+    expect(tabs.length + more.length).toBe(DEALER_NAV.length);
   });
 });

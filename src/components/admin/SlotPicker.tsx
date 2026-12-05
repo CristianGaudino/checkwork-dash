@@ -23,7 +23,9 @@ export function SlotPicker({ days, taken, windowMin, now, date, time, onChange, 
   const go = (d: string, t: string) => (setWeek(Math.max(0, Math.floor(days.indexOf(d) / 7))), onChange(d, t));
   return (
     <div className="flex flex-col gap-5">
-      <input type="hidden" name="date" value={date} />
+      {/* A day with no time yet is not a choice: the form holds it once a time is picked, so tapping through the days is no change to ask
+          about on Cancel (Dialog). */}
+      <input type="hidden" name="date" value={time ? date : ""} />
       <input type="hidden" name="time" value={time} />
       <fieldset className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
@@ -73,21 +75,27 @@ export function SlotPicker({ days, taken, windowMin, now, date, time, onChange, 
           ) : (
             <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
               {states.map(([t, s]) => (
+                // Taken is said in words and a dashed edge as well as dimmed, never by colour alone; a time gone is only faded. Both are
+                // disabled, and their names say why ("11:00, booked").
                 <button
                   key={t}
                   type="button"
                   aria-pressed={t === time}
                   disabled={s !== "open"}
+                  aria-label={s === "open" ? undefined : `${t}, ${s === "taken" ? "booked" : "gone"}`}
                   title={s === "taken" ? "The car is out then" : undefined}
                   onClick={() => onChange(date, t)}
-                  className={`min-h-11 rounded-control border text-meta font-medium tabular-nums disabled:border-transparent disabled:bg-transparent disabled:text-text-2 disabled:line-through disabled:opacity-60 ${t === time ? "border-accent bg-accent text-on-accent" : "border-hairline bg-card"} ${press}`}
+                  className={`flex min-h-11 flex-col items-center justify-center rounded-control border text-meta font-medium tabular-nums ${s === "taken" ? "border-dashed border-text-2/40 bg-transparent text-text-2" : s === "past" ? "border-transparent text-text-2 opacity-50" : t === time ? "border-accent bg-accent text-on-accent" : "border-hairline bg-card"} ${press}`}
                 >
-                  {t}
+                  <span className={s === "open" ? "" : "line-through"}>{t}</span>
+                  {s === "taken" && <span className="text-[0.6875rem] font-normal leading-none">Booked</span>}
                 </button>
               ))}
             </div>
           )}
           {errors?.time && <p className="text-meta text-destructive">{errors.time}</p>}
+          {/* The drive's length against the half-hour starts, said plainly (#296), in Settings' Timings words. */}
+          <p className="text-meta text-text-2">Each test drive is {windowMin} minutes, so a car out at one time cannot be booked again until it is back.</p>
         </fieldset>
       )}
     </div>

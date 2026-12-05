@@ -10,11 +10,11 @@ import { TaskList } from "./kit";
 // A row that leaves without a press here (someone else moved it), or whose press was refused, just goes: nothing true to say about it.
 
 // What a press makes of the row, read from the pressed button's name as LeadActions gives it ("Mark contacted: Mary Byrne", "Spam: …",
-// "Close: Duplicate, …"). Anything else (More, Not spam, Call): nothing, so the row stays as it is.
+// "Close: Duplicate, …", and Close lead's "Won: …" and "Lost: Price, …"). Anything else (More, Not spam, Call): nothing, so the row stays as it is.
 export function outcomeOf(label: string | null | undefined): string | undefined {
   const head = label?.split(":")[0] ?? "";
   if (/^Mark ./.test(head)) return head[5].toUpperCase() + head.slice(6);
-  return head === "Close" ? "Closed" : head === "Spam" ? "Spam" : undefined;
+  return head === "Close" ? "Closed" : head === "Spam" || head === "Won" || head === "Lost" ? head : undefined;
 }
 
 // The ids in order: the server's live ones, and each held one back after the row it followed last time (first, if none is left).

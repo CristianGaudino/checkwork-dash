@@ -78,15 +78,15 @@ describe("the lateness badge", () => {
 });
 
 describe("the list's order", () => {
-  it("pins late and urgent new leads first, the rest keep their order", () => {
+  it("puts the leads waiting first, in To answer's order: in a hurry, then late, then new, the longest waiting first (#293)", () => {
     const H = 3_600_000;
     const leads = [lead("a1", { createdAt: 29 * H }), lead("a2", { createdAt: 0 }), lead("a3", { createdAt: 29 * H, topic: "buying", answers: { timing: "this-week" } }), lead("a4", { createdAt: 29 * H })];
-    expect(urgentFirst(leads, 30 * H, "1970-01-02", 24).map((l) => l.id)).toEqual(["a2", "a3", "a1", "a4"]);
+    expect(urgentFirst(leads, 30 * H, "1970-01-02", 24).map((l) => l.id)).toEqual(["a3", "a2", "a1", "a4"]);
   });
-  it("pins an overdue follow-up too, by To answer now's rule, but not one due today or on a closed lead (#55)", () => {
+  it("puts an overdue follow-up before one due today, and never one on a closed lead (#55)", () => {
     const today = "2026-11-10";
     const leads = [lead("b1", { status: "contacted" }), lead("b2", { status: "contacted", followUpOn: today }), lead("b3", { status: "contacted", followUpOn: "2026-11-09" }), lead("b4", { status: "closed", followUpOn: "2026-11-09" })];
-    expect(urgentFirst(leads, 0, today, 24).map((l) => l.id)).toEqual(["b3", "b1", "b2", "b4"]);
+    expect(urgentFirst(leads, 0, today, 24).map((l) => l.id)).toEqual(["b3", "b2", "b1", "b4"]);
     // The same leads To answer now marks now (red).
     expect(leadsToAnswer(leads, 0, today, 24).filter((t) => t.urgency === "now").map((t) => t.lead.id)).toEqual(["b3"]);
   });

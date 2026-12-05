@@ -22,4 +22,27 @@ describe("the Worker's scheduled jobs", () => {
     expect(paths).toContain("/api/reminders?dealer=checkwork-motors"); // the buyers' NCT and service reminders, each morning, active dealers only (#171)
     log.mockRestore();
   });
+
+  it("fail an app job run with no CRON_KEY, and tell the heartbeat", async () => {
+    const fetch = vi.fn<(url: string) => Promise<Response>>(async () => new Response("OK"));
+    vi.stubGlobal("fetch", fetch);
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    await expect(worker.scheduled({ cron: "0 7 * * *" }, { ...env, HEARTBEAT_URL: "https://hc-ping.com/key" }, {})).rejects.toThrow("CRON_KEY is not set");
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(["https://hc-ping.com/key/morning/fail"]);
+    await worker.scheduled({ cron: "17 3 * * *" }, { ...env, HEARTBEAT_URL: "https://hc-ping.com/key" }, {});
+    expect(fetch.mock.calls.at(-1)?.[0]).toBe("https://hc-ping.com/key/nightly");
+    vi.unstubAllGlobals();
+  });
+
+  it("call the 15-minute sync only for dealers it applies to", async () => {
+    await drizzle("DIRECTORY").update(dealers).set({ status: "active" }).where(eq(dealers.id, "test-motors"));
+    const synced = async () => {
+      paths.length = 0;
+      await worker.scheduled({ cron: "*/15 * * * *" }, { ...env, CRON_KEY: "k" }, {});
+      return paths.filter((p) => p.startsWith("/api/donedeal/sync"));
+    };
+    expect(await synced()).toEqual(["/api/donedeal/sync?dealer=checkwork-motors"]); // the demo; test-motors keeps its stock here
+    await drizzle("DIRECTORY").update(dealers).set({ profile: JSON.stringify({ stock: { source: "donedeal" } }) }).where(eq(dealers.id, "test-motors"));
+    expect(await synced()).toEqual(["/api/donedeal/sync?dealer=checkwork-motors", "/api/donedeal/sync?dealer=test-motors"]); // by id
+  });
 });

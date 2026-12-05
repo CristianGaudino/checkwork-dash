@@ -1,6 +1,7 @@
 import "server-only";
 import { inArray } from "drizzle-orm";
 import { getDb } from "@/lib/db";
+import { quiet } from "@/lib/db/quiet";
 import { leads as formLeads } from "@/lib/db/schema";
 import { dealerBucket, hasD1 } from "@/lib/tenancy/current";
 import { alertsStore, claimsStore, customersStore, drivesStore, leadsStore, ordersStore, reservationsStore, salesStore, type Claim, type Customer, type Lead, type Order, type Reservation, type Sale, type StockAlert, type TestDrive } from "./collections";
@@ -20,10 +21,10 @@ export type Held = { formLeads: FormLead[]; leads: Lead[]; drives: TestDrive[]; 
 async function formLeadsOf(qs: PersonQuery[]): Promise<FormLead[]> {
   if (!hasD1()) return [];
   const db = await getDb();
-  const all = await db.select({ id: formLeads.id, email: formLeads.email, phone: formLeads.phone }).from(formLeads);
+  const all = await quiet(db.select({ id: formLeads.id, email: formLeads.email, phone: formLeads.phone }).from(formLeads), "data_requests read");
   const ids = all.filter((r) => matchesAny(r, qs)).map((r) => r.id);
   const rows: FormLead[] = [];
-  for (const part of chunks(ids)) rows.push(...(await db.select().from(formLeads).where(inArray(formLeads.id, part))));
+  for (const part of chunks(ids)) rows.push(...(await quiet(db.select().from(formLeads).where(inArray(formLeads.id, part)), "data_requests read")));
   return rows;
 }
 
@@ -43,7 +44,8 @@ export async function findPerson(q: PersonQuery): Promise<Held> {
     formLeads: await formLeadsOf(qs),
     leads: theirs,
     messages: messages.filter((m) => m.leadId && leadIds.has(m.leadId)),
-    drives: drives.filter((d) => matchesAny(d, qs)),
+    // A desk booking also by the customer or lead it was made with (#299), as its own email or phone may be one they no longer hold.
+    drives: drives.filter((d) => matchesAny(d, qs) || (d.customerId && ids.has(d.customerId)) || (d.leadId && leadIds.has(d.leadId))),
     alerts: alerts.filter((a) => matchesAny(a, qs)),
     customers: mine,
     sales: sales.filter((s) => s.customerId && ids.has(s.customerId)),
@@ -90,7 +92,7 @@ export async function erasePerson(q: PersonQuery): Promise<number> {
       if (!bucket) throw new Error("Missing binding LEAD_PHOTOS");
       for (let i = 0; i < keys.length; i += 1000) await bucket.delete(keys.slice(i, i + 1000));
     }
-    for (const part of chunks(h.formLeads.map((r) => r.id))) await (await getDb()).delete(formLeads).where(inArray(formLeads.id, part));
+    for (const part of chunks(h.formLeads.map((r) => r.id))) await quiet((await getDb()).delete(formLeads).where(inArray(formLeads.id, part)), "data_requests erase");
   }
   for (const m of h.messages) await messagesStore.remove(m.id);
   for (const l of h.leads) await leadsStore.remove(l.id);

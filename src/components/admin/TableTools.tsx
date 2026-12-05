@@ -129,6 +129,7 @@ export function Filters({ groups }: { groups: FilterGroup[] }) {
       router.replace(hrefWith(over), { scroll: false });
     });
   const place = () => placeSheet(panel.current, button.current);
+  useEffect(place, []); // once, as the page becomes ready: places one opened before then (sheet.ts)
   return (
     <>
       <button ref={button} type="button" popoverTarget={id} onClick={place} data-list-busy={pending || undefined} className={`inline-flex h-11 shrink-0 items-center gap-2 rounded-control bg-accent-soft px-4 text-meta font-semibold text-accent-text transition-colors hover:bg-accent-soft-hover ${press}`}>
@@ -184,7 +185,8 @@ export function Filters({ groups }: { groups: FilterGroup[] }) {
   );
 }
 
-// The filters that are on, as chips beside the table: each one taken off with its cross, all of them with Clear all.
+// The filters that are on, as chips beside the table: each one taken off with a tap anywhere on it (the cross only marks it), all of them
+// with Clear all. 44px tall with any pointer, a mouse's too, so a press near the cross never lands beside the chip.
 export function AppliedFilters({ groups }: { groups: FilterGroup[] }) {
   const sp = useSearchParams();
   const hrefWith = useParamHref();
@@ -196,7 +198,7 @@ export function AppliedFilters({ groups }: { groups: FilterGroup[] }) {
   return (
     <div role="group" aria-label="Filters on" className="flex flex-wrap items-center gap-2">
       {on.map(({ g, label }) => (
-        <Link key={g.name} href={hrefWith({ [g.name]: undefined })} replace scroll={false} className={`inline-flex min-h-11 pointer-fine:min-h-9 items-center gap-1.5 rounded-full bg-hairline pl-3 pr-2 text-meta transition-colors hover:bg-accent-soft hover:text-accent-text ${press}`}>
+        <Link key={g.name} href={hrefWith({ [g.name]: undefined })} replace scroll={false} className={`inline-flex min-h-11 items-center gap-1.5 rounded-full bg-hairline pl-3 pr-3 text-meta transition-colors hover:bg-accent-soft hover:text-accent-text ${press}`}>
           <span className="text-text-2">{g.label}:</span>
           <span className="font-medium">{label}</span>
           <CloseIcon aria-hidden className="size-3.5 text-text-2" />
@@ -204,7 +206,7 @@ export function AppliedFilters({ groups }: { groups: FilterGroup[] }) {
         </Link>
       ))}
       {on.length > 1 && (
-        <Link href={hrefWith(Object.fromEntries(groups.map((g) => [g.name, undefined])))} replace scroll={false} className="min-h-11 pointer-fine:min-h-9 px-1 text-meta font-medium text-accent-text underline">
+        <Link href={hrefWith(Object.fromEntries(groups.map((g) => [g.name, undefined])))} replace scroll={false} className="inline-flex min-h-11 items-center px-1 text-meta font-medium text-accent-text underline">
           Clear all
         </Link>
       )}

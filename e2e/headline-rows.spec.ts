@@ -8,7 +8,7 @@ const HEADLINES = [
   ["/", "New leads"],
   ["/analytics", "Visits"],
   ["/margins", "Expected margin on stock"],
-  ["/results?period=12", "Profit"],
+  ["/results?period=12", "Margin, VAT included"],
   ["/results", "Leads"],
 ] as const;
 
@@ -141,7 +141,8 @@ test("a segmented bar filters, and the tab acted on first is marked by its count
 
 // The page's jobs, and a person's ways to reach them, are in the page's header, not in a box beside a column.
 const HEADER_ACTIONS = [
-  ["/", ["Add a car", "Book a test drive", "New post"]],
+  ["/", ["Add a lead", "Add a car", "Book a test drive", "New post"]],
+  ["/leads", ["Add a lead"]],
   ["/leads/lead-4000", ["Call", "Email", "WhatsApp"]],
   ["/customers/cust-300", ["Call", "Email", "WhatsApp"]],
   ["/test-drives/drive-232", ["Call", "Email", "WhatsApp"]],

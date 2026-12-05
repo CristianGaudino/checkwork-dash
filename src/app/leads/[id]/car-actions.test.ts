@@ -52,3 +52,20 @@ describe("saveTheirCarAction", () => {
     expect(lead.details).toEqual({ Make: "Ford", Model: "Focus", Mileage: "120,000 km" });
   });
 });
+
+describe("a trade-in on a lead to buy (#298)", () => {
+  it("is asked for in full when they said they have one, on the form or on the site", async () => {
+    const { asksTradeIn } = await import("./car");
+    expect(asksTradeIn({ type: "general", answers: { hasTradeIn: "yes" } })).toBe(true);
+    expect(asksTradeIn({ type: "enquiry", journey: { tools: { tradeIn: true } } })).toBe(true);
+    expect(asksTradeIn({ type: "sell" })).toBe(true);
+    expect(asksTradeIn({ type: "general", answers: { hasTradeIn: "no" } })).toBe(false);
+    expect(asksTradeIn({ type: "enquiry", journey: { tools: {} } })).toBe(false);
+  });
+  it("saves its plate, mileage and condition, which Record sale then reads from the lead", async () => {
+    lead = { id: "l1", message: "", details: undefined };
+    expect((await saveTheirCarAction("l1", undefined, form({ reg: "201-c-55", mileage: "88000", condition: "Needs work", asking: "" })))?.saved).toBe(true);
+    expect(lead.reg).toBe("201-C-55");
+    expect(lead.details).toEqual({ Mileage: "88,000 km", Condition: "Needs work" });
+  });
+});

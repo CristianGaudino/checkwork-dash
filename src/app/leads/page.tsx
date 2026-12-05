@@ -1,17 +1,19 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LeadStatusBadge } from "@/components/admin/badges";
-import { Badge, EmptyState, PageHeader, Segmented, TableFooter, TableToolbar, WhoseSwitch, pageOf, rowButtonStrong, type FilterGroup, type TaskUrgency } from "@/components/admin/kit";
+import { Badge, EmptyState, PageHeader, Segmented, TableFooter, TableToolbar, WhoseSwitch, adminButton, pageOf, rowButton, rowButtonStrong, type FilterGroup, type TaskUrgency } from "@/components/admin/kit";
 import { Suspense } from "react";
+import { PlusIcon } from "@/components/stock/icons";
 import { Fresh } from "@/components/Tween";
 import { Skeleton, TableBones } from "@/components/admin/Skeleton";
-import { CloseChoices, NextStatusButton, ReachButton, SpamButton } from "@/components/admin/LeadActions";
+import { NextStatusButton, ReachButton, SpamButton } from "@/components/admin/LeadActions";
+import { CloseLead } from "@/components/admin/CloseLead";
 import { firstReplies } from "@/lib/leads/first-replies";
 import { RowMenu } from "@/components/admin/RowMenu";
 import { HeldTasks, RowActions } from "@/components/admin/HeldTasks";
 import { card } from "@/components/ui";
 import { can, currentMember } from "@/lib/permissions";
-import { LEAD_SOURCES, LEAD_STATUSES, LEAD_STATUS_LABELS, LEAD_TYPE_LABELS, getSettings, leadsStore, type Lead } from "@/lib/admin/collections";
+import { LEAD_SOURCES, LEAD_STATUSES, LEAD_STATUS_LABELS, LEAD_TYPE_LABELS, canClose, getSettings, leadsStore, type Lead, salesTeam } from "@/lib/admin/collections";
 import { dublinDay, fmtAgo, fmtDate, fmtDay } from "@/lib/admin/format";
 import { SALES_LEAD_TYPES, answerNow, filterLeads, followUpDue, forPerson, isOpenLead, onLeadsList, leadFlag, leadsToAnswer, parseLeadFilter, possibleSpam, urgentFirst, type LeadTask } from "@/lib/admin/leads";
 import { TOPICS, leadTags } from "@/lib/leads/contact-topics";
@@ -44,7 +46,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
     { name: "type", label: "What they want", any: "Anything", options: SALES_LEAD_TYPES.map((t) => [t, LEAD_TYPE_LABELS[t]] as const) },
     { name: "topic", label: "Topic", any: "Any topic", options: TOPICS.filter((t) => t.id !== "bought").map((t) => [t.id, t.label] as const) }, // "bought" is filed in Aftersales
     { name: "need", label: "Needs a reply", any: "Any", options: [["due", `Follow-up due (${due})`], ["late", `Waiting too long (${late})`]] },
-    { name: "with", label: "Salesperson", any: "Anyone", options: [["none", "No one yet"], ...team.map((t) => [t.name, t.name] as const)] },
+    { name: "with", label: "Salesperson", any: "Anyone", options: [["none", "No one yet"], ...salesTeam(team).map((t) => [t, t] as const)] },
     { name: "source", label: "Where it came from", any: "Any source", options: LEAD_SOURCES.map((s) => [s, s] as const) },
     { name: "when", label: "Came in", any: "Any time", options: [["week", "In the last 7 days"]] },
     { name: "sort", label: "Order", any: "Most urgent first", options: [["when", "Oldest first"], ["name", "Name, A to Z"]] },
@@ -67,7 +69,20 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
 
   return (
     <>
-      <PageHeader title="Leads" actions={whose} />
+      <PageHeader
+        title="Leads"
+        actions={
+          // One box, so the header keeps the switch as it is beside the button rather than laying both out as a phone's button grid.
+          <div className="flex flex-wrap items-center gap-2">
+            {whose}
+            {/* A phone call or a walk-in (#294). On a phone the tab bar's + has it too. */}
+            <Link href="/leads/new" className={adminButton}>
+              <PlusIcon className="size-4 shrink-0" />
+              Add a lead
+            </Link>
+          </div>
+        }
+      />
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:*:last:flex-1">
         <Segmented
           label="Leads view"
@@ -176,7 +191,7 @@ function LeadRow({ lead: l, urgency, why, who, showStatus, flag, today, reply }:
 }
 
 // A lead row's menu (the row rule: the row shows its next action, the rest are here): the next step, Spam and Not spam (#56), and Close
-// with a reason (#55), each with Undo. A spam lead has Not spam only; a won, lost or closed one has none, so no menu.
+// lead (#298), which asks how it ended, each with Undo. A spam lead has Not spam only; a won, lost or closed one has none, so no menu.
 function LeadRowMenu({ lead: l }: { lead: Lead }) {
   if (l.status !== "spam" && !isOpenLead(l)) return null;
   return (
@@ -188,7 +203,7 @@ function LeadRowMenu({ lead: l }: { lead: Lead }) {
           <NextStatusButton lead={l} />
           <SpamButton lead={l} to="yes" />
           {possibleSpam(l) && <SpamButton lead={l} to="no" />}
-          <CloseChoices lead={l} />
+          {canClose(l) && <CloseLead lead={{ id: l.id, name: l.name, status: l.status, followUpOn: l.followUpOn }} className={rowButton} />}
         </>
       )}
     </RowMenu>

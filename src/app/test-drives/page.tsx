@@ -4,8 +4,11 @@ import { DriveStatusBadge } from "@/components/admin/badges";
 import { DriveSteps } from "@/components/admin/DriveSteps";
 import { Badge, DataTable, EmptyState, PageHeader, Panel, PanelLink, Segmented, TableFooter, WhoseSwitch, TableToolbar, adminButton, pageOf, sortRows, type Column, type FilterGroup } from "@/components/admin/kit";
 import { PlusIcon } from "@/components/stock/icons";
-import { DRIVE_STATUSES, DRIVE_STATUS_LABELS, drivesStore, getSettings, type TestDrive } from "@/lib/admin/collections";
-import { filterDrives, isOpenDrive, waitingDrives } from "@/lib/admin/drives";
+import { DRIVE_STATUSES, DRIVE_STATUS_LABELS, drivesStore, getSettings, leadsStore, salesTeam, type TestDrive } from "@/lib/admin/collections";
+import { filterDrives, isOpenDrive, linked, slotData, upcomingFirst, waitingDrives } from "@/lib/admin/drives";
+import { driveSteps } from "@/lib/admin/drive-steps";
+import { isOpenLead } from "@/lib/admin/leads";
+import type { Slots } from "@/components/admin/AddDriveForm";
 import { addDays, dublinDay, fmtDate, fmtDay, fmtTime } from "@/lib/admin/format";
 import { adminCars } from "@/lib/admin/stock-admin";
 import { slugId } from "@/lib/admin/stock-admin-pure";
@@ -28,9 +31,16 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
   const sp = await searchParams;
   const view: View = (VIEWS as readonly string[]).includes(sp.view ?? "") ? (sp.view as View) : "today";
   const mine = sp.mine === "1";
-  const [all, cars, me, { team }, { hours }] = await Promise.all([drivesStore.list(), adminCars(), currentMember(), getSettings(), dealerProfile()]);
+  const [all, cars, me, settings, { hours }] = await Promise.all([drivesStore.list(), adminCars(), currentMember(), getSettings(), dealerProfile()]);
+  const team = salesTeam(settings.team);
   const gone = new Set(cars.filter((c) => !forSale(c)).map((c) => c.id)); // by id; a booking still open on a car no longer for sale needs a call
   const drives = mine ? all.filter((d) => !d.assignedTo || d.assignedTo === me.name) : all;
+  // What each row's steps need: who could take them out (Confirm), the free times (Change time, shared by every row) and, for a drive due
+  // Mark done, whether they have an open lead to follow up (looked up only for those few).
+  const due = drives.filter((d) => driveSteps(d).some(([to]) => to === "completed"));
+  const openLeads = due.length ? (await leadsStore.list()).filter((l) => isOpenLead(l) && l.type !== "warranty") : []; // read only when one is due
+  const withLead = new Set(due.filter((d) => linked(d.leadId, d, openLeads)).map((d) => d.id));
+  const ctx: RowCtx = { gone, me: me.name, team, withLead, slots: { ...slotData(all, hours), windowMin: settings.driveSlotMinutes } };
   const today = dublinDay();
   const link = (over: Partial<Params>) => {
     const q = new URLSearchParams(Object.entries({ view: view === "today" ? undefined : view, mine: mine ? "1" : undefined, ...over }).filter((e): e is [string, string] => Boolean(e[1])));
@@ -39,7 +49,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
   const onDay = (iso: string) => drives.filter((d) => dublinDay(d.startsAt) === iso).sort((a, b) => a.startsAt - b.startsAt);
   const waiting = waitingDrives(drives);
   const later = waiting.filter((d) => dublinDay(d.startsAt) !== today);
-  // The next six days' confirmed bookings, by day: the diary ahead. Requests are under Still to confirm, so none shows twice.
+  // The next six days' confirmed bookings, by day: the diary ahead. Requests are under To confirm after today, so none shows twice.
   const ahead = Array.from({ length: 6 }, (_, i) => addDays(today, i + 1))
     .map((iso) => [iso, onDay(iso).filter((d) => d.status === "confirmed")] as const)
     .filter(([, list]) => list.length > 0);
@@ -71,12 +81,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
       {view === "today" && (
         <>
           <Panel title="Today" text={fmtDay(today)} count={onDay(today).length || undefined}>
-            <Agenda drives={onDay(today)} gone={gone} me={me.name} empty={driveTimes(today, hours).length ? "Nothing booked today." : "We're closed today."} />
+            <Agenda drives={onDay(today)} ctx={ctx} empty={driveTimes(today, hours).length ? "Nothing booked today." : "We're closed today."} />
           </Panel>
-          {/* Today's are listed above with their buttons; this is the rest, so no booking shows twice. */}
+          {/* Today's are listed above with their buttons; this is the rest, so no booking shows twice. Named for it, so its count and
+              today's requests add up to the Overview's Test drives to confirm (waitingDrives, #296). */}
           {later.length > 0 && (
-            <Panel title="Still to confirm" count={later.length}>
-              <Agenda drives={later.slice(0, 8)} gone={gone} me={me.name} status="requested" withDay />
+            <Panel title="To confirm after today" count={later.length}>
+              <Agenda drives={later.slice(0, 8)} ctx={ctx} status="requested" withDay />
               {later.length > 8 && <PanelLink href={link({ view: "list", status: "requested", when: "ahead" })}>See all {later.length}</PanelLink>}
             </Panel>
           )}
@@ -87,7 +98,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
               ahead.map(([iso, list]) => (
                 <section key={iso} aria-label={fmtDay(iso)} className="flex flex-col gap-1">
                   <h3 className="text-meta font-semibold text-text-2">{fmtDay(iso)}</h3>
-                  <Agenda drives={list} gone={gone} me={me.name} status="confirmed" />
+                  <Agenda drives={list} ctx={ctx} status="confirmed" />
                 </section>
               ))
             )}
@@ -95,14 +106,18 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
         </>
       )}
 
-      {view === "list" && <List drives={drives} sp={sp} team={team.map((t) => t.name)} gone={gone} me={me.name} />}
+      {view === "list" && <List drives={drives} sp={sp} ctx={ctx} />}
     </>
   );
 }
 
+type RowCtx = { gone: Set<string>; me: string; team: string[]; withLead: Set<string>; slots: Slots };
+const Steps = ({ d, ctx }: { d: TestDrive; ctx: RowCtx }) => <DriveSteps drive={d} team={ctx.team} me={ctx.me} lead={ctx.withLead.has(d.id)} slots={ctx.slots} />;
+
 // A day's bookings in time order. Each opens its booking; its next step and menu (DriveSteps) are on the row, with Undo.
 // status: the one the section's title already names, so its rows leave the badge out.
-function Agenda({ drives, gone, me, empty = "Nothing booked.", withDay = false, status }: { drives: TestDrive[]; gone: Set<string>; me: string; empty?: string; withDay?: boolean; status?: TestDrive["status"] }) {
+function Agenda({ drives, ctx, empty = "Nothing booked.", withDay = false, status }: { drives: TestDrive[]; ctx: RowCtx; empty?: string; withDay?: boolean; status?: TestDrive["status"] }) {
+  const { gone, me } = ctx;
   if (drives.length === 0) return <p className="text-body text-text-2">{empty}</p>;
   return (
     <ul className="-mx-5 flex flex-col">
@@ -134,7 +149,7 @@ function Agenda({ drives, gone, me, empty = "Nothing booked.", withDay = false, 
           </span>
           {/* The next step (Confirm, Mark done once it has started) and the menu with Call and the rest (#95). */}
           <span className="relative z-10 flex flex-wrap justify-end gap-2 sm:col-start-2 md:col-start-3">
-            <DriveSteps drive={d} />
+            <Steps d={d} ctx={ctx} />
           </span>
         </li>
       ))}
@@ -143,7 +158,9 @@ function Agenda({ drives, gone, me, empty = "Nothing booked.", withDay = false, 
 }
 
 // Every booking as a table: searched by name, phone or car; filtered by status, who has it and whether it has happened; sorted; in pages.
-function List({ drives, sp, team, gone, me }: { drives: TestDrive[]; sp: Params; team: string[]; gone: Set<string>; me: string }) {
+// Until a column is sorted, today and what is to come lead, soonest first, then the past (upcomingFirst). Each row has its step and menu.
+function List({ drives, sp, ctx }: { drives: TestDrive[]; sp: Params; ctx: RowCtx }) {
+  const { gone, me, team } = ctx;
   const rows = filterDrives(drives, sp, undefined, gone);
   const columns: Column<TestDrive>[] = [
     { key: "when", header: "When", sort: (d) => d.startsAt, nowrap: true, cell: (d) => <span className="flex flex-col tabular-nums"><span className="sm:hidden">{fmtDay(dublinDay(d.startsAt), "day")} {fmtDay(dublinDay(d.startsAt), "month")}</span><span className="max-sm:hidden">{fmtDate(d.startsAt)}</span><span className="text-meta text-text-2">{fmtTime(d.startsAt)}</span></span> },
@@ -176,8 +193,11 @@ function List({ drives, sp, team, gone, me }: { drives: TestDrive[]; sp: Params;
     { key: "car", header: "Car", sort: (d) => d.carTitle, cell: (d) => <span className="line-clamp-2 max-w-[16rem]">{d.carTitle}</span>, hide: "md" },
     { key: "with", header: "Salesperson", sort: (d) => d.assignedTo, cell: (d) => (d.assignedTo ? whoHas(d, me) : <span className="text-text-2">No one yet</span>), hide: "lg" },
     { key: "status", header: "Status", sort: (d) => DRIVE_STATUSES.indexOf(d.status), nowrap: true, cell: (d) => <DriveStatusBadge status={d.status} />, hide: "sm" },
+    // Left out on a phone, where the name needs the width: a row opens the booking, with its steps and Change time; Today's rows keep theirs.
+    { key: "act", header: "", nowrap: true, hide: "sm", cell: (d) => <span className="relative z-10 flex justify-end gap-2"><Steps d={d} ctx={ctx} /></span> },
   ];
-  const { rows: sorted, sort } = sortRows(rows, columns, sp, { key: "when", dir: "desc" });
+  const asked = sortRows(rows, columns, sp, { key: "when", dir: "asc" });
+  const { rows: sorted, sort } = sp.sort ? asked : { rows: upcomingFirst(rows), sort: asked.sort };
   const paged = pageOf(sorted, sp);
   const filters: FilterGroup[] = [
     { name: "when", label: "When", any: "Any time", options: [["ahead", "Coming up"], ["past", "Past"]] },

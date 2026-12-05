@@ -13,6 +13,9 @@ export function leadKind(type: LeadType, topic?: string): { label: string; icon:
   return { label: TOPICS.find((t) => t.id === topic)?.subject ?? LEAD_TYPE_LABELS.general, icon: TOPIC_TYPE[topic] ?? "general" };
 }
 
+// A test drive can be booked from a lead about buying, never from a warranty or service request (an engine light), however it came in.
+export const canBookDrive = (type: LeadType, topic?: string) => !["warranty", "service"].includes(leadKind(type, topic).icon);
+
 // The chips under the kind: the topic when the kind does not already say it, then the answers. Never a contact detail (topicBits).
 export function leadChips(type: LeadType, topic: string | undefined, answers: Answers = {}): string[] {
   const subject = TOPICS.find((t) => t.id === topic)?.subject;

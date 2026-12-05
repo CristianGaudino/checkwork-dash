@@ -8,8 +8,9 @@ import { CLAIM_STATUSES, CLAIM_STATUS_LABELS, claimsStore, coverEnds, customersS
 import { TimeLeft } from "@/components/admin/charts";
 import { dublinDay, fmtDate } from "@/lib/admin/format";
 import { can, currentMember } from "@/lib/permissions";
-import { addClaimNoteAction, setClaimCostAction, setClaimStatusAction } from "../actions";
+import { addClaimNoteAction, deleteClaimNoteAction, editClaimNoteAction, setClaimCostAction, setClaimStatusAction } from "../actions";
 import { Notes } from "@/components/admin/Notes";
+import { ContactButtons } from "@/components/admin/ContactButtons";
 
 export const metadata = { title: "Warranty claim" };
 
@@ -27,7 +28,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const coverText = !ends ? "" : left <= 0 ? `Ended ${day(ends)}` : `${left === 1 ? "About a month" : `About ${left} months`} left, until ${day(ends)}`;
   return (
     <>
-      <PageHeader title={claim.carTitle} text={`Opened ${day(claim.openedOn)}`} back={{ href: "/aftersales", label: "Warranty claims" }} />
+      {/* Titled by who it is for, as a lead is (#302), with the car under it; Call, Email and WhatsApp in the header (#213). */}
+      <PageHeader title={buyer?.name ?? claim.carTitle} text={`${buyer ? `${claim.carTitle} · ` : ""}Opened ${day(claim.openedOn)}`} back={{ href: "/aftersales", label: "Warranty" }} actions={buyer && <ContactButtons phone={buyer.phone || undefined} email={buyer.email || undefined} />} />
       <div className="grid grid-cols-1 items-start gap-6 wide:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="flex min-w-0 flex-col gap-6">
           <Panel title="The fault" action={<CoverBadge inCover={claim.inCover} />}>
@@ -42,7 +44,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
               ] as const}
             />
           </Panel>
-          <Notes notes={claim.notes} action={addClaimNoteAction.bind(null, claim.id)} me={me.name} />
+          <Notes notes={claim.notes} action={addClaimNoteAction.bind(null, claim.id)} edit={editClaimNoteAction.bind(null, claim.id)} remove={deleteClaimNoteAction.bind(null, claim.id)} me={me.name} manage={await can("settings")} />
         </div>
         {/* Status, cover and cost are sections of one quiet panel, hairlines between them (#213), not three small cards. */}
         <div className="flex min-w-0 flex-col divide-y divide-hairline rounded-card border border-hairline bg-row-alt px-5 *:py-5">

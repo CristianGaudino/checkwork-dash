@@ -6,7 +6,7 @@ import { carFromForm } from "@/lib/admin/car-form";
 import { logActivity } from "@/lib/admin/activity";
 import { carEditSummary, costText } from "@/lib/admin/activity-text";
 import { z } from "zod";
-import { PREP_KINDS } from "@/lib/admin/prep";
+import { PREP_KINDS, type PrepLine } from "@/lib/admin/prep";
 import { DEPOSIT_METHODS, costsStore, heldFor, leadsStore, postsStore, prepStore, reservationsStore, salesStore, undoSale } from "@/lib/admin/collections";
 import { addMonths, dublinDay, fmtEur } from "@/lib/admin/format";
 import { newId } from "@/lib/admin/ids";
@@ -16,7 +16,7 @@ import { askForReview } from "@/lib/admin/review-ask";
 import { logReviewAsk } from "@/lib/log";
 import { COVER_CHOICES, COVER_MONTHS } from "@/lib/admin/deposits";
 import { carTitleOf } from "@/lib/admin/seed-data";
-import { BAD_COST, parseCost } from "@/lib/admin/margins";
+import { costError, parseCost } from "@/lib/admin/margins";
 import { can } from "@/lib/permissions";
 import { addCar, adminCar, adminCarAt, adminCars, freeCarId, removeCar, updateCar } from "@/lib/admin/stock-admin";
 import { droppedPrice, listedOn } from "@/lib/admin/stock-admin-pure";
@@ -34,6 +34,7 @@ import { parseIrishReg } from "@/lib/reg";
 import { alertNewIn, alertStaff } from "@/lib/whatsapp/alerts";
 import { STALE_CAR, STALE_STATUS, changedSince } from "@/lib/admin/stale";
 import { suggestedDrop } from "@/lib/admin/overview";
+import { isOpenLead } from "@/lib/admin/follow-ups";
 import { dealerProfile } from "@/lib/tenancy/current";
 import type { CostState } from "@/app/aftersales/actions";
 
@@ -64,7 +65,7 @@ export async function saveCarAction(id: string | null, _prev: CarFormState, data
   // The cost belongs to staff with the margins permission: without it the box never came, and a forged one is ignored. A bad figure stops the
   // save, so the car is never saved with a cost the dealer did not mean.
   const cost = (await can("margins")) ? parseCost(String(data.get("costEur") ?? "")) : undefined;
-  if (cost === "invalid") return { errors: { costEur: BAD_COST } };
+  if (cost === "invalid") return { errors: { costEur: costError(String(data.get("costEur"))) } };
   const wasCost = cost === undefined || !id ? undefined : (await costsStore.get(id))?.costEur;
   // An edit lands only if the car is still as it was read above; a new car takes the id still free as it is written.
   const written = opened ? await updateCar(opened.car.id, (_, at) => (at === opened.at ? result.car : null)) : await addCar(result.car);
@@ -106,8 +107,9 @@ export async function saveCostAction(id: string, _prev: CostState, data: FormDat
   await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
   const car = (await can("margins")) ? await adminCar(id) : undefined;
   if (!car) return { error: "Only staff who see margins can enter the cost" };
-  const cost = parseCost(String(data.get("costEur") ?? ""));
-  if (cost === "invalid") return { error: BAD_COST };
+  const raw = String(data.get("costEur") ?? "");
+  const cost = parseCost(raw);
+  if (cost === "invalid") return { error: costError(raw) };
   const was = (await costsStore.get(id))?.costEur;
   if (cost === null) await costsStore.remove(id);
   else await costsStore.put({ id, costEur: cost });
@@ -118,15 +120,15 @@ export async function saveCostAction(id: string, _prev: CostState, data: FormDat
 }
 
 // Back on sale is for a sold car with no sale recorded. One with a sale is undone on its own page (undoSaleAction), which keeps the record.
+// Back on sale only: a car is marked sold through the sale form or the bulk action, which leave a car with a deposit held alone (#272).
 export async function toggleSoldAction(id: string) {
   await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
   if (await readOnly()) return;
   const car = await adminCar(id);
-  if (!car || (car.soldAt && (await salesStore.get(id)))) return;
-  const was = car.soldAt;
-  // Only if nobody marked it either way meanwhile: then it is left as they made it.
-  const done = await updateCar(id, ({ soldAt, ...rest }) => (Boolean(soldAt) !== Boolean(was) ? null : was ? rest : { ...rest, soldAt: dublinDay() }));
-  if (done) await logActivity("stock", was ? "Put back on sale" : "Marked sold", carRef(car));
+  if (!car?.soldAt || (await salesStore.get(id))) return;
+  // Only if nobody put it back meanwhile.
+  const done = await updateCar(id, ({ soldAt, ...rest }) => (soldAt ? rest : null));
+  if (done) await logActivity("stock", "Put back on sale", carRef(car));
   redirect("/stock");
 }
 
@@ -376,18 +378,22 @@ export async function recordSaleAction(carId: string, _prev: FormState, data: Fo
   const today = dublinDay();
   if (d.soldOn > today) return { errors: { soldOn: "Choose a day that has passed or today" } };
   if (Boolean(d.tradeReg) !== Boolean(d.tradeEur)) return { errors: d.tradeReg ? { tradeEur: "Enter the allowance for the trade-in" } : { tradeReg: "Enter the trade-in's registration" } };
+  // A deposit on the car is part of this sale: the reservation ends as sold, and the sale says how much was paid up front. Only the buyer
+  // who paid it: a sale to someone else waits until the deposit is refunded or kept (#272).
+  const held = heldFor(await reservationsStore.list(), car.id);
+  if (held?.customerId && d.customerId !== held.customerId) return { errors: { customerId: "Someone else paid a deposit on this car. End the reservation first." } };
   const who = await buyerOf(d, "Sale");
   if ("errors" in who) return who;
   const was = await salesStore.get(car.id);
-  // A deposit on the car is part of this sale: the reservation ends as sold, and the sale says how much was paid up front.
-  const held = heldFor(await reservationsStore.list(), car.id);
-  if (held) await reservationsStore.put({ ...held, status: "sold", endedOn: d.soldOn });
-  const depositEur = held?.depositEur ?? was?.depositEur;
+  // Only if it is still held: ended at the same moment, its money went back or was kept, and is not part of the sale.
+  const took = held && (await reservationsStore.update(held.id, (x) => (x.status === "held" ? { ...x, status: "sold", endedOn: d.soldOn } : x)));
+  const depositEur = (took?.status === "sold" ? took.depositEur : undefined) ?? was?.depositEur;
   // The lead it came from (one on this car, still open or already won) is marked won with it.
   const lead = d.leadId ? await leadsStore.get(d.leadId) : undefined;
   const leadId = lead && isAsked(lead.carSlug, car.id) && lead.status !== "lost" && lead.status !== "spam" ? lead.id : undefined; // spam is no buyer (#56)
+  // Reopen sends it back to the step it was on (statusBefore), as Close lead does; a closed lead already holds that step.
   if (lead && leadId && lead.status !== "won") {
-    await leadsStore.update(lead.id, (l) => ({ ...l, status: "won", followUpOn: undefined, closedReason: undefined, statusBefore: undefined, notes: [...l.notes, { at: Date.now(), text: "Bought the car." }] }));
+    await leadsStore.update(lead.id, (l) => ({ ...l, status: "won", followUpOn: undefined, followUpAt: undefined, closedReason: undefined, statusBefore: isOpenLead(l) ? l.status : l.statusBefore, notes: [...l.notes, { at: Date.now(), text: "Bought the car." }] }));
     await logActivity("leads", "Marked the lead won, with the sale", { kind: "lead", id: lead.id });
   }
   await salesStore.put({
@@ -411,6 +417,8 @@ export async function recordSaleAction(carId: string, _prev: FormState, data: Fo
     !isSold(car) &&
     (!(await readOnly()) || Boolean(car.takenDownAt)) &&
     Boolean(await updateCar(car.id, (cur) => (isSold(cur) ? null : { ...cur, soldAt: d.soldOn, reserved: undefined, ...(cur.takenDownAt && { takenDownAt: undefined, listing: undefined }) })));
+  // A sale moved to another day moves the day the car was marked sold with it, so it counts in one month only (#272). Only a day the sale set.
+  if (was && was.soldOn !== d.soldOn && car.soldAt === was.soldOn) await updateCar(car.id, (cur) => (cur.soldAt === was.soldOn ? { ...cur, soldAt: d.soldOn } : null));
   await logActivity("stock", `${was ? "Changed the sale to" : "Recorded the sale for"} ${fmtEur(d.priceEur)}${markSold ? " and marked it sold" : ""}`, carRef(car));
   // The review ask is on a new sale only (Change the sale has no tick). Best effort: the sale is saved whatever happens to the message, and
   // a failure is logged (the car's id only) and told to staff on the next page, as is an ask that could not go to anyone ("none").
@@ -461,7 +469,10 @@ export async function endReservationAction(carId: string, _prev: FormState, data
   if (!r.success) return { errors: fieldErrors(r.error) };
   if (r.data.outcome === "refunded" && r.data.refundEur > held.depositEur) return { errors: { refundEur: `The deposit was ${fmtEur(held.depositEur)}` } };
   const refundEur = r.data.outcome === "refunded" ? r.data.refundEur : undefined;
-  await reservationsStore.put({ ...held, status: r.data.outcome, endedOn: dublinDay(), ...(refundEur && { refundEur }) });
+  // Only if it is still held: a sale recorded at the same moment took the deposit.
+  let ended = false;
+  await reservationsStore.update(held.id, (x) => ((ended = x.status === "held") ? { ...x, status: r.data.outcome, endedOn: dublinDay(), ...(refundEur && { refundEur }) } : x));
+  if (!ended) return { errors: { outcome: "This car has no deposit on it" } };
   const car = await updateCar(carId, (cur) => (cur.reserved ? { ...cur, reserved: undefined } : null)) ?? (await adminCar(carId));
   await logActivity("stock", refundEur ? `Ended the reservation and refunded ${fmtEur(refundEur)}` : `Ended the reservation and kept the deposit of ${fmtEur(held.depositEur)}`, car ? carRef(car) : { kind: "car", id: carId, label: held.carTitle });
   redirect("/stock");
@@ -509,11 +520,14 @@ export async function savePrepAction(carId: string, at: number | null, _prev: Pr
   if (!car) return { errors: { kind: "Only staff who see margins can add prep costs" } };
   const r = prepLine.safeParse(Object.fromEntries(data));
   if (!r.success) return { errors: fieldErrors(r.error) };
-  const prep = (await prepStore.get(carId)) ?? { id: carId, lines: [] };
-  const was = at === null ? undefined : prep.lines.find((l) => l.at === at);
+  const line = { kind: r.data.kind, eur: r.data.eur, ...(r.data.note && { note: r.data.note }), at: at ?? Date.now() };
+  // On the lines as they are now, so a line a colleague adds at the same moment is kept.
+  let was: PrepLine | undefined;
+  await prepStore.update(carId, (prep) => {
+    was = at === null ? undefined : prep.lines.find((l) => l.at === at);
+    return at === null ? { ...prep, lines: [...prep.lines, line] } : { ...prep, lines: prep.lines.map((l) => (l === was ? line : l)) };
+  }, { id: carId, lines: [] });
   if (at !== null && !was) return { errors: { kind: "This cost was removed. Close this and add it again." } };
-  const line = { kind: r.data.kind, eur: r.data.eur, ...(r.data.note && { note: r.data.note }), at: was?.at ?? Date.now() };
-  await prepStore.put({ ...prep, lines: was ? prep.lines.map((l) => (l === was ? line : l)) : [...prep.lines, line] });
   await logActivity("stock", was ? `Changed a prep cost: ${was.kind}, ${fmtEur(was.eur)} to ${line.kind}, ${fmtEur(line.eur)}` : `Added a prep cost: ${line.kind}, ${fmtEur(line.eur)}`, carRef(car));
   revalidatePath(`/stock/${carId}`);
   return { saved: Date.now() }; // a new value each time, so the dialog closes after every save
@@ -523,10 +537,9 @@ export async function savePrepAction(carId: string, at: number | null, _prev: Pr
 export async function removePrepAction(carId: string, at: number) {
   await requireStaff(); // a server action can be posted to any page: only staff Access let in (src/lib/staff.ts)
   const car = (await can("margins")) ? await adminCar(carId) : undefined;
-  const prep = car && (await prepStore.get(carId));
-  const line = prep?.lines.find((l) => l.at === at);
-  if (!car || !prep || !line) return;
-  await prepStore.put({ ...prep, lines: prep.lines.filter((l) => l !== line) });
+  let line: PrepLine | undefined;
+  if (car) await prepStore.update(carId, (prep) => ((line = prep.lines.find((l) => l.at === at)) ? { ...prep, lines: prep.lines.filter((l) => l !== line) } : prep));
+  if (!car || !line) return;
   await logActivity("stock", `Removed a prep cost: ${line.kind}, ${fmtEur(line.eur)}`, carRef(car));
   revalidatePath(`/stock/${carId}`);
 }

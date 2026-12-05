@@ -61,7 +61,8 @@ test("Prepare me writes a brief on the demo, open on a desk", async ({ page, req
   await fold.getByRole("button", { name: "Prepare me" }).click();
   const brief = fold.getByLabel("Brief");
   await expect(brief).toContainText(`asked about the ${car.year} ${car.make} ${car.model}`);
-  await expect(brief).toContainText("Have ready:");
+  await expect(brief.getByText("Cars to suggest:")).toBeVisible(); // then the cars as a list (#298)
+  await expect(brief.getByRole("listitem").first()).toContainText(`${car.year} ${car.make} ${car.model}`);
   await expect(brief).toContainText('Open with: "');
   await expect(fold.getByText("AI brief")).toBeVisible();
   await expect(fold.getByRole("button", { name: "Prepare again" })).toBeVisible();

@@ -18,7 +18,7 @@ vi.mock("next/headers", () => ({
 const { addCarPhotoAction, carPhotoAction, dropPriceAction, undoDropAction, removePrepAction, savePrepAction, bulkStockAction, deleteCarAction, endReservationAction, recordSaleAction, reserveAction, saveCarAction, saveCostAction, setListingAction, toggleSoldAction, undoSaleAction, withdrawnAction } = await import("./actions");
 const { claimsStore, costsStore, customersStore, leadsStore, prepStore, reservationsStore, salesStore } = await import("@/lib/admin/collections");
 const { carCosts } = await import("@/lib/admin/costs");
-const { BAD_COST } = await import("@/lib/admin/margins");
+
 const { adminCar, adminCars, saveCar } = await import("@/lib/admin/stock-admin");
 const { suggestedDrop } = await import("@/lib/admin/overview");
 const { isReduced } = await import("@/lib/stock/types");
@@ -42,7 +42,8 @@ describe("stock synced from DoneDeal", () => {
     role = "Finance";
     expect((await saveCostAction(car.id, undefined, form("12345")))?.saved).toBeTruthy(); // saved in place, no redirect
     expect((await costsStore.get(car.id))?.costEur).toBe(12345);
-    expect((await saveCostAction(car.id, undefined, form("-500")))?.error).toBe(BAD_COST); // said, not silently dropped
+    expect((await saveCostAction(car.id, undefined, form("-500")))?.error).toBe("The amount can't be below zero"); // said, not silently dropped, as euros() says it
+    expect((await saveCostAction(car.id, undefined, form("12,500")))?.error).toBe("Enter the cost in whole euros, like 12500.");
     expect((await costsStore.get(car.id))?.costEur).toBe(12345); // a bad figure saves nothing
   });
 
@@ -110,12 +111,14 @@ describe("stock synced from DoneDeal", () => {
     expect((await adminCar(b.id))?.takenDownAt).toBeUndefined();
   });
 
-  it("with our own stock the same press does mark the car sold", async () => {
+  it("with our own stock the same press puts a sold car with no sale back on sale, and never marks one sold (#272)", async () => {
     stockCookie = "checkwork";
     const car = (await adminCars()).find((c) => !c.soldAt)!;
+    await toggleSoldAction(car.id); // posted by hand on a car for sale: nothing, so a car with a deposit held is never sold this way
+    expect((await adminCar(car.id))?.soldAt).toBeUndefined();
+    await saveCar({ ...car, soldAt: "2026-01-05" });
     await expect(toggleSoldAction(car.id)).rejects.toThrow(/redirect/);
-    expect((await adminCar(car.id))?.soldAt).toBeDefined();
-    await expect(toggleSoldAction(car.id)).rejects.toThrow(/redirect/); // put it back for the next test
+    expect((await adminCar(car.id))?.soldAt).toBeUndefined();
   });
 });
 
@@ -158,7 +161,7 @@ describe("recording a sale", () => {
     expect((await recordSaleAction(car.id, undefined, form({ priceEur: "9000", soldOn: today, customerId: customer.id, coverMonths: "18" })))?.errors?.coverMonths).toBeTruthy();
     await expect(recordSaleAction(car.id, undefined, form({ priceEur: "9000", soldOn: today, customerId: customer.id, coverMonths: "36", tradeReg: "151-d-1234", tradeEur: "2500", leadId: "lead-sale" }))).rejects.toThrow(/redirect/);
     expect(await salesStore.get(car.id)).toMatchObject({ coverMonths: 36, tradeIn: { reg: "151-D-1234", allowanceEur: 2500 }, leadId: "lead-sale" });
-    expect(await leadsStore.get("lead-sale")).toMatchObject({ status: "won", followUpOn: undefined });
+    expect(await leadsStore.get("lead-sale")).toMatchObject({ status: "won", followUpOn: undefined, statusBefore: "contacted" }); // Reopen goes back to Contacted
   });
   it("never links a spam lead to a sale, even posted by hand (#56)", async () => {
     stockCookie = "checkwork";
@@ -263,6 +266,30 @@ describe("deposits and undoing a sale", () => {
     expect((await adminCar(car.id))?.reserved).toBeUndefined();
   });
 
+  it("refuses a sale to someone other than the buyer who paid the deposit, until the reservation is ended (#272)", async () => {
+    const recorded = new Set((await salesStore.list()).map((x) => x.id));
+    const car = (await adminCars()).find((c) => !c.soldAt && !c.listing && !c.reserved && !recorded.has(c.id))!;
+    const [, a, b] = await customersStore.list();
+    await expect(reserveAction(car.id, undefined, form({ depositEur: "500", method: "Card", paidOn: today, until: inDays(7), customerId: a.id }))).rejects.toThrow(/redirect/);
+    expect((await recordSaleAction(car.id, undefined, form({ priceEur: String(car.priceEur), soldOn: today, customerId: b.id })))?.errors?.customerId).toMatch(/End the reservation first/);
+    expect((await recordSaleAction(car.id, undefined, form({ priceEur: String(car.priceEur), soldOn: today, name: "New Person", phone: "087 000 0000" })))?.errors?.customerId).toMatch(/End the reservation first/);
+    expect(await salesStore.get(car.id)).toBeUndefined();
+    expect((await reservationsStore.list()).find((r) => r.carId === car.id)).toMatchObject({ status: "held" });
+    expect((await customersStore.list()).some((c) => c.name === "New Person")).toBe(false); // refused before a customer is made
+  });
+
+  it("moves the day the car was marked sold when the sale's day is changed, so it counts in one month (#272)", async () => {
+    const recorded = new Set((await salesStore.list()).flatMap((x) => [x.id, x.carId]));
+    const car = (await adminCars()).find((c) => !c.soldAt && !c.listing && !c.reserved && !recorded.has(c.id))!;
+    const customer = (await customersStore.list())[0];
+    await expect(recordSaleAction(car.id, undefined, form({ priceEur: "9000", soldOn: inDays(-3), customerId: customer.id }))).rejects.toThrow(/redirect/);
+    expect(await adminCar(car.id)).toMatchObject({ soldAt: inDays(-3) });
+    role = "Owner";
+    await expect(recordSaleAction(car.id, undefined, form({ priceEur: "9000", soldOn: today, customerId: customer.id }))).rejects.toThrow(/redirect/);
+    expect(await salesStore.get(car.id)).toMatchObject({ soldOn: today });
+    expect(await adminCar(car.id)).toMatchObject({ soldAt: today });
+  });
+
   it("lets only owners and managers end a reservation, with the deposit refunded or kept", async () => {
     const car = (await adminCars()).find((c) => !c.soldAt && !c.listing && !c.reserved)!;
     await expect(reserveAction(car.id, undefined, form({ depositEur: "1000", method: "Card", paidOn: today, until: inDays(3), name: "Sam Reid", phone: "+353 83 000 9999" }))).rejects.toThrow(/redirect/);
@@ -274,6 +301,18 @@ describe("deposits and undoing a sale", () => {
     await expect(endReservationAction(car.id, undefined, form({ outcome: "refunded", refundEur: "800" }))).rejects.toThrow(/redirect/);
     expect((await reservationsStore.list()).find((r) => r.carId === car.id)).toMatchObject({ status: "refunded", refundEur: 800 });
     expect((await adminCar(car.id))?.reserved).toBeUndefined();
+  });
+
+  it("never ends a reservation a sale took at the same moment (#271)", async () => {
+    const car = (await adminCars()).find((c) => !c.soldAt && !c.listing && !c.reserved)!;
+    await expect(reserveAction(car.id, undefined, form({ depositEur: "700", method: "Card", paidOn: today, until: inDays(3), name: "Una Ryan", phone: "+353 83 000 7777" }))).rejects.toThrow(/redirect/);
+    role = "Manager";
+    // The sale lands between this action's read and its write: the update sees the reservation as sold.
+    const update = reservationsStore.update.bind(reservationsStore);
+    vi.spyOn(reservationsStore, "update").mockImplementationOnce((id, fn) => update(id, (r) => fn({ ...r, status: "sold", endedOn: today })));
+    expect((await endReservationAction(car.id, undefined, form({ outcome: "kept" })))?.errors?.outcome).toMatch(/no deposit/);
+    expect((await reservationsStore.list()).filter((r) => r.carId === car.id).at(-1)).toMatchObject({ status: "sold", depositEur: 700 });
+    vi.restoreAllMocks();
   });
 
   it("undoes a sale and keeps its record: a car brought back comes back hidden, and the reports leave the sale out", async () => {
@@ -319,6 +358,14 @@ describe("prep costs", () => {
     await removePrepAction(car.id, line.at);
     expect((await carCosts()).get(car.id)!.total).toBe(was.total);
   });
+
+  it("keeps both lines when two people add one at the same moment (#271)", async () => {
+    role = "Finance";
+    const car = (await adminCars()).find((c) => !c.soldAt)!;
+    const before = (await prepStore.get(car.id))?.lines.length ?? 0;
+    await Promise.all([savePrepAction(car.id, null, undefined, form({ kind: "Tyres", eur: "300" })), savePrepAction(car.id, null, undefined, form({ kind: "Valet", eur: "80" }))]);
+    expect((await prepStore.get(car.id))!.lines.slice(before).map((l) => l.kind).sort()).toEqual(["Tyres", "Valet"]);
+  });
 });
 
 describe("several cars at once", () => {
@@ -339,7 +386,9 @@ describe("several cars at once", () => {
     const sold = (await adminCars()).find((c) => c.soldAt)!;
     expect(await bulkStockAction(form([a.id, b.id, sold.id, "999999"], "price", { amount: "500", unit: "eur" }))).toEqual({ changed: 2, skipped: 2 });
     expect((await adminCar(a.id))!.priceEur).toBe(a.priceEur - 500);
-    expect((await adminCar(a.id))!.wasPriceEur).toBe(Math.max(a.wasPriceEur ?? 0, a.priceEur));
+    // Recorded in its price list; no earlier price shown, as its list does not reach back 30 days yet (#281).
+    expect((await adminCar(a.id))!.wasPriceEur).toBeUndefined();
+    expect((await adminCar(a.id))!.priceHistory?.at(-1)?.eur).toBe(a.priceEur - 500);
     expect((await adminCar(sold.id))!.priceEur).toBe(sold.priceEur);
     expect(await bulkStockAction(form([a.id], "price", { amount: "80", unit: "pct" }))).toEqual({ error: expect.any(String) });
   });
@@ -392,14 +441,17 @@ describe("the suggested price drop on old stock", () => {
     role = "Manager";
     expect(await dropPriceAction(car.id, car.priceEur + 1)).toEqual({ error: expect.any(String) }); // the price changed since the page
     expect(await dropPriceAction(car.id, car.priceEur)).toBeUndefined();
-    expect((await adminCar(car.id))!).toMatchObject({ priceEur: to, wasPriceEur: Math.max(car.wasPriceEur ?? 0, car.priceEur) });
+    // Recorded; shown as a plain price, as the car's price list does not reach back 30 days yet (#281).
+    expect((await adminCar(car.id))!).toMatchObject({ priceEur: to, priceHistory: [expect.objectContaining({ eur: car.priceEur }), expect.objectContaining({ eur: to })] });
+    expect((await adminCar(car.id))!.wasPriceEur).toBeUndefined();
     expect(await dropPriceAction(car.id, car.priceEur)).toEqual({ error: expect.any(String) }); // never taken twice
-    expect(suggestedDrop((await adminCar(car.id))!, DEMO_PROFILE.rules)).toBeNull(); // and not offered again once reduced
+    expect(suggestedDrop((await adminCar(car.id))!, DEMO_PROFILE.rules)).toBeNull(); // and not offered again straight after
     role = "Sales";
     expect(await undoDropAction(car.id, car.priceEur, car.wasPriceEur ?? 0, to)).toEqual({ error: expect.any(String) });
     role = "Owner";
     expect(await undoDropAction(car.id, car.priceEur, car.wasPriceEur ?? 0, to)).toBeUndefined();
-    expect((await adminCar(car.id))!).toMatchObject({ priceEur: car.priceEur, wasPriceEur: car.wasPriceEur });
+    expect((await adminCar(car.id))!.priceEur).toBe(car.priceEur);
+    expect((await adminCar(car.id))!.wasPriceEur).toBe(car.wasPriceEur);
   });
 
   it("is never applied to synced stock: the price changes on DoneDeal", async () => {

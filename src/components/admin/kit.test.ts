@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Meter, figureSize, initials, pageOf, paginate, sortRows, type Column } from "./kit";
+import { Meter, figureSize, initials, moreNote, pageOf, paginate, sortRows, type Column } from "./kit";
 
 describe("paginate", () => {
   const rows = Array.from({ length: 120 }, (_, i) => i);
@@ -70,5 +70,17 @@ describe("Meter", () => {
     expect(fill()).not.toContain("bg-accent");
     expect(fill(true)).toContain("bg-accent");
     expect(fill(true)).toContain("width:75%");
+  });
+});
+
+describe("a table that leaves columns out says so (#300)", () => {
+  it("until the widest screen up to a laptop that still leaves one out", () => {
+    expect(moreNote([{}, { hide: "sm" }, { hide: "md" }])).toBe("md:hidden");
+    expect(moreNote([{}, { hide: "lg" }, { hide: "2xl" }])).toBe("lg:hidden");
+    expect(moreNote([{ hide: "sm" }])).toBe("sm:hidden");
+  });
+  it("says nothing for a table with every column, one kept for a very wide screen, or the tick boxes", () => {
+    expect(moreNote([{}, {}])).toBeUndefined();
+    expect(moreNote([{ hide: "xl" }, { hide: "2xl" }, { hide: "picking" }])).toBeUndefined();
   });
 });

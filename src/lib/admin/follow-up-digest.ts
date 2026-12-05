@@ -6,6 +6,7 @@ import { appUrl } from "@/lib/site";
 import { currentDealer } from "@/lib/tenancy/current";
 import { getSettings, leaderEmails, leadsStore, LEAD_TYPE_LABELS, type Lead, type TeamMember } from "./collections";
 import { followUpDue } from "./follow-ups";
+import { jobState } from "./job-state";
 import { dublinDay, fmtDate } from "./format";
 
 // The morning email (each person's Notifications, "Your follow-ups due"): each salesperson gets the follow-ups due on their leads, today and
@@ -23,23 +24,30 @@ export function digestGroups(leads: Lead[], team: TeamMember[], today: string, w
   return out;
 }
 
-export async function sendFollowUpDigest(now = Date.now()): Promise<{ sent: number }> {
+// Once a day per person: a re-run the same Irish day sends only to those it did not reach. `notSent` makes the job count as failed
+// (src/lib/tenancy/jobs.ts).
+export async function sendFollowUpDigest(now = Date.now()): Promise<{ sent: number; notSent?: number }> {
   const { team } = await getSettings();
   const on = new Set((await people()).filter((p) => gets(p.prefs, p.role, "email", "follow-ups")).map((p) => p.email.toLowerCase()));
   if (!on.size) return { sent: 0 };
   const today = dublinDay(now);
+  const mark = await jobState.get("follow-up-digest");
+  const got = new Set(mark?.done === today ? mark.to : []);
   const { name } = await currentDealer();
-  let sent = 0;
-  for (const [email, leads] of digestGroups(await leadsStore.list(), team, today, (e) => on.has(e.toLowerCase()))) {
+  let [sent, failed] = [0, 0];
+  for (const [email, leads] of digestGroups(await leadsStore.list(), team, today, (e) => on.has(e.toLowerCase()) && !got.has(e.toLowerCase()))) {
     const lines = leads
       .sort((a, b) => a.followUpOn!.localeCompare(b.followUpOn!))
       .map((l) => `- ${l.name}, ${LEAD_TYPE_LABELS[l.type]}${l.carTitle ? `, ${l.carTitle}` : ""}${l.followUpOn! < today ? ` (due ${fmtDate(`${l.followUpOn}T12:00:00Z`)})` : ""}\n  ${appUrl()}/leads/${l.id}`);
     try {
       await sendTo([email], { subject: `${name}: ${leads.length === 1 ? "1 follow-up" : `${leads.length} follow-ups`} today`, text: `Due today or overdue:\n\n${lines.join("\n")}\n` });
       sent++;
+      got.add(email.toLowerCase());
     } catch {
+      failed++;
       console.error(JSON.stringify({ job: "follow-up-digest", error: "an email did not go" }));
     }
   }
-  return { sent };
+  if (sent) await jobState.put({ id: "follow-up-digest", done: today, to: [...got] });
+  return { sent, ...(failed && { notSent: failed }) };
 }

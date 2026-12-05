@@ -1,15 +1,32 @@
 import { describe, expect, it, vi } from "vitest";
+import { CONTACT_ERROR } from "@/lib/leads/constants";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => ({ get: () => null }) }));
-const { setSpamAction, setStatusAction } = await import("./actions");
-const { leadsStore, statusBack } = await import("@/lib/admin/collections");
+const { addLeadAction, assignLeadAction, setSpamAction, setStatusAction } = await import("./actions");
+const { customersStore, getSettings, leadsStore, statusBack } = await import("@/lib/admin/collections");
+const { noticesStore } = await import("@/lib/admin/notifications");
+const { adminCars } = await import("@/lib/admin/stock-admin");
+const { forSale } = await import("@/lib/stock/types");
 const { listActivity } = await import("@/lib/admin/activity");
 
 const form = (o: Record<string, string>) => Object.entries(o).reduce((f, [k, v]) => (f.set(k, v), f), new FormData());
 const logged = async (id: string) => (await listActivity({ area: "leads" }, 1, 50)).rows.find((r) => r.refId === id)?.summary;
 const pick = async (test: (l: Awaited<ReturnType<typeof leadsStore.list>>[number]) => boolean) => (await leadsStore.list()).find(test)!;
+
+describe("who can have a lead (#302)", () => {
+  it("gives it to anyone on the team but Finance, who come for the figures", async () => {
+    const lead = await pick((l) => l.type !== "warranty" && l.status === "new");
+    const { team } = await getSettings();
+    const finance = team.find((t) => t.role === "Finance")!.name;
+    const sales = team.find((t) => t.role === "Sales")!.name;
+    expect(await assignLeadAction(lead.id, form({ assignedTo: finance }))).toEqual({ error: `${finance} is in Finance, who are not given leads.` });
+    expect((await leadsStore.get(lead.id))!.assignedTo).toBe(lead.assignedTo);
+    await assignLeadAction(lead.id, form({ assignedTo: sales }));
+    expect((await leadsStore.get(lead.id))!.assignedTo).toBe(sales);
+  });
+});
 
 describe("closing a lead (#55)", () => {
   it("needs a reason from the list, keeps the status it had, clears the follow-up, logs it, and Undo puts it back", async () => {
@@ -40,6 +57,17 @@ describe("closing a lead (#55)", () => {
     const won = await pick((l) => l.status === "won");
     await setStatusAction(won.id, form({ status: "closed", reason: "Duplicate" }));
     expect((await leadsStore.get(won.id))!.status).toBe("won");
+  });
+  it("Close lead's Lost keeps why for Results and the status it had, and Reopen puts it back (#298)", async () => {
+    const lead = await pick((l) => l.status === "appointment" && l.type !== "warranty" && !l.lostReason);
+    await setStatusAction(lead.id, form({ status: "lost", reason: "Price", from: "appointment" }));
+    expect(await leadsStore.get(lead.id)).toMatchObject({ status: "lost", lostReason: "Price", statusBefore: "appointment", followUpOn: undefined });
+    expect(await logged(lead.id)).toBe("Moved the lead from Appointment set to Lost: Price");
+    const lost = (await leadsStore.get(lead.id))!;
+    await setStatusAction(lead.id, form({ status: statusBack(lost), from: "lost" }));
+    expect(await leadsStore.get(lead.id)).toMatchObject({ status: "appointment", lostReason: undefined, statusBefore: undefined });
+    await setStatusAction(lead.id, form({ status: "won", from: "appointment" }));
+    expect(await leadsStore.get(lead.id)).toMatchObject({ status: "won", statusBefore: "appointment" });
   });
   it("is never done to a warranty request, whose Lost already reads Closed", async () => {
     const lead = await pick((l) => l.type === "warranty" && l.status !== "lost");
@@ -78,5 +106,77 @@ describe("spam (#56)", () => {
     await setSpamAction(won.id, form({ spam: "yes" }));
     await setSpamAction(won.id, form({ spam: "hacked" }));
     expect((await leadsStore.get(won.id))!.status).toBe("won");
+  });
+});
+
+describe("Add a lead (#294)", () => {
+  const base = { name: "Walk In Person", type: "enquiry", source: "Walk-in" };
+  it("needs a name and a phone or an email, and checks each against the lists it offers", async () => {
+    expect((await addLeadAction(undefined, form({ type: "enquiry", source: "Phone" })))?.errors).toMatchObject({ name: "Enter a name", phone: CONTACT_ERROR });
+    expect((await addLeadAction(undefined, form({ ...base, phone: "087 12" })))?.errors?.phone).toBe("Enter a phone number we can call, like 087 123 4567.");
+    expect((await addLeadAction(undefined, form({ ...base, email: "not an email" })))?.errors?.email).toBe("Enter a valid email");
+    expect((await addLeadAction(undefined, form({ ...base, email: "a@example.ie", type: "warranty" })))?.errors?.type).toBe("Choose what they want"); // Aftersales' own
+    expect((await addLeadAction(undefined, form({ ...base, email: "a@example.ie", source: "Website" })))?.errors?.source).toBe("Choose how they got in touch");
+    expect((await addLeadAction(undefined, form({ ...base, email: "a@example.ie", carSlug: "no-such-car" })))?.errors).toEqual({ carSlug: "That car is not in stock" });
+  });
+  it("adds the lead with its car, makes their customer once and matches it after, logs it, and tells the salesperson", async () => {
+    const { team } = await getSettings();
+    const car = (await adminCars()).filter(forSale)[0];
+    const phone = "087 555 0101";
+    const r = await addLeadAction(undefined, form({ ...base, phone, type: "trade-in", message: "Wants a price for his Golf", carSlug: car.slug, assignedTo: team[1].name }));
+    const lead = (await leadsStore.get(r!.id!))!;
+    expect(lead).toMatchObject({ status: "new", source: "Walk-in", type: "trade-in", phone, email: "", message: "Wants a price for his Golf", carSlug: car.slug, assignedTo: team[1].name });
+    expect(await logged(lead.id)).toBe("Added a lead");
+    expect((await customersStore.list()).filter((c) => c.phone === phone)).toMatchObject([{ name: "Walk In Person", source: "Walk-in" }]);
+    expect((await noticesStore.list()).find((n) => n.href === `/leads/${lead.id}`)).toMatchObject({ kind: "assigned", for: team[1].name });
+    // The same number again, by phone and with nobody on it: the same customer, a second lead, and the whole team told of it.
+    const again = await addLeadAction(undefined, form({ ...base, phone, source: "Phone", assignedTo: "Somebody Else" }));
+    expect((await leadsStore.get(again!.id!))?.assignedTo).toBeUndefined(); // only someone on the team
+    expect((await customersStore.list()).filter((c) => c.phone === phone)).toHaveLength(1);
+    expect((await noticesStore.list()).find((n) => n.href === `/leads/${again!.id}`)).toMatchObject({ kind: "lead", text: "Car enquiry" });
+  });
+});
+
+describe("editing and deleting a note (#298)", () => {
+  it("lets its writer, or an owner or manager, change it; never anyone else, and never a note the site wrote unless they manage", async () => {
+    const { mayChangeNote } = await import("@/lib/admin/note-max");
+    expect(mayChangeNote({ by: "Conor Doyle" }, "Conor Doyle", false)).toBe(true);
+    expect(mayChangeNote({ by: "Conor Doyle" }, "Niamh Kavanagh", false)).toBe(false);
+    expect(mayChangeNote({}, "Conor Doyle", false)).toBe(false); // the site's own (WhatsApp) note
+    expect(mayChangeNote({}, "", false)).toBe(false);
+    expect(mayChangeNote({ by: "Conor Doyle" }, "Aoife Brennan", true)).toBe(true);
+  });
+  it("edits the text, marks it edited and logs it without the words; an empty edit is refused; Delete removes it", async () => {
+    const { editNoteAction, deleteNoteAction } = await import("./actions");
+    const lead = await pick((l) => l.notes.length === 0 && l.type !== "warranty");
+    await leadsStore.put({ ...lead, notes: [{ at: 1000, text: "Rang, no answer", by: "Conor Doyle" }, { at: 2000, text: "Keep me" }] });
+    expect(await editNoteAction(lead.id, form({ at: "1000", note: "   " }))).toEqual({ error: "That note can't be changed." });
+    await editNoteAction(lead.id, form({ at: "1000", note: "Rang twice, no answer" }));
+    expect((await leadsStore.get(lead.id))!.notes[0]).toMatchObject({ at: 1000, text: "Rang twice, no answer", by: "Conor Doyle", edited: expect.any(Number) });
+    expect(await logged(lead.id)).toBe("Edited a note");
+    await deleteNoteAction(lead.id, form({ at: "1000" }));
+    expect((await leadsStore.get(lead.id))!.notes).toEqual([{ at: 2000, text: "Keep me" }]);
+    expect(await logged(lead.id)).toBe("Deleted a note");
+    expect(await deleteNoteAction(lead.id, form({ at: "1000" }))).toEqual({ error: "That note can't be deleted." }); // gone already
+    const { activityFor } = await import("@/lib/admin/activity");
+    expect((await activityFor("lead", lead.id)).slice(0, 2).map((e) => e.summary)).toEqual(["Deleted a note", "Edited a note"]); // the lead's History
+  });
+});
+
+describe("a follow-up with a time (#298)", () => {
+  it("keeps an optional time with a quick choice or a day typed in, refuses a bad one, and Clear takes both", async () => {
+    const { setFollowUpAction } = await import("./actions");
+    const { addDays, dublinDay } = await import("@/lib/admin/format");
+    const lead = await pick((l) => l.status === "contacted" && l.type !== "warranty");
+    await setFollowUpAction(lead.id, form({ in: "3", at: "10:30" }));
+    expect(await leadsStore.get(lead.id)).toMatchObject({ followUpOn: addDays(dublinDay(), 3), followUpAt: "10:30" });
+    expect(await logged(lead.id)).toMatch(/^Set a follow-up for .+ at 10:30$/);
+    const day = addDays(dublinDay(), 5);
+    await setFollowUpAction(lead.id, form({ on: day, at: "25:00" }));
+    expect(await leadsStore.get(lead.id)).toMatchObject({ followUpOn: day, followUpAt: undefined });
+    await setFollowUpAction(lead.id, form({ on: day, at: "09:00" })); // the same day, a time added
+    expect((await leadsStore.get(lead.id))!.followUpAt).toBe("09:00");
+    await setFollowUpAction(lead.id, form({ clear: "1", at: "09:00" }));
+    expect(await leadsStore.get(lead.id)).toMatchObject({ followUpOn: undefined, followUpAt: undefined });
   });
 });
