@@ -72,19 +72,28 @@ describe("sendFollowUpDigest", () => {
     expect(sendTo.mock.calls.map((c) => c[0])).toEqual([missed]);
     expect(await sendFollowUpDigest()).toEqual({ sent: 0 });
   });
-  it("a run that dies part way, then retried from the jobs queue (#273), never emails twice whoever it marked", async () => {
+  it("two runs at once (a queue message delivered twice, #312) email each person once", async () => {
     await jobState.reset();
     sendTo.mockClear();
-    const put = jobState.put.bind(jobState);
-    let n = 0;
-    const spy = vi.spyOn(jobState, "put").mockImplementation(async (r) => (++n === 2 ? Promise.reject(new Error("D1 down")) : put(r)));
-    await expect(sendFollowUpDigest()).rejects.toThrow("D1 down");
-    spy.mockRestore();
-    const [first, second] = sendTo.mock.calls.map((c) => c[0][0]);
+    const runs = await Promise.all([sendFollowUpDigest(), sendFollowUpDigest()]);
+    const to = sendTo.mock.calls.map((c) => c[0][0]);
+    expect(to.length).toBeGreaterThan(1);
+    expect(new Set(to).size).toBe(to.length);
+    expect(runs[0].sent + runs[1].sent).toBe(to.length);
+  });
+  it("the store failing after an email went never emails that person again on the retry (#312)", async () => {
+    await jobState.reset();
     sendTo.mockClear();
-    await sendFollowUpDigest();
-    const again = sendTo.mock.calls.map((c) => c[0][0]);
-    expect(again).not.toContain(first);
-    expect(again).toContain(second); // it went, but was not marked: sent again
+    const update = jobState.update.bind(jobState);
+    // The store goes down once the first email has gone: nothing after that send can be written.
+    const spy = vi.spyOn(jobState, "update").mockImplementation((...a) => (sendTo.mock.calls.length ? Promise.reject(new Error("D1 down")) : update(...a)));
+    const first = await sendFollowUpDigest();
+    spy.mockRestore();
+    expect(first.sent).toBe(1);
+    expect(first.notSent).toBeGreaterThan(0);
+    const went = sendTo.mock.calls[0][0][0];
+    sendTo.mockClear();
+    expect(await sendFollowUpDigest()).toEqual({ sent: first.notSent });
+    expect(sendTo.mock.calls.map((c) => c[0][0])).not.toContain(went);
   });
 });

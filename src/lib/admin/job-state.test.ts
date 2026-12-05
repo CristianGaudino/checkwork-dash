@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => ({ get: () => null }) }));
-const { jobState, releaseLease, takeLease } = await import("./job-state");
+const { claimSend, jobState, releaseLease, releaseSend, takeLease } = await import("./job-state");
 
 describe("a job's lease", () => {
   it("is held by one run at a time, until it is released or runs out", async () => {
@@ -28,5 +28,17 @@ describe("a job's lease", () => {
     const stale = vi.spyOn(jobState, "get").mockResolvedValue(undefined);
     expect(await takeLease("cron", 1_000, 500)).toBe(0);
     stale.mockRestore();
+  });
+});
+
+describe("a send's claim", () => {
+  it("goes to one of two runs at once, is given back for a retry, and starts afresh with a new day", async () => {
+    await jobState.reset();
+    expect((await Promise.all([claimSend("digest", "2026-12-05", "a"), claimSend("digest", "2026-12-05", "a")])).sort()).toEqual([false, true]);
+    expect(await claimSend("digest", "2026-12-05", "b")).toBe(true);
+    await releaseSend("digest", "2026-12-05", "a");
+    expect(await claimSend("digest", "2026-12-05", "a")).toBe(true);
+    expect(await claimSend("digest", "2026-12-06", "a")).toBe(true);
+    expect(await jobState.get("digest")).toEqual({ id: "digest", done: "2026-12-06", to: ["a"] });
   });
 });
